@@ -1,39 +1,49 @@
-# NVIDIA DCGM Exporter Helm values
+# NVIDIA DCGM Exporter Helm values (chart 4.9.x)
 # DaemonSet runs on GPU nodes and exports metrics for Prometheus scraping
 
-affinity:
-  nodeAffinity:
-    requiredDuringSchedulingIgnoredDuringExecution:
-      nodeSelectorTerms:
-        - matchExpressions:
-            - key: nvidia.com/gpu.present
-              operator: In
-              values:
-                - "true"
+# The Karpenter GPU pool labels its nodes node-type: gpu
+# (modules/aws-platform/karpenter.tf), the same selector the device plugin
+# uses (gpu.tf). The previous nodeAffinity required nvidia.com/gpu.present,
+# a node-feature-discovery / gpu-operator label this platform does not run:
+# only the desired_size=0 managed node group carried it, so the DaemonSet
+# never scheduled on a GPU node that actually existed (JDH-399).
+nodeSelector:
+  node-type: gpu
 
 tolerations:
   - key: nvidia.com/gpu
     operator: Exists
     effect: NoSchedule
 
+# Memory limit follows the chart default (512Mi); 256Mi was a guess made
+# before the exporter had ever run here.
 resources:
   requests:
     cpu: 100m
     memory: 128Mi
   limits:
     cpu: 500m
-    memory: 256Mi
+    memory: 512Mi
 
+# The ServiceMonitor is created in the release namespace (monitoring); the
+# chart has no serviceMonitor.namespace key and ignored the one set here.
 serviceMonitor:
   enabled: true
-  namespace: monitoring
   interval: 15s
   # Chart 4.x defaults scrapeTimeout to 25s; a timeout above the interval
   # makes Prometheus Operator drop the whole ServiceMonitor silently.
   scrapeTimeout: 10s
+  # The exporter labels each series with the pod, namespace and container
+  # that hold the GPU. Without honorLabels Prometheus renames those to
+  # exported_pod / exported_namespace / exported_container and writes the
+  # exporter's own pod into `pod`, so a per-workload query matches nothing.
+  # Series for an unallocated GPU carry no such labels and keep the
+  # exporter's pod and namespace.
+  honorLabels: true
   additionalLabels:
     release: prometheus
 
-# No `arguments`: chart 4.x mounts its counters ConfigMap at
-# /etc/dcgm-exporter/default-counters.csv, the exporter's default path. The
-# old `-f dcp-metrics-included.csv` read the file baked into the image instead.
+# No `arguments`, `customMetrics` or `config` overrides: the chart's default
+# metric list (default-counters.csv) already exports every series the alerts
+# and the board use, including DCGM_FI_DEV_FB_CAPACITY_BYTES, and its default
+# Kubernetes enrichment (`auto`) adds the pod labels above.

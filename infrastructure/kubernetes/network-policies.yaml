@@ -116,6 +116,35 @@ spec:
           port: 8080
 
 ---
+# Allow Prometheus to scrape inference pods: MLServer metrics on 8082
+# (ScrapeConfig kserve-inference) and vLLM /metrics on the API port 8080
+# (ScrapeConfig vllm-inference, JDH-399). The scrapes work today only because
+# the VPC CNI does not enforce NetworkPolicy; this admits them for the day
+# enforcement turns on.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-inference-metrics-from-monitoring
+  namespace: mlops
+spec:
+  podSelector:
+    matchExpressions:
+      - key: serving.kserve.io/inferenceservice
+        operator: Exists
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - protocol: TCP
+          port: 8082
+        - protocol: TCP
+          port: 8080
+
+---
 # MLflow namespace policies
 ---
 # Default deny all egress in mlflow namespace
@@ -575,6 +604,10 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: kyverno
+        # Karpenter controller metrics (ServiceMonitor karpenter, JDH-399)
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: karpenter
     # HTTPS egress for cloud APIs (remote write, alerts, etc.)
     - ports:
         - protocol: TCP

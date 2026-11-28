@@ -299,11 +299,12 @@ variable "helm_opencost_version" {
 variable "helm_dcgm_exporter_version" {
   description = "NVIDIA DCGM Exporter Helm chart version"
   type        = string
-  # Capped below 4.9.0 in renovate.json: 4.9 renames the default metrics and
-  # changes their units, so the cap stays until JDH-399 migrates the GPU
-  # alerts, dashboards and the Grafana Cloud remote-write allowlist.
+  # 4.9 renamed the default metrics and changed their units (utilisation is a
+  # 0 to 1 ratio, memory is bytes). The alerts, dashboards and the Grafana
+  # Cloud allowlist use the 4.9 names; tests/unit/test_gpu_metric_names.py
+  # fails on the old ones.
   # renovate: datasource=helm depName=dcgm-exporter registryUrl=https://nvidia.github.io/dcgm-exporter/helm-charts
-  default = "4.8.4"
+  default = "4.9.0"
 
   validation {
     condition     = can(regex("^v?[0-9]+\\.[0-9]+\\.[0-9]+$", var.helm_dcgm_exporter_version))

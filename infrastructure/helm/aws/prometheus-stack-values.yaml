@@ -302,6 +302,13 @@ nodeExporter:
 kubeStateMetrics:
   enabled: true
 
+# kube_node_labels carries no node labels unless they are allowlisted. The
+# GPU board joins these to Karpenter's spot price estimate to show what the
+# running GPU nodes cost per hour (JDH-399).
+kube-state-metrics:
+  metricLabelsAllowlist:
+    - nodes=[node-type,node.kubernetes.io/instance-type,topology.kubernetes.io/zone,karpenter.sh/capacity-type]
+
 # Disable components not needed for EKS
 kubeControllerManager:
   enabled: false
@@ -388,22 +395,7 @@ additionalPrometheusRulesMap:
               summary: "Pipeline pod stuck in Pending"
               description: "Pod {{ $labels.pod }} in argo namespace has been pending for 30 minutes"
 
-      - name: mlops.gpu
-        rules:
-          - alert: GPUUtilizationLow
-            expr: avg(DCGM_FI_DEV_GPU_UTIL) by (kubernetes_node) < 20
-            for: 30m
-            labels:
-              severity: warning
-            annotations:
-              summary: "Low GPU utilization on {{ $labels.kubernetes_node }}"
-              description: "GPU utilization is {{ $value }}% - consider scaling down"
-
-          - alert: GPUMemoryHigh
-            expr: DCGM_FI_DEV_FB_USED / DCGM_FI_DEV_FB_FREE > 0.95
-            for: 5m
-            labels:
-              severity: critical
-            annotations:
-              summary: "High GPU memory usage"
-              description: "GPU memory usage is above 95%"
+      # GPU and vLLM alerts live in infrastructure/kubernetes/monitoring.yaml
+      # (PrometheusRule mlops-alerts, synced by ArgoCD). The mlops.gpu group
+      # that was here duplicated them with a label DCGM does not emit
+      # (kubernetes_node) and a used/free memory ratio (JDH-399).
