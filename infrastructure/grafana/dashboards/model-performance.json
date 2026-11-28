@@ -578,7 +578,7 @@
       },
       "targets": [
         {
-          "expr": "DCGM_FI_DEV_GPU_UTIL or nvidia_gpu_duty_cycle",
+          "expr": "DCGM_FI_DEV_GPU_UTIL_RATIO * 100 or nvidia_gpu_duty_cycle",
           "legendFormat": "{{gpu}} - {{instance}}",
           "refId": "A"
         }
@@ -626,7 +626,7 @@
       },
       "targets": [
         {
-          "expr": "DCGM_FI_DEV_FB_USED or nvidia_gpu_memory_used_bytes",
+          "expr": "DCGM_FI_DEV_FB_USED_BYTES or nvidia_gpu_memory_used_bytes",
           "legendFormat": "{{gpu}} - {{instance}}",
           "refId": "A"
         }

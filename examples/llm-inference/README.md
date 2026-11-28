@@ -72,6 +72,19 @@ endpoint stays ClusterIP-only and is reached by port-forward. Prefix caching
 is on by default and the prompts cycle, so TTFT after the first pass of each
 level includes cache hits; read p50 TTFT with that in mind.
 
+## Metrics
+
+vLLM serves Prometheus metrics at `/metrics` on the API port, outside the API
+key. The `vllm-inference` ScrapeConfig
+(`infrastructure/kubernetes/monitoring.yaml`) scrapes every predictor pod
+labelled `mlops.io/serving-runtime: vllm`, and the DCGM exporter runs on the
+GPU node. The Grafana board "LLM Serving on GPU" (MLOps folder) puts time to
+first token, inter-token latency, queue depth and KV-cache use next to GPU
+utilisation, GPU memory and the node's spot price. Keep it open during a
+benchmark run: queue depth and KV-cache use explain the latency numbers the
+harness reports. Do not pass `--disable-log-stats`; it removes the `vllm:`
+series.
+
 ## Session economics (measured 2026-07-14)
 
 - g5.xlarge spot: ~$0.77/hr (eu-west-1c cheapest AZ)

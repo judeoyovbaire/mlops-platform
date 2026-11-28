@@ -427,7 +427,7 @@ data:
           "pluginVersion": "10.0.0",
           "targets": [
             {
-              "expr": "avg(DCGM_FI_DEV_GPU_UTIL) / 100",
+              "expr": "avg(max by (hostname, gpu) (DCGM_FI_DEV_GPU_UTIL_RATIO))",
               "legendFormat": "GPU Utilization",
               "refId": "A"
             }
@@ -516,7 +516,7 @@ data:
           "pluginVersion": "10.0.0",
           "targets": [
             {
-              "expr": "DCGM_FI_DEV_GPU_UTIL / 100",
+              "expr": "max by (hostname, gpu) (DCGM_FI_DEV_GPU_UTIL_RATIO)",
               "legendFormat": "{{ gpu }}",
               "refId": "A"
             }

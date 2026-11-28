@@ -248,8 +248,38 @@ the first automerge is observed.
 **GPU session (separate, next):** JDH-376 (vLLM on g5, the benchmark),
 JDH-399 (DCGM on the Karpenter pool, vLLM `/metrics`, GPU alerts on real
 series), JDH-421 (vLLM v0.32 starts on g5, auth on every route), and the
-Renovate AMI PR (v20261112, `gpu-session-required`) merged once the NVIDIA
-driver on that release has run the vLLM smoke.
+Renovate AMI PR (`gpu-session-required`) merged once the NVIDIA driver on
+that release has run the vLLM smoke.
+
+**JDH-399 checks on that session.** The repo side is written from the
+dcgm-exporter 4.9.0 and vLLM v0.32.0 sources, not from a live scrape, so each
+line below is a first observation. With `examples/llm-inference/kserve-vllm.yaml`
+applied and `llm_bench.py` running:
+
+1. `kubectl -n monitoring get ds dcgm-exporter`: DESIRED equals the number of
+   GPU nodes (it was 0 with the old nodeAffinity) and the pod is Ready (its
+   log shows the GPU; the pod has no GPU request and relies on the AMI's
+   NVIDIA runtime). The node is still a g5.xlarge: the exporter adds 100m of
+   CPU requests next to vLLM's 3.
+2. Prometheus targets: `serviceMonitor/monitoring/dcgm-exporter`,
+   `scrapeConfig/monitoring/vllm-inference` and
+   `serviceMonitor/monitoring/karpenter` are UP; `kserve-inference` has no
+   target for the vLLM pods (the `mlops.io/serving-runtime` label reached the
+   pod).
+3. Series exist, with the labels the rules use:
+   `DCGM_FI_DEV_GPU_UTIL_RATIO` (`hostname`, `gpu`, and `pod`/`namespace` of
+   the vLLM pod, not of the exporter), `DCGM_FI_DEV_FB_CAPACITY_BYTES`,
+   `vllm:num_requests_waiting`, `vllm:kv_cache_usage_perc`,
+   `vllm:time_to_first_token_seconds_bucket`,
+   `kube_node_labels{label_node_type="gpu"}` and
+   `karpenter_cloudprovider_instance_type_offering_price_estimate` (g5 only).
+4. Alerts `LowGPUUtilization`, `HighGPUMemoryUsage`, `GPUXidError`,
+   `VLLMRequestsQueued` and `VLLMKVCacheSaturated` evaluate on series
+   (`health=ok`, not "no data"). Note the idle framebuffer ratio under vLLM's
+   0.90 preallocation and adjust the 0.97 threshold if it sits above it.
+5. Grafana, MLOps folder, "LLM Serving on GPU": every panel has data during
+   the run; the cost-per-hour panel matches the spot price of the node within
+   a few cents. Screenshot to `docs/evidence/` (the JDH-399 exit criterion).
 
 ## Evidence
 

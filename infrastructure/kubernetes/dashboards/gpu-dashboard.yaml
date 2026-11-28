@@ -1,3 +1,8 @@
+# LLM serving on GPU (JDH-399): vLLM latency, queue and KV cache next to the
+# DCGM series of the GPU underneath and the spot price Karpenter reports.
+# Metric names are those of dcgm-exporter 4.9 (ratio and byte units) and vLLM
+# v0.32; tests/unit/test_gpu_metric_names.py fails on any series those
+# versions do not expose, including in comments and panel descriptions.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -10,7 +15,9 @@ metadata:
 data:
   gpu-monitoring.json: |
     {
-      "annotations": {"list": []},
+      "annotations": {
+        "list": []
+      },
       "editable": true,
       "graphTooltip": 1,
       "id": null,
@@ -18,142 +25,1099 @@ data:
       "panels": [
         {
           "collapsed": false,
-          "gridPos": {"h": 1, "w": 24, "x": 0, "y": 0},
-          "id": 100,
-          "panels": [],
-          "title": "GPU Overview",
-          "type": "row"
-        },
-        {
-          "datasource": {"type": "prometheus", "uid": "prometheus"},
-          "fieldConfig": {
-            "defaults": {
-              "color": {"mode": "thresholds"},
-              "thresholds": {"mode": "absolute", "steps": [{"color": "red", "value": null}, {"color": "yellow", "value": 30}, {"color": "green", "value": 70}]},
-              "unit": "percent"
-            }
+          "gridPos": {
+            "h": 1,
+            "w": 24,
+            "x": 0,
+            "y": 0
           },
-          "gridPos": {"h": 4, "w": 6, "x": 0, "y": 1},
           "id": 1,
-          "options": {"colorMode": "value", "graphMode": "area", "reduceOptions": {"calcs": ["lastNotNull"]}},
-          "targets": [{"expr": "avg(DCGM_FI_DEV_GPU_UTIL)", "legendFormat": "Avg Utilization"}],
-          "title": "Average GPU Utilization",
-          "type": "stat"
+          "panels": [],
+          "title": "Serving (vLLM)",
+          "type": "row"
         },
         {
-          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
           "fieldConfig": {
             "defaults": {
-              "color": {"mode": "thresholds"},
-              "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "yellow", "value": 70}, {"color": "red", "value": 90}]},
-              "unit": "percent"
-            }
+              "color": {
+                "mode": "thresholds"
+              },
+              "unit": "s",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "decimals": 3
+            },
+            "overrides": []
           },
-          "gridPos": {"h": 4, "w": 6, "x": 6, "y": 1},
+          "gridPos": {
+            "h": 4,
+            "w": 4,
+            "x": 0,
+            "y": 1
+          },
           "id": 2,
-          "options": {"colorMode": "value", "graphMode": "area", "reduceOptions": {"calcs": ["lastNotNull"]}},
-          "targets": [{"expr": "avg(DCGM_FI_DEV_FB_USED / (DCGM_FI_DEV_FB_USED + DCGM_FI_DEV_FB_FREE) * 100)", "legendFormat": "Avg Memory Usage"}],
-          "title": "Average GPU Memory Usage",
-          "type": "stat"
-        },
-        {
-          "datasource": {"type": "prometheus", "uid": "prometheus"},
-          "fieldConfig": {
-            "defaults": {
-              "color": {"mode": "thresholds"},
-              "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "yellow", "value": 75}, {"color": "red", "value": 85}]},
-              "unit": "celsius"
+          "options": {
+            "colorMode": "value",
+            "graphMode": "area",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
             }
           },
-          "gridPos": {"h": 4, "w": 6, "x": 12, "y": 1},
-          "id": 3,
-          "options": {"colorMode": "value", "graphMode": "area", "reduceOptions": {"calcs": ["lastNotNull"]}},
-          "targets": [{"expr": "avg(DCGM_FI_DEV_GPU_TEMP)", "legendFormat": "Avg Temperature"}],
-          "title": "Average GPU Temperature",
-          "type": "stat"
-        },
-        {
-          "datasource": {"type": "prometheus", "uid": "prometheus"},
-          "fieldConfig": {
-            "defaults": {
-              "color": {"mode": "thresholds"},
-              "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "yellow", "value": 200}, {"color": "red", "value": 300}]},
-              "unit": "watt"
-            }
-          },
-          "gridPos": {"h": 4, "w": 6, "x": 18, "y": 1},
-          "id": 4,
-          "options": {"colorMode": "value", "graphMode": "area", "reduceOptions": {"calcs": ["lastNotNull"]}},
-          "targets": [{"expr": "avg(DCGM_FI_DEV_POWER_USAGE)", "legendFormat": "Avg Power"}],
-          "title": "Average GPU Power Draw",
-          "type": "stat"
-        },
-        {
-          "collapsed": false,
-          "gridPos": {"h": 1, "w": 24, "x": 0, "y": 5},
-          "id": 101,
-          "panels": [],
-          "title": "GPU Utilization Details",
-          "type": "row"
-        },
-        {
-          "datasource": {"type": "prometheus", "uid": "prometheus"},
-          "fieldConfig": {"defaults": {"color": {"mode": "palette-classic"}, "custom": {"drawStyle": "line", "fillOpacity": 10, "lineWidth": 2, "showPoints": "never"}, "unit": "percent"}},
-          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 6},
-          "id": 5,
-          "options": {"legend": {"calcs": ["mean", "max"], "displayMode": "table", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}},
-          "targets": [{"expr": "DCGM_FI_DEV_GPU_UTIL", "legendFormat": "{{ gpu }} ({{ pod }})"}],
-          "title": "GPU Utilization Over Time",
-          "type": "timeseries"
-        },
-        {
-          "datasource": {"type": "prometheus", "uid": "prometheus"},
-          "fieldConfig": {"defaults": {"color": {"mode": "palette-classic"}, "custom": {"drawStyle": "line", "fillOpacity": 10, "lineWidth": 2, "showPoints": "never"}, "unit": "decmbytes"}},
-          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 6},
-          "id": 6,
-          "options": {"legend": {"calcs": ["mean", "max"], "displayMode": "table", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}},
           "targets": [
-            {"expr": "DCGM_FI_DEV_FB_USED", "legendFormat": "{{ gpu }} Used ({{ pod }})"},
-            {"expr": "DCGM_FI_DEV_FB_FREE", "legendFormat": "{{ gpu }} Free ({{ pod }})"}
+            {
+              "expr": "histogram_quantile(0.5, sum by (le) (rate(vllm:time_to_first_token_seconds_bucket{inference_service=~\"$isvc\"}[5m])))",
+              "refId": "A"
+            }
           ],
-          "title": "GPU Memory Usage Over Time",
+          "title": "TTFT p50",
+          "type": "stat"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "thresholds"
+              },
+              "unit": "s",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "decimals": 3
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 4,
+            "w": 4,
+            "x": 4,
+            "y": 1
+          },
+          "id": 3,
+          "options": {
+            "colorMode": "value",
+            "graphMode": "area",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            }
+          },
+          "targets": [
+            {
+              "expr": "histogram_quantile(0.95, sum by (le) (rate(vllm:time_to_first_token_seconds_bucket{inference_service=~\"$isvc\"}[5m])))",
+              "refId": "A"
+            }
+          ],
+          "title": "TTFT p95",
+          "type": "stat"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "thresholds"
+              },
+              "unit": "short",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "yellow",
+                    "value": 1
+                  },
+                  {
+                    "color": "red",
+                    "value": 8
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 4,
+            "w": 4,
+            "x": 8,
+            "y": 1
+          },
+          "id": 4,
+          "options": {
+            "colorMode": "value",
+            "graphMode": "area",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            }
+          },
+          "targets": [
+            {
+              "expr": "sum(vllm:num_requests_waiting{inference_service=~\"$isvc\"})",
+              "refId": "A"
+            }
+          ],
+          "title": "Requests waiting",
+          "type": "stat"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "thresholds"
+              },
+              "unit": "percentunit",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "yellow",
+                    "value": 0.8
+                  },
+                  {
+                    "color": "red",
+                    "value": 0.95
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 4,
+            "w": 4,
+            "x": 12,
+            "y": 1
+          },
+          "id": 5,
+          "options": {
+            "colorMode": "value",
+            "graphMode": "area",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            }
+          },
+          "targets": [
+            {
+              "expr": "max(vllm:kv_cache_usage_perc{inference_service=~\"$isvc\"})",
+              "refId": "A"
+            }
+          ],
+          "title": "KV cache usage",
+          "type": "stat"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "thresholds"
+              },
+              "unit": "short",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "decimals": 1
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 4,
+            "w": 4,
+            "x": 16,
+            "y": 1
+          },
+          "id": 6,
+          "options": {
+            "colorMode": "value",
+            "graphMode": "area",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            }
+          },
+          "targets": [
+            {
+              "expr": "sum(rate(vllm:generation_tokens_total{inference_service=~\"$isvc\"}[5m]))",
+              "refId": "A"
+            }
+          ],
+          "title": "Output tokens/s",
+          "type": "stat"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "thresholds"
+              },
+              "unit": "currencyUSD",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "decimals": 3
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 4,
+            "w": 4,
+            "x": 20,
+            "y": 1
+          },
+          "id": 7,
+          "options": {
+            "colorMode": "value",
+            "graphMode": "area",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            }
+          },
+          "targets": [
+            {
+              "expr": "sum(max by (instance_type, capacity_type, zone) (karpenter_cloudprovider_instance_type_offering_price_estimate) * on (instance_type, capacity_type, zone) group_right() label_replace(label_replace(label_replace(kube_node_labels{label_node_type=\"gpu\"}, \"instance_type\", \"$1\", \"label_node_kubernetes_io_instance_type\", \"(.+)\"), \"zone\", \"$1\", \"label_topology_kubernetes_io_zone\", \"(.+)\"), \"capacity_type\", \"$1\", \"label_karpenter_sh_capacity_type\", \"(.+)\") and on (node) vllm:num_requests_running{inference_service=~\"$isvc\"}) / (((sum(rate(vllm:prompt_tokens_total{inference_service=~\"$isvc\"}[5m])) + sum(rate(vllm:generation_tokens_total{inference_service=~\"$isvc\"}[5m]))) > 0) * 3600) * 1e6",
+              "refId": "A"
+            }
+          ],
+          "title": "Cost per Mtok (prompt + generation)",
+          "type": "stat",
+          "description": "Spot price of the GPU nodes running the selected services, divided by their prompt plus generation tokens over 5 minutes. Empty while no tokens flow."
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineWidth": 2,
+                "showPoints": "never"
+              },
+              "unit": "s"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 5
+          },
+          "id": 8,
+          "options": {
+            "legend": {
+              "calcs": [
+                "mean",
+                "max"
+              ],
+              "displayMode": "table",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "expr": "histogram_quantile(0.5, sum by (le, inference_service) (rate(vllm:time_to_first_token_seconds_bucket{inference_service=~\"$isvc\"}[5m])))",
+              "legendFormat": "p50 {{ inference_service }}",
+              "refId": "A"
+            },
+            {
+              "expr": "histogram_quantile(0.95, sum by (le, inference_service) (rate(vllm:time_to_first_token_seconds_bucket{inference_service=~\"$isvc\"}[5m])))",
+              "legendFormat": "p95 {{ inference_service }}",
+              "refId": "B"
+            }
+          ],
+          "title": "Time to first token",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineWidth": 2,
+                "showPoints": "never"
+              },
+              "unit": "s"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 5
+          },
+          "id": 9,
+          "options": {
+            "legend": {
+              "calcs": [
+                "mean",
+                "max"
+              ],
+              "displayMode": "table",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "expr": "histogram_quantile(0.5, sum by (le, inference_service) (rate(vllm:inter_token_latency_seconds_bucket{inference_service=~\"$isvc\"}[5m])))",
+              "legendFormat": "p50 {{ inference_service }}",
+              "refId": "A"
+            },
+            {
+              "expr": "histogram_quantile(0.95, sum by (le, inference_service) (rate(vllm:inter_token_latency_seconds_bucket{inference_service=~\"$isvc\"}[5m])))",
+              "legendFormat": "p95 {{ inference_service }}",
+              "refId": "B"
+            }
+          ],
+          "title": "Inter-token latency",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineWidth": 2,
+                "showPoints": "never"
+              },
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 13
+          },
+          "id": 10,
+          "options": {
+            "legend": {
+              "calcs": [
+                "mean",
+                "max"
+              ],
+              "displayMode": "table",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "expr": "sum by (inference_service) (vllm:num_requests_running{inference_service=~\"$isvc\"})",
+              "legendFormat": "running {{ inference_service }}",
+              "refId": "A"
+            },
+            {
+              "expr": "sum by (inference_service) (vllm:num_requests_waiting{inference_service=~\"$isvc\"})",
+              "legendFormat": "waiting {{ inference_service }}",
+              "refId": "B"
+            }
+          ],
+          "title": "Queue depth",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineWidth": 2,
+                "showPoints": "never"
+              },
+              "unit": "percentunit",
+              "min": 0,
+              "max": 1
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 13
+          },
+          "id": 11,
+          "options": {
+            "legend": {
+              "calcs": [
+                "mean",
+                "max"
+              ],
+              "displayMode": "table",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "expr": "max by (inference_service) (vllm:kv_cache_usage_perc{inference_service=~\"$isvc\"})",
+              "legendFormat": "{{ inference_service }}",
+              "refId": "A"
+            }
+          ],
+          "title": "KV cache usage",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineWidth": 2,
+                "showPoints": "never"
+              },
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 21
+          },
+          "id": 12,
+          "options": {
+            "legend": {
+              "calcs": [
+                "mean",
+                "max"
+              ],
+              "displayMode": "table",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "expr": "sum by (inference_service) (rate(vllm:prompt_tokens_total{inference_service=~\"$isvc\"}[5m]))",
+              "legendFormat": "prompt {{ inference_service }}",
+              "refId": "A"
+            },
+            {
+              "expr": "sum by (inference_service) (rate(vllm:generation_tokens_total{inference_service=~\"$isvc\"}[5m]))",
+              "legendFormat": "generation {{ inference_service }}",
+              "refId": "B"
+            }
+          ],
+          "title": "Token throughput",
+          "type": "timeseries",
+          "description": "Tokens per second."
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineWidth": 2,
+                "showPoints": "never"
+              },
+              "unit": "reqps"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 21
+          },
+          "id": 13,
+          "options": {
+            "legend": {
+              "calcs": [
+                "mean",
+                "max"
+              ],
+              "displayMode": "table",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "expr": "sum by (inference_service, finished_reason) (rate(vllm:request_success_total{inference_service=~\"$isvc\"}[5m]))",
+              "legendFormat": "{{ finished_reason }} {{ inference_service }}",
+              "refId": "A"
+            }
+          ],
+          "title": "Finished requests by reason",
+          "type": "timeseries",
+          "description": "The success counter covers every finished request, including abort and error."
+        },
+        {
+          "collapsed": false,
+          "gridPos": {
+            "h": 1,
+            "w": 24,
+            "x": 0,
+            "y": 29
+          },
+          "id": 14,
+          "panels": [],
+          "title": "GPU (DCGM)",
+          "type": "row"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineWidth": 2,
+                "showPoints": "never"
+              },
+              "unit": "percentunit",
+              "min": 0,
+              "max": 1
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 30
+          },
+          "id": 15,
+          "options": {
+            "legend": {
+              "calcs": [
+                "mean",
+                "max"
+              ],
+              "displayMode": "table",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "expr": "clamp_max(max by (hostname, gpu) (DCGM_FI_DEV_GPU_UTIL_RATIO), 1)",
+              "legendFormat": "{{ hostname }} gpu {{ gpu }}",
+              "refId": "A"
+            }
+          ],
+          "title": "GPU utilisation",
+          "type": "timeseries",
+          "description": "One line per physical GPU. Per-pod series add up per-process use and can exceed 1, so the value is capped."
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineWidth": 2,
+                "showPoints": "never"
+              },
+              "unit": "bytes"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 30
+          },
+          "id": 16,
+          "options": {
+            "legend": {
+              "calcs": [
+                "mean",
+                "max"
+              ],
+              "displayMode": "table",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "expr": "max by (hostname, gpu) (DCGM_FI_DEV_FB_USED_BYTES)",
+              "legendFormat": "used {{ hostname }} gpu {{ gpu }}",
+              "refId": "A"
+            },
+            {
+              "expr": "max by (hostname, gpu) (DCGM_FI_DEV_FB_CAPACITY_BYTES)",
+              "legendFormat": "capacity {{ hostname }} gpu {{ gpu }}",
+              "refId": "B"
+            }
+          ],
+          "title": "GPU memory",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineWidth": 2,
+                "showPoints": "never"
+              },
+              "unit": "celsius"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 38
+          },
+          "id": 17,
+          "options": {
+            "legend": {
+              "calcs": [
+                "mean",
+                "max"
+              ],
+              "displayMode": "table",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "expr": "max by (hostname, gpu) (DCGM_FI_DEV_GPU_TEMP_CELSIUS)",
+              "legendFormat": "{{ hostname }} gpu {{ gpu }}",
+              "refId": "A"
+            }
+          ],
+          "title": "GPU temperature",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineWidth": 2,
+                "showPoints": "never"
+              },
+              "unit": "watt"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 38
+          },
+          "id": 18,
+          "options": {
+            "legend": {
+              "calcs": [
+                "mean",
+                "max"
+              ],
+              "displayMode": "table",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "expr": "max by (hostname, gpu) (DCGM_FI_DEV_BOARD_POWER_WATTS)",
+              "legendFormat": "{{ hostname }} gpu {{ gpu }}",
+              "refId": "A"
+            }
+          ],
+          "title": "GPU power draw",
           "type": "timeseries"
         },
         {
           "collapsed": false,
-          "gridPos": {"h": 1, "w": 24, "x": 0, "y": 14},
-          "id": 102,
+          "gridPos": {
+            "h": 1,
+            "w": 24,
+            "x": 0,
+            "y": 46
+          },
+          "id": 19,
           "panels": [],
-          "title": "GPU Thermal & Power",
+          "title": "Cost (Karpenter spot price)",
           "type": "row"
         },
         {
-          "datasource": {"type": "prometheus", "uid": "prometheus"},
-          "fieldConfig": {"defaults": {"color": {"mode": "palette-classic"}, "custom": {"drawStyle": "line", "fillOpacity": 10, "lineWidth": 2, "showPoints": "never"}, "unit": "celsius", "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "red", "value": 85}]}}},
-          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 15},
-          "id": 7,
-          "options": {"legend": {"calcs": ["mean", "max"], "displayMode": "table", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}},
-          "targets": [{"expr": "DCGM_FI_DEV_GPU_TEMP", "legendFormat": "{{ gpu }} ({{ pod }})"}],
-          "title": "GPU Temperature Over Time",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineWidth": 2,
+                "showPoints": "never"
+              },
+              "unit": "currencyUSD"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 0,
+            "y": 47
+          },
+          "id": 20,
+          "options": {
+            "legend": {
+              "calcs": [
+                "mean",
+                "max"
+              ],
+              "displayMode": "table",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "expr": "sum(max by (instance_type, capacity_type, zone) (karpenter_cloudprovider_instance_type_offering_price_estimate) * on (instance_type, capacity_type, zone) group_right() label_replace(label_replace(label_replace(kube_node_labels{label_node_type=\"gpu\"}, \"instance_type\", \"$1\", \"label_node_kubernetes_io_instance_type\", \"(.+)\"), \"zone\", \"$1\", \"label_topology_kubernetes_io_zone\", \"(.+)\"), \"capacity_type\", \"$1\", \"label_karpenter_sh_capacity_type\", \"(.+)\"))",
+              "legendFormat": "GPU nodes",
+              "refId": "A"
+            }
+          ],
+          "title": "GPU nodes, cost per hour",
+          "type": "timeseries",
+          "description": "Karpenter's price estimate for each running node labelled node-type=gpu, matched on instance type, capacity type and zone."
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineWidth": 2,
+                "showPoints": "never"
+              },
+              "unit": "currencyUSD"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 8,
+            "y": 47
+          },
+          "id": 21,
+          "options": {
+            "legend": {
+              "calcs": [
+                "mean",
+                "max"
+              ],
+              "displayMode": "table",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "expr": "max by (instance_type, zone) (karpenter_cloudprovider_instance_type_offering_price_estimate{capacity_type=\"spot\"})",
+              "legendFormat": "{{ instance_type }} {{ zone }}",
+              "refId": "A"
+            }
+          ],
+          "title": "g5 spot price by zone",
           "type": "timeseries"
         },
         {
-          "datasource": {"type": "prometheus", "uid": "prometheus"},
-          "fieldConfig": {"defaults": {"color": {"mode": "palette-classic"}, "custom": {"drawStyle": "line", "fillOpacity": 10, "lineWidth": 2, "showPoints": "never"}, "unit": "watt"}},
-          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 15},
-          "id": 8,
-          "options": {"legend": {"calcs": ["mean", "max"], "displayMode": "table", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}},
-          "targets": [{"expr": "DCGM_FI_DEV_POWER_USAGE", "legendFormat": "{{ gpu }} ({{ pod }})"}],
-          "title": "GPU Power Usage Over Time",
-          "type": "timeseries"
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineWidth": 2,
+                "showPoints": "never"
+              },
+              "unit": "currencyUSD"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 16,
+            "y": 47
+          },
+          "id": 22,
+          "options": {
+            "legend": {
+              "calcs": [
+                "mean",
+                "max"
+              ],
+              "displayMode": "table",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "expr": "sum(max by (instance_type, capacity_type, zone) (karpenter_cloudprovider_instance_type_offering_price_estimate) * on (instance_type, capacity_type, zone) group_right() label_replace(label_replace(label_replace(kube_node_labels{label_node_type=\"gpu\"}, \"instance_type\", \"$1\", \"label_node_kubernetes_io_instance_type\", \"(.+)\"), \"zone\", \"$1\", \"label_topology_kubernetes_io_zone\", \"(.+)\"), \"capacity_type\", \"$1\", \"label_karpenter_sh_capacity_type\", \"(.+)\") and on (node) vllm:num_requests_running{inference_service=~\"$isvc\"}) / (((sum(rate(vllm:prompt_tokens_total{inference_service=~\"$isvc\"}[5m])) + sum(rate(vllm:generation_tokens_total{inference_service=~\"$isvc\"}[5m]))) > 0) * 3600) * 1e6",
+              "legendFormat": "USD per Mtok",
+              "refId": "A"
+            }
+          ],
+          "title": "Cost per million tokens (prompt + generation)",
+          "type": "timeseries",
+          "description": "GPU nodes running the selected services only."
         }
       ],
       "refresh": "30s",
       "schemaVersion": 38,
-      "tags": ["gpu", "nvidia", "dcgm", "monitoring"],
-      "templating": {"list": []},
-      "time": {"from": "now-1h", "to": "now"},
-      "title": "GPU Monitoring Dashboard",
+      "tags": [
+        "gpu",
+        "nvidia",
+        "dcgm",
+        "vllm",
+        "llm"
+      ],
+      "templating": {
+        "list": [
+          {
+            "name": "isvc",
+            "label": "InferenceService",
+            "type": "query",
+            "datasource": {
+              "type": "prometheus",
+              "uid": "prometheus"
+            },
+            "query": "label_values(vllm:num_requests_running, inference_service)",
+            "refresh": 2,
+            "includeAll": true,
+            "allValue": ".*",
+            "multi": true,
+            "current": {
+              "selected": true,
+              "text": "All",
+              "value": "$__all"
+            }
+          }
+        ]
+      },
+      "time": {
+        "from": "now-1h",
+        "to": "now"
+      },
+      "title": "LLM Serving on GPU",
       "uid": "gpu-monitoring",
-      "version": 1
+      "version": 2
     }

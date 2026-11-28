@@ -64,6 +64,12 @@ spec:
     - sourceLabels: [__meta_kubernetes_pod_container_name]
       regex: "kserve-container"
       action: keep
+    # vLLM predictors serve /metrics on the API port, not 8082; they have
+    # their own ScrapeConfig (vllm-inference, below). Without this drop each
+    # one is a permanently DOWN target here.
+    - sourceLabels: [__meta_kubernetes_pod_label_mlops_io_serving_runtime]
+      regex: "vllm"
+      action: drop
     # Scrape the MLServer metrics port regardless of declared ports.
     - sourceLabels: [__meta_kubernetes_pod_ip]
       regex: "(.+)"
@@ -83,6 +89,102 @@ spec:
     - sourceLabels: [__meta_kubernetes_pod_name]
       targetLabel: pod
       action: replace
+
+---
+# ScrapeConfig for vLLM predictors (JDH-399).
+# vLLM's OpenAI server exposes Prometheus metrics at /metrics on the API port
+# (--port=8080 in examples/llm-inference/kserve-vllm.yaml) and leaves that
+# path outside --api-key, so no credentials are needed. The predictor opts in
+# with the pod label mlops.io/serving-runtime: vllm (spec.predictor.labels).
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: vllm-inference
+  namespace: monitoring
+  labels:
+    app: vllm
+    release: prometheus
+spec:
+  kubernetesSDConfigs:
+    - role: Pod
+      namespaces:
+        names:
+          - mlops
+  metricsPath: /metrics
+  scrapeInterval: 15s
+  relabelings:
+    - sourceLabels: [__meta_kubernetes_pod_label_mlops_io_serving_runtime]
+      regex: "vllm"
+      action: keep
+    # One pod-role target per container: keep the serving container only.
+    - sourceLabels: [__meta_kubernetes_pod_container_name]
+      regex: "kserve-container"
+      action: keep
+    # vLLM listens only once the model is loaded (several minutes on a cold
+    # node). Until the pod is Ready the target would be DOWN and could trip
+    # the stack's TargetDown alert.
+    - sourceLabels: [__meta_kubernetes_pod_ready]
+      regex: "true"
+      action: keep
+    - sourceLabels: [__meta_kubernetes_pod_ip]
+      regex: "(.+)"
+      targetLabel: __address__
+      replacement: "$1:8080"
+      # action is written out everywhere: the operator defaults it to
+      # replace, and an omitted default shows as permanent ArgoCD drift.
+      action: replace
+    - sourceLabels:
+        [__meta_kubernetes_pod_label_serving_kserve_io_inferenceservice]
+      targetLabel: inference_service
+      action: replace
+    - sourceLabels: [__meta_kubernetes_namespace]
+      targetLabel: namespace
+      action: replace
+    - sourceLabels: [__meta_kubernetes_pod_name]
+      targetLabel: pod
+      action: replace
+    # The node name lines a vLLM series up with the DCGM series of the GPU
+    # it runs on (DCGM's hostname label).
+    - sourceLabels: [__meta_kubernetes_pod_node_name]
+      targetLabel: node
+      action: replace
+
+---
+# ServiceMonitor for Karpenter (JDH-399): the spot price the GPU board turns
+# into $/hour and $/Mtok. It lives here, not in the Karpenter chart values,
+# because nothing in Terraform orders the Karpenter release after the
+# Prometheus Operator CRDs. Karpenter publishes instance-type series for every EC2 type in the
+# region (thousands); only the g5 price estimates are kept.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: karpenter
+  namespace: monitoring
+  labels:
+    app: karpenter
+    release: prometheus
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: karpenter
+  namespaceSelector:
+    matchNames:
+      - karpenter
+  endpoints:
+    - port: http-metrics
+      path: /metrics
+      interval: 30s
+      metricRelabelings:
+        - sourceLabels: [__name__, instance_type]
+          regex: "karpenter_cloudprovider_instance_type_offering_price_estimate;g5\\..+"
+          targetLabel: __tmp_keep
+          replacement: "1"
+          action: replace
+        - sourceLabels: [__name__, __tmp_keep]
+          regex: "karpenter_cloudprovider_instance_type_.+;"
+          action: drop
+        - regex: "__tmp_keep"
+          action: labeldrop
 
 ---
 # ServiceMonitor for Argo Workflows controller metrics
@@ -184,27 +286,73 @@ spec:
             summary: "High Argo Workflow failure rate"
             description: "More than 10% of workflow runs ended Failed or Error in the last hour"
 
-        # GPU utilization low (cost optimization)
+        # GPU alerts (JDH-399). Names and units are dcgm-exporter 4.9's:
+        # utilisation is a 0 to 1 ratio and memory is in bytes. With
+        # Kubernetes attribution a GPU can have more than one series, so
+        # each rule takes the max per physical GPU (hostname is the node
+        # name). A per-pod utilisation ratio can exceed 1.
+        #
+        # Idle GPU: the spot node keeps billing while nothing uses it.
         - alert: LowGPUUtilization
           expr: |
-            avg(DCGM_FI_DEV_GPU_UTIL{namespace="mlops"}) by (pod) < 20
+            max by (hostname, gpu) (DCGM_FI_DEV_GPU_UTIL_RATIO) < 0.2
           for: 30m
           labels:
             severity: info
           annotations:
-            summary: "Low GPU utilization for {{ $labels.pod }}"
-            description: "GPU utilization is below 20% for pod {{ $labels.pod }}. Consider scaling down."
+            summary: "GPU {{ $labels.gpu }} on {{ $labels.hostname }} is idle"
+            description: "GPU utilisation has been below 20% for 30 minutes. Scale the workload down or tear the node down."
 
-        # GPU memory exhaustion
+        # GPU memory exhaustion. vLLM preallocates --gpu-memory-utilization
+        # (0.90 in examples/llm-inference) at start, so the threshold sits
+        # above that: this fires on growth beyond the planned allocation.
         - alert: HighGPUMemoryUsage
           expr: |
-            avg(DCGM_FI_DEV_FB_USED / DCGM_FI_DEV_FB_TOTAL * 100) by (pod) > 90
+            max by (hostname, gpu) (DCGM_FI_DEV_FB_USED_BYTES)
+            /
+            max by (hostname, gpu) (DCGM_FI_DEV_FB_CAPACITY_BYTES)
+            > 0.97
           for: 5m
           labels:
             severity: warning
           annotations:
-            summary: "High GPU memory usage for {{ $labels.pod }}"
-            description: "GPU memory usage is above 90% for pod {{ $labels.pod }}. Risk of OOM."
+            summary: "GPU {{ $labels.gpu }} on {{ $labels.hostname }} is almost out of memory"
+            description: "Framebuffer use is above 97% of capacity. Risk of CUDA out-of-memory errors."
+
+        # The gauge holds the last XID the driver reported (0 = none).
+        - alert: GPUXidError
+          expr: |
+            max by (hostname, gpu) (DCGM_FI_DEV_XID_ERROR) > 0
+          for: 1m
+          labels:
+            severity: warning
+          annotations:
+            summary: "GPU {{ $labels.gpu }} on {{ $labels.hostname }} reported XID {{ $value }}"
+            description: "The NVIDIA driver logged an XID error. Look the code up in NVIDIA's XID table; hardware codes mean replacing the node. The gauge keeps the last code, so this stays firing until the exporter or the node restarts."
+
+        # vLLM serving (ScrapeConfig vllm-inference). Requests are waiting
+        # for a slot: the replica is saturated. JDH-400 scales on this; info
+        # until then, since a benchmark saturates the replica on purpose.
+        - alert: VLLMRequestsQueued
+          expr: |
+            sum by (inference_service) (vllm:num_requests_waiting) > 0
+          for: 5m
+          labels:
+            severity: info
+          annotations:
+            summary: "{{ $labels.inference_service }} has had queued requests for 5 minutes"
+            description: "{{ $value }} requests are waiting. Time to first token grows with the queue; add a replica or lower the load."
+
+        # KV cache is a 0 to 1 gauge; near 1 vLLM preempts running requests.
+        - alert: VLLMKVCacheSaturated
+          expr: |
+            max by (inference_service) (vllm:kv_cache_usage_perc) > 0.95
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.inference_service }} KV cache is above 95%"
+            description: "The KV cache is nearly full; vLLM preempts and recomputes requests when it runs out."
 
         # Inference service not ready
         - alert: InferenceServiceNotReady

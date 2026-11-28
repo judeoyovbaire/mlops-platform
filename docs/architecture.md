@@ -479,7 +479,7 @@ A comprehensive Grafana dashboard for cloud cost monitoring is included:
 | Cost by Namespace | `sum by (namespace) (opencost_pod_cost_total)` | Breakdown by team/project |
 | CPU Efficiency | Usage ÷ Requests | Optimization opportunities |
 | Memory Efficiency | Usage ÷ Requests | Over-provisioning detection |
-| GPU Utilization | `DCGM_FI_DEV_GPU_UTIL` | GPU cost optimization |
+| GPU Utilization | `DCGM_FI_DEV_GPU_UTIL_RATIO` (0 to 1) | GPU cost optimization |
 | Resource Waste | Requests - Usage | Wasted capacity costs |
 
 **Location:** `infrastructure/kubernetes/dashboards/cloud-cost-dashboard.yaml`
@@ -500,12 +500,14 @@ The platform includes scrape configuration for metrics collection:
 # infrastructure/kubernetes/monitoring.yaml
 - ServiceMonitor: mlflow                     # MLflow tracking server
 - ScrapeConfig: kserve-inference             # MLServer metrics on :8082
+- ScrapeConfig: vllm-inference               # vLLM /metrics on the API port
+- ServiceMonitor: karpenter                  # g5 spot price estimates
 - ServiceMonitor: argo-workflows-controller  # Pipeline runs
 ```
 
 ### Alerting Rules
 
-The `mlops-alerts` PrometheusRule in `infrastructure/kubernetes/monitoring.yaml` defines 18 alerts, including `HighInferenceLatency`, `HighInferenceErrorRate`, `MLflowDown`, `HighWorkflowFailureRate` and `LowGPUUtilization`. See that file for the full list and thresholds.
+The `mlops-alerts` PrometheusRule in `infrastructure/kubernetes/monitoring.yaml` defines 20 alerts, including `HighInferenceLatency`, `HighInferenceErrorRate`, `MLflowDown`, `HighWorkflowFailureRate`, `LowGPUUtilization` and `VLLMRequestsQueued`. See that file for the full list and thresholds.
 
 ### Grafana Dashboard
 
@@ -664,7 +666,7 @@ Current versions deployed by the platform:
 | External Secrets | 2.14.0 | Secrets Manager (`ClusterSecretStore aws-sm`) |
 | Kyverno | 3.9.2 (v1.19.2) | Policy engine; held below 1.20, which rejects new ClusterPolicy objects |
 | OpenCost | 2.5.33 (chart) | Cost metrics |
-| DCGM Exporter | 4.8.4 (chart) | GPU metrics |
+| DCGM Exporter | 4.9.0 (chart) | GPU metrics |
 | Alloy | 1.15.0 (chart) | Log shipper |
 | NVIDIA Device Plugin | 0.20.1 (chart) | Exposes `nvidia.com/gpu` |
 | vLLM | v0.32.0 | High-throughput LLM inference (examples/llm-inference) |
