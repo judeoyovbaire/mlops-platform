@@ -348,6 +348,43 @@ cluster runs 1.37). Deploy only the 1.5B model, then
    or `external.metrics.k8s.io` APIService is left and the `mlops` and `keda`
    namespaces are gone.
 
+**JDH-401 checks on the next GPU session** (weights from S3, verified before
+vLLM starts; nothing of it has run). Commands are in
+`examples/llm-inference/README.md`, "Serving from staged weights". Zscaler
+must be off for the staging step (the Hub). Record each result in
+`examples/llm-inference/results/`:
+
+1. Terraform created the `model-weights` bucket and the ServiceAccount
+   `mlops:vllm-weights` with its role annotation
+   (`kubectl get sa vllm-weights -n mlops -o yaml`).
+2. Staging: `stage_weights.py` finishes and prints the manifest digest.
+   Running it with `--manifest-only` prints the same digest. If
+   `kserve-vllm-s3.yaml` still has zeros, that digest goes into both places
+   in the file and is committed with the evidence.
+3. Admission: a pod appears, so Kyverno accepted the `weights-fetch`
+   signature on the Deployment KServe made (a refusal shows in the
+   InferenceService's events, not at `kubectl apply`). The Deployment's
+   generation stays put (`kubectl get deploy -n mlops -w`): the image is
+   already pinned by digest, so the policy's rewrite must not make KServe
+   and Kyverno patch it in turns.
+4. The init container log lists every file as verified and the pod becomes
+   Ready with `HF_HUB_OFFLINE=1`: vLLM v0.32 starts from a local directory.
+   The pod gets AWS credentials with `automountServiceAccountToken: false`;
+   if the init container reports `NoCredentialsError`, that setting is the
+   first suspect. `kubectl exec` into `kserve-container` and check that
+   `AWS_ROLE_ARN` is not set there (the `skip-containers` annotation).
+5. Negative case: with a wrong digest the pod stays in `Init:Error` and the
+   `kserve-container` never starts. Keep the init container's log line.
+6. Cold start, from the container timestamps, not the pod conditions (on a
+   cold node those include both image pulls): the init container's
+   startedAt to finishedAt is fetch and verify, `kserve-container`'s
+   startedAt to Ready is the load. Compare on a warm node with the Hub-path
+   figure for the same model (1 min 33 s from apply to Ready on 2026-11-29).
+7. One request through the sidecar returns a completion from `qwen25-1.5b`.
+
+Not covered by this: blocking Hub egress at the network (NetworkPolicy
+enforcement is off) and a node-local cache.
+
 **JDH-421 checks on that session** (route allowlist and first v0.32 start).
 Record each result in `examples/llm-inference/results/`:
 

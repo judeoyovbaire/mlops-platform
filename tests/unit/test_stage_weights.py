@@ -88,6 +88,36 @@ def test_a_file_of_the_wrong_size_is_refused(tmp_path: Path) -> None:
         sw.build_entries(tmp_path, PUBLISHED)
 
 
+def test_manifest_only_gives_the_same_manifest_as_a_full_staging(tmp_path: Path) -> None:
+    full, light = tmp_path / "full", tmp_path / "light"
+    write(full, FILES)
+    write(light, {k: v for k, v in FILES.items() if k != "model.safetensors"})
+    everything = sw.build_entries(full, PUBLISHED)
+    without_weights = sw.build_entries(light, PUBLISHED, metadata_for_missing=True)
+    assert without_weights == everything
+    assert fw.canonical_manifest("org/m", "b" * 40, without_weights) == fw.canonical_manifest(
+        "org/m", "b" * 40, everything
+    )
+
+
+def test_manifest_only_still_checks_the_small_files(tmp_path: Path) -> None:
+    write(tmp_path, {"config.json": b"[]", "sub/vocab.json": b"[]"})
+    with pytest.raises(fw.VerificationError, match="config.json has git blob id"):
+        sw.build_entries(tmp_path, PUBLISHED, metadata_for_missing=True)
+
+
+def test_manifest_only_cannot_skip_a_small_file(tmp_path: Path) -> None:
+    write(tmp_path, {"config.json": b"{}"})  # sub/vocab.json is missing
+    with pytest.raises(fw.VerificationError, match="publishes no sha256 and size"):
+        sw.build_entries(tmp_path, PUBLISHED, metadata_for_missing=True)
+
+
+def test_a_full_staging_needs_every_file_on_disk(tmp_path: Path) -> None:
+    write(tmp_path, {k: v for k, v in FILES.items() if k != "model.safetensors"})
+    with pytest.raises(FileNotFoundError):
+        sw.build_entries(tmp_path, PUBLISHED)
+
+
 def test_a_file_the_hub_publishes_no_digest_for_is_refused(tmp_path: Path) -> None:
     write(tmp_path, FILES)
     published = dict(PUBLISHED, **{"config.json": {"size": 2, "git_sha1": None}})

@@ -116,12 +116,14 @@ Known gaps, tracked openly:
 - Model weights still come from the Hugging Face Hub at pod start, pinned to a
   commit. A verified copy in S3 is prepared (staging script, a
   `weights-fetch` image that checks every file against a pinned manifest, a
-  read-only role) but no InferenceService uses it yet.
-- The signed-image path has one published subject, the benchmark harness image
-  (`llm-bench`); `weights-fetch` goes through the same signing workflow and has
-  not been used in a cluster. The Jobs that run `llm-bench` in the cluster
-  (`examples/llm-inference/bench-job.yaml`) have not run yet, so Kyverno has
-  not verified that signature at admission.
+  read-only role, and an InferenceService that uses them) but has not run, and
+  its manifest digest is not pinned yet.
+- The signed-image path has two subjects, the benchmark harness image
+  (`llm-bench`) and `weights-fetch`. Both are signed and verified by digest in
+  the publish workflow. Neither has run in the cluster yet (the benchmark Jobs
+  in `examples/llm-inference/bench-job.yaml`, the init container in
+  `kserve-vllm-s3.yaml`), so Kyverno has not verified a signature at
+  admission.
 
 ## Run a session
 

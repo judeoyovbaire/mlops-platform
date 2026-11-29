@@ -50,7 +50,8 @@ loop on 2026-11-29; the rules they produced still apply.
 The vLLM predictors (`examples/llm-inference`) run under the namespace's
 default service account with no IAM role: they pull ungated weights from the
 Hugging Face Hub and touch no AWS API. The `mlops:vllm-weights` identity above
-is for the staged-weights path (JDH-401), which no manifest on `main` uses yet.
+is for the staged-weights path (JDH-401): `kserve-vllm-s3.yaml`, which has not
+run yet.
 
 ## Gaps found while compiling this matrix (July 2026)
 
