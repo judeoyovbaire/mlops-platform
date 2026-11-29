@@ -192,14 +192,15 @@ The platform includes support for LLM inference using vLLM on GPU nodes:
 - OpenAI-compatible API endpoints
 - GPU nodes scale to zero via Karpenter consolidation; the InferenceService itself keeps at least one replica (RawDeployment has no scale-to-zero)
 
-**Deployment:** [`examples/llm-inference/kserve-vllm.yaml`](../examples/llm-inference/kserve-vllm.yaml) runs `vllm/vllm-openai:v0.32.0` with two configurations, each sized for one g5.xlarge (A10G 24GB):
+**Deployment:** [`examples/llm-inference/kserve-vllm.yaml`](../examples/llm-inference/kserve-vllm.yaml) runs `vllm/vllm-openai:v0.32.0` with three configurations, each sized for one g5.xlarge (A10G 24GB):
 
 | InferenceService | Model | Precision |
 |------------------|-------|-----------|
 | `llm-qwen-bf16` | `Qwen/Qwen2.5-7B-Instruct` | bfloat16 |
 | `llm-qwen-awq` | `Qwen/Qwen2.5-7B-Instruct-AWQ` | 4-bit AWQ |
+| `llm-qwen-1p5b` | `Qwen/Qwen2.5-1.5B-Instruct` | bfloat16 |
 
-Both models are pinned to Hub commit SHAs (`--revision`).
+All three are pinned to Hub commit SHAs (`--revision`). vLLM listens on loopback; an nginx sidecar on the pod's serving port forwards only `/v1/` (API key checked by vLLM), `GET /health` and `GET /metrics`, because vLLM serves several other routes without a token.
 
 ### 5. HuggingFace Pretrained Model Pipeline
 
@@ -500,7 +501,7 @@ The platform includes scrape configuration for metrics collection:
 # infrastructure/kubernetes/monitoring.yaml
 - ServiceMonitor: mlflow                     # MLflow tracking server
 - ScrapeConfig: kserve-inference             # MLServer metrics on :8082
-- ScrapeConfig: vllm-inference               # vLLM /metrics on the API port
+- ScrapeConfig: vllm-inference               # vLLM /metrics via the pod sidecar
 - ServiceMonitor: karpenter                  # g5 spot price estimates
 - ServiceMonitor: argo-workflows-controller  # Pipeline runs
 ```

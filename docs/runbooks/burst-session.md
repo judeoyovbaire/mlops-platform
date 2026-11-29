@@ -260,7 +260,7 @@ applied and `llm_bench.py` running:
    GPU nodes (it was 0 with the old nodeAffinity) and the pod is Ready (its
    log shows the GPU; the pod has no GPU request and relies on the AMI's
    NVIDIA runtime). The node is still a g5.xlarge: the exporter adds 100m of
-   CPU requests next to vLLM's 3.
+   CPU requests next to the vLLM pod's 3.05.
 2. Prometheus targets: `serviceMonitor/monitoring/dcgm-exporter`,
    `scrapeConfig/monitoring/vllm-inference` and
    `serviceMonitor/monitoring/karpenter` are UP; `kserve-inference` has no
@@ -280,6 +280,37 @@ applied and `llm_bench.py` running:
 5. Grafana, MLOps folder, "LLM Serving on GPU": every panel has data during
    the run; the cost-per-hour panel matches the spot price of the node within
    a few cents. Screenshot to `docs/evidence/` (the JDH-399 exit criterion).
+
+**JDH-421 checks on that session** (route allowlist and first v0.32 start).
+Record each result in `examples/llm-inference/results/`:
+
+1. Cold start: time from `kubectl apply` to Ready for each InferenceService
+   (node, image pull, model download, load), against the 15-minute startup
+   probe. If the measured start is close to it, raise the probe in the
+   manifest and re-apply: the InferenceServices use the Recreate strategy,
+   so the pod is replaced in place and no third GPU node is needed. A change
+   to the ConfigMap needs the pods deleted to take effect.
+2. `kubectl -n mlops logs <pod> -c kserve-container`: no CUDA or driver
+   mismatch (fallback: the `v0.32.0-cu129` image), and for the AWQ model the
+   line naming the AWQ linear kernel.
+3. Both containers Ready; `kubectl -n mlops logs <pod> -c route-allowlist`
+   shows the probe and scrape requests answered 200.
+4. From a pod in another namespace
+   (`kubectl run -n default probe --rm -it --image=curlimages/curl -- sh`),
+   against `http://<predictor-svc>.mlops.svc.cluster.local`:
+   `POST /invocations`, `POST /pause` and `POST /tokenize` return 404;
+   `POST /v1/chat/completions` returns 401 without the token and 200 with it;
+   `GET /health` and `GET /metrics` return 200. (NetworkPolicy is not
+   enforced, so the request reaches the pod: the 404 is the sidecar's.)
+   Then against the pod IP (`kubectl -n mlops get pod -o wide`):
+   `curl -m 3 http://<pod-ip>:8000/health` is refused (vLLM is on loopback
+   only) and `POST http://<pod-ip>:8080/pause` returns 404.
+5. `scrapeConfig/monitoring/vllm-inference` is still UP through the sidecar.
+
+**JDH-376 run** (after the checks above): the sweep in
+`examples/llm-inference/README.md` against each configuration, two GPU nodes
+at a time; one `vllm bench serve` cross-check; results and the summary table
+committed on a branch before teardown.
 
 ## Evidence
 

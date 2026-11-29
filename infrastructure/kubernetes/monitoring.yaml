@@ -92,9 +92,10 @@ spec:
 
 ---
 # ScrapeConfig for vLLM predictors (JDH-399).
-# vLLM's OpenAI server exposes Prometheus metrics at /metrics on the API port
-# (--port=8080 in examples/llm-inference/kserve-vllm.yaml) and leaves that
-# path outside --api-key, so no credentials are needed. The predictor opts in
+# vLLM's OpenAI server exposes Prometheus metrics at /metrics and leaves that
+# path outside --api-key, so no credentials are needed. In
+# examples/llm-inference/kserve-vllm.yaml the pod's nginx sidecar on :8080
+# forwards GET /metrics to vLLM on loopback. The predictor opts in
 # with the pod label mlops.io/serving-runtime: vllm (spec.predictor.labels).
 apiVersion: monitoring.coreos.com/v1alpha1
 kind: ScrapeConfig

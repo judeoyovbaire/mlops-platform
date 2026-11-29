@@ -1,9 +1,21 @@
-# vLLM on KServe RawDeployment - the JDH-376 benchmark pair (A10G/g5).
+# vLLM on KServe RawDeployment - the JDH-376 benchmark set (A10G/g5).
 #
-# Two configurations of the same ungated Apache-2.0 model, sized for one
-# g5.xlarge (A10G 24GB) each, so bf16-vs-AWQ can be measured side by side:
+# Three configurations from one ungated Apache-2.0 model family, one
+# g5.xlarge (A10G 24GB) each:
 #   llm-qwen-bf16 - Qwen2.5-7B-Instruct, bfloat16 (the baseline)
 #   llm-qwen-awq  - Qwen2.5-7B-Instruct-AWQ (4-bit, the production default)
+#   llm-qwen-1p5b - Qwen2.5-1.5B-Instruct, bfloat16 (what a smaller model
+#                   buys on the same GPU)
+# bf16 against AWQ is the quantization comparison; 7B against 1.5B is the
+# model-size comparison. Each takes a GPU node and the pool allows two at
+# once, so apply by label: mlops.io/bench-config is `shared` on the ConfigMap
+# and bf16, awq or 1p5b on the InferenceServices (README).
+#
+# Every pod has two containers (JDH-421). vLLM listens on 127.0.0.1:8000 and
+# an nginx sidecar on :8080 is the only way in. It forwards /v1/ (where vLLM
+# checks the API key), GET /health and GET /metrics, and answers 404 for
+# every other path: vLLM also serves /invocations, /pause, /tokenize and more
+# without a token (its docs/usage/security.md).
 #
 # Fixes to the never-launched original:
 # - nodeSelector matches the Karpenter GPU pool's ACTUAL label
@@ -23,12 +35,70 @@
 # auto-AWQ config (Marlin kernels on the A10G).
 #
 # Prerequisites:
-# - spot-G quota >= 4 vCPUs (8 to run both at once)
+# - spot-G quota >= 4 vCPUs (8 to run two at once)
 # - nvidia-device-plugin (installed by the platform - aws-platform/gpu.tf)
 # - Secret mlops/vllm-api-key (key api-key), see the README
 #
 # Usage: kubectl apply -f kserve-vllm.yaml (node ~2 min, model pull + load
 # ~5-8 min). Benchmark: scripts/benchmark/llm_bench.py (see README).
+---
+# Route allowlist for the nginx sidecar in every vLLM pod below.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: vllm-route-allowlist
+  namespace: mlops
+  labels:
+    app.kubernetes.io/part-of: mlops-platform
+    mlops.io/bench-config: shared
+data:
+  default.conf: |
+    # Only the routes a client, the kubelet and Prometheus need reach vLLM.
+    # Everything else answers 404 here and never reaches it.
+    server {
+        listen 8080;
+        server_tokens off;
+
+        # A chat request with a long prompt; nothing else needs a large body.
+        client_max_body_size 4m;
+
+        # Token streaming: pass each chunk on as it arrives.
+        proxy_buffering off;
+        proxy_request_buffering off;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_read_timeout 1800s;
+        proxy_send_timeout 1800s;
+
+        # nginx picks the location from the normalised path but forwards the
+        # path as the client wrote it. Refuse any path where the two can
+        # differ: a segment starting with a dot (/./ and /../ included), a
+        # doubled slash, percent-encoding or a matrix parameter. No OpenAI
+        # route needs any of them.
+        if ($request_uri ~ "^[^?]*(/\.|//|%|;)") {
+            return 400;
+        }
+
+        # OpenAI API. vLLM checks the Bearer token on every /v1 path itself.
+        location /v1/ {
+            proxy_pass http://127.0.0.1:8000;
+        }
+
+        # Kubelet probes and the Prometheus scrape: read-only, no token.
+        location = /health {
+            limit_except GET { deny all; }
+            proxy_pass http://127.0.0.1:8000;
+        }
+        location = /metrics {
+            limit_except GET { deny all; }
+            proxy_pass http://127.0.0.1:8000;
+        }
+
+        location / {
+            return 404;
+        }
+    }
 ---
 apiVersion: serving.kserve.io/v1beta1
 kind: InferenceService
@@ -37,6 +107,7 @@ metadata:
   namespace: mlops
   labels:
     app.kubernetes.io/part-of: mlops-platform
+    mlops.io/bench-config: bf16
     mlops.io/model-name: llm-qwen-bf16
     mlops.io/model-version: "1"
     mlops.io/model-owner: platform-team
@@ -47,6 +118,10 @@ metadata:
     mlops.io/hf-revision: "a09a35458c702b33eeacc393d103063234e8bc28"  # pragma: allowlist secret
 spec:
   predictor:
+    # Replace, do not surge: a rolling update would need a second GPU node
+    # for the new pod, and with the pool at its limit it would wait forever.
+    deploymentStrategy:
+      type: Recreate
     # Pod label the vllm-inference ScrapeConfig keys on
     # (infrastructure/kubernetes/monitoring.yaml): /metrics on the API port.
     labels:
@@ -61,23 +136,25 @@ spec:
           - --dtype=bfloat16
           - --max-model-len=8192
           - --gpu-memory-utilization=0.90
-          - --port=8080
+          # Loopback only: the route-allowlist sidecar on :8080 is the way in.
+          - --host=127.0.0.1
+          - --port=8000
           - --served-model-name=qwen25-7b
           # Cap concurrent sequences (vLLM production guidance); above the
           # benchmark's top concurrency of 16, so it never throttles the run.
           - --max-num-seqs=32
         env:
-          # Bearer token for /v1/*, /v2/*, /inference and /cohere only. vLLM
-          # leaves /health and /metrics open (probes, scraping) but also
-          # /invocations, /pause, /abort_requests and /tokenize (vLLM
-          # docs/usage/security.md: "do not rely exclusively on --api-key").
-          # Keep the service ClusterIP-only. Create the Secret first (README).
+          # Bearer token for /v1/*. vLLM leaves many other routes open
+          # (docs/usage/security.md: "do not rely exclusively on --api-key");
+          # the sidecar does not forward them. Create the Secret first (README).
           - name: VLLM_API_KEY
             valueFrom:
               secretKeyRef:
                 name: vllm-api-key
                 key: api-key
         ports:
+          # The pod's serving port, which KServe points the Service at. The
+          # sidecar listens on it; this container is on 127.0.0.1:8000.
           - containerPort: 8080
             protocol: TCP
         resources:
@@ -104,8 +181,10 @@ spec:
         # The server only listens once the engine is ready: model download
         # (~15 GB), weight load, torch.compile and CUDA graph capture. The
         # startup probe allows 15 min for that on a cold spot node, and holds
-        # off liveness, which would otherwise restart the pod mid-load (each
-        # restart re-downloads into an empty emptyDir cache).
+        # off liveness, which would otherwise restart the container mid-load.
+        # (The emptyDir cache survives a container restart; a rescheduled pod
+        # downloads again.) The probes go to :8080, so they pass through the
+        # sidecar (502 until vLLM is up).
         startupProbe:
           httpGet:
             path: /health
@@ -127,7 +206,40 @@ spec:
           periodSeconds: 30
           timeoutSeconds: 5
           failureThreshold: 3
+      # The only listener on the pod IP (JDH-421): forwards /v1/, /health
+      # and /metrics to vLLM on loopback, 404 for everything else. The vLLM
+      # probes above pass through it, so if this container stayed down for
+      # 90 s the kubelet would restart vLLM too; accepted for a benchmark pod.
+      - name: route-allowlist
+        image: nginxinc/nginx-unprivileged:1.31.7-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
+        resources:
+          # The mlops LimitRange minimum per container (50m / 64Mi).
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: 500m
+            memory: 128Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          runAsNonRoot: true
+          runAsUser: 101
+          capabilities:
+            drop: ["ALL"]
+        volumeMounts:
+          - name: route-allowlist
+            mountPath: /etc/nginx/conf.d
+            readOnly: true
+          - name: proxy-tmp
+            mountPath: /tmp
     volumes:
+      - name: route-allowlist
+        configMap:
+          name: vllm-route-allowlist
+      - name: proxy-tmp
+        emptyDir:
+          sizeLimit: 64Mi
       - name: shm
         emptyDir:
           medium: Memory
@@ -150,6 +262,7 @@ metadata:
   namespace: mlops
   labels:
     app.kubernetes.io/part-of: mlops-platform
+    mlops.io/bench-config: awq
     mlops.io/model-name: llm-qwen-awq
     mlops.io/model-version: "1"
     mlops.io/model-owner: platform-team
@@ -160,6 +273,10 @@ metadata:
     mlops.io/hf-revision: "b25037543e9394b818fdfca67ab2a00ecc7dd641"  # pragma: allowlist secret
 spec:
   predictor:
+    # Replace, do not surge: a rolling update would need a second GPU node
+    # for the new pod, and with the pool at its limit it would wait forever.
+    deploymentStrategy:
+      type: Recreate
     # Pod label the vllm-inference ScrapeConfig keys on
     # (infrastructure/kubernetes/monitoring.yaml): /metrics on the API port.
     labels:
@@ -175,21 +292,23 @@ spec:
           - --dtype=float16
           - --max-model-len=8192
           - --gpu-memory-utilization=0.90
-          - --port=8080
+          # Loopback only: the route-allowlist sidecar on :8080 is the way in.
+          - --host=127.0.0.1
+          - --port=8000
           - --served-model-name=qwen25-7b-awq
           - --max-num-seqs=32
         env:
-          # Bearer token for /v1/*, /v2/*, /inference and /cohere only. vLLM
-          # leaves /health and /metrics open (probes, scraping) but also
-          # /invocations, /pause, /abort_requests and /tokenize (vLLM
-          # docs/usage/security.md: "do not rely exclusively on --api-key").
-          # Keep the service ClusterIP-only. Create the Secret first (README).
+          # Bearer token for /v1/*. vLLM leaves many other routes open
+          # (docs/usage/security.md: "do not rely exclusively on --api-key");
+          # the sidecar does not forward them. Create the Secret first (README).
           - name: VLLM_API_KEY
             valueFrom:
               secretKeyRef:
                 name: vllm-api-key
                 key: api-key
         ports:
+          # The pod's serving port, which KServe points the Service at. The
+          # sidecar listens on it; this container is on 127.0.0.1:8000.
           - containerPort: 8080
             protocol: TCP
         resources:
@@ -216,8 +335,10 @@ spec:
         # The server only listens once the engine is ready: model download
         # (~15 GB), weight load, torch.compile and CUDA graph capture. The
         # startup probe allows 15 min for that on a cold spot node, and holds
-        # off liveness, which would otherwise restart the pod mid-load (each
-        # restart re-downloads into an empty emptyDir cache).
+        # off liveness, which would otherwise restart the container mid-load.
+        # (The emptyDir cache survives a container restart; a rescheduled pod
+        # downloads again.) The probes go to :8080, so they pass through the
+        # sidecar (502 until vLLM is up).
         startupProbe:
           httpGet:
             path: /health
@@ -239,7 +360,195 @@ spec:
           periodSeconds: 30
           timeoutSeconds: 5
           failureThreshold: 3
+      # The only listener on the pod IP (JDH-421): forwards /v1/, /health
+      # and /metrics to vLLM on loopback, 404 for everything else. The vLLM
+      # probes above pass through it, so if this container stayed down for
+      # 90 s the kubelet would restart vLLM too; accepted for a benchmark pod.
+      - name: route-allowlist
+        image: nginxinc/nginx-unprivileged:1.31.7-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
+        resources:
+          # The mlops LimitRange minimum per container (50m / 64Mi).
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: 500m
+            memory: 128Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          runAsNonRoot: true
+          runAsUser: 101
+          capabilities:
+            drop: ["ALL"]
+        volumeMounts:
+          - name: route-allowlist
+            mountPath: /etc/nginx/conf.d
+            readOnly: true
+          - name: proxy-tmp
+            mountPath: /tmp
     volumes:
+      - name: route-allowlist
+        configMap:
+          name: vllm-route-allowlist
+      - name: proxy-tmp
+        emptyDir:
+          sizeLimit: 64Mi
+      - name: shm
+        emptyDir:
+          medium: Memory
+          sizeLimit: 2Gi
+      - name: hf-cache
+        emptyDir:
+          sizeLimit: 40Gi
+    nodeSelector:
+      node-type: gpu
+    tolerations:
+      - key: "nvidia.com/gpu"
+        operator: "Equal"
+        value: "true"
+        effect: "NoSchedule"
+---
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: llm-qwen-1p5b
+  namespace: mlops
+  labels:
+    app.kubernetes.io/part-of: mlops-platform
+    mlops.io/bench-config: 1p5b
+    mlops.io/model-name: llm-qwen-1p5b
+    mlops.io/model-version: "1"
+    mlops.io/model-owner: platform-team
+    mlops.io/model-stage: staging
+  annotations:
+    mlops.io/mlflow-run-id: "external-pretrained"
+    mlops.io/mlflow-experiment-id: "external-pretrained"
+    mlops.io/hf-revision: "989aa7980e4cf806f80c7fef2b1adb7bc71aa306"  # pragma: allowlist secret
+spec:
+  predictor:
+    # Replace, do not surge: a rolling update would need a second GPU node
+    # for the new pod, and with the pool at its limit it would wait forever.
+    deploymentStrategy:
+      type: Recreate
+    # Pod label the vllm-inference ScrapeConfig keys on
+    # (infrastructure/kubernetes/monitoring.yaml): /metrics on the API port.
+    labels:
+      mlops.io/serving-runtime: vllm
+    timeout: 1800
+    containers:
+      - name: kserve-container
+        image: vllm/vllm-openai:v0.32.0
+        args:
+          - --model=Qwen/Qwen2.5-1.5B-Instruct
+          - --revision=989aa7980e4cf806f80c7fef2b1adb7bc71aa306
+          - --dtype=bfloat16
+          - --max-model-len=8192
+          - --gpu-memory-utilization=0.90
+          # Loopback only: the route-allowlist sidecar on :8080 is the way in.
+          - --host=127.0.0.1
+          - --port=8000
+          - --served-model-name=qwen25-1.5b
+          # Cap concurrent sequences (vLLM production guidance); above the
+          # benchmark's top concurrency of 16, so it never throttles the run.
+          - --max-num-seqs=32
+        env:
+          # Bearer token for /v1/*. vLLM leaves many other routes open
+          # (docs/usage/security.md: "do not rely exclusively on --api-key");
+          # the sidecar does not forward them. Create the Secret first (README).
+          - name: VLLM_API_KEY
+            valueFrom:
+              secretKeyRef:
+                name: vllm-api-key
+                key: api-key
+        ports:
+          # The pod's serving port, which KServe points the Service at. The
+          # sidecar listens on it; this container is on 127.0.0.1:8000.
+          - containerPort: 8080
+            protocol: TCP
+        resources:
+          requests:
+            cpu: "3"
+            memory: 12Gi
+            nvidia.com/gpu: "1"
+          limits:
+            # Explicit cpu limit: without it the mlops LimitRange injects
+            # its default (1), making requests(3) > limits and the
+            # Deployment invalid. g5.xlarge has 4 vCPUs.
+            cpu: "4"
+            memory: 14Gi
+            nvidia.com/gpu: "1"
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: ["ALL"]
+        volumeMounts:
+          - name: shm
+            mountPath: /dev/shm
+          - name: hf-cache
+            mountPath: /root/.cache/huggingface
+        # The server only listens once the engine is ready: model download
+        # (~3 GB), weight load, torch.compile and CUDA graph capture. The
+        # startup probe allows 15 min for that on a cold spot node, and holds
+        # off liveness, which would otherwise restart the container mid-load.
+        # (The emptyDir cache survives a container restart; a rescheduled pod
+        # downloads again.) The probes go to :8080, so they pass through the
+        # sidecar (502 until vLLM is up).
+        startupProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 90
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          periodSeconds: 30
+          timeoutSeconds: 5
+          failureThreshold: 3
+      # The only listener on the pod IP (JDH-421): forwards /v1/, /health
+      # and /metrics to vLLM on loopback, 404 for everything else. The vLLM
+      # probes above pass through it, so if this container stayed down for
+      # 90 s the kubelet would restart vLLM too; accepted for a benchmark pod.
+      - name: route-allowlist
+        image: nginxinc/nginx-unprivileged:1.31.7-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
+        resources:
+          # The mlops LimitRange minimum per container (50m / 64Mi).
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: 500m
+            memory: 128Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          runAsNonRoot: true
+          runAsUser: 101
+          capabilities:
+            drop: ["ALL"]
+        volumeMounts:
+          - name: route-allowlist
+            mountPath: /etc/nginx/conf.d
+            readOnly: true
+          - name: proxy-tmp
+            mountPath: /tmp
+    volumes:
+      - name: route-allowlist
+        configMap:
+          name: vllm-route-allowlist
+      - name: proxy-tmp
+        emptyDir:
+          sizeLimit: 64Mi
       - name: shm
         emptyDir:
           medium: Memory
