@@ -1,4 +1,4 @@
-# Model Registry Governance Policies - Kyverno policies for model versioning, approval workflows, and lineage tracking
+# Model Governance Policies - Kyverno policies for model metadata, approval, source pinning and versioning
 
 ---
 # Require model metadata labels on all InferenceServices
@@ -84,7 +84,7 @@ spec:
               mlops.io/approval-ticket: "?*"
 
 ---
-# Require MLflow run ID for model lineage
+# Require the model's source to be pinned to an immutable revision
 apiVersion: kyverno.io/v1
 kind: ClusterPolicy
 metadata:
@@ -94,13 +94,14 @@ metadata:
     policies.kyverno.io/category: MLOps Governance
     policies.kyverno.io/severity: medium
     policies.kyverno.io/description: >-
-      All models must have lineage information linking back to the
-      MLflow experiment and training run.
+      Every InferenceService must record the Hugging Face Hub commit its
+      model was pulled from, so the weights behind an endpoint can be
+      identified. A branch or tag name is not accepted: it can move.
 spec:
   validationFailureAction: Enforce
   background: true
   rules:
-    - name: require-mlflow-lineage
+    - name: require-pinned-model-revision
       match:
         any:
           - resources:
@@ -108,17 +109,30 @@ spec:
                 - serving.kserve.io/v1beta1/InferenceService
               namespaces:
                 - mlops
+              # Not DELETE: a deny rule is evaluated on delete against the
+              # old object, and an InferenceService admitted without the
+              # annotation (Kyverno down, or before a sync) could then not
+              # be removed.
+              operations:
+                - CREATE
+                - UPDATE
       validate:
         message: >-
-          Model should have lineage annotations for traceability:
-          - mlops.io/mlflow-experiment-id
-          - mlops.io/mlflow-run-id
-          - mlops.io/training-dataset
-        pattern:
-          metadata:
-            annotations:
-              mlops.io/mlflow-experiment-id: "?*"
-              mlops.io/mlflow-run-id: "?*"
+          InferenceService must pin its model source with the annotation
+          mlops.io/hf-revision, set to the full 40-character lowercase commit
+          SHA of the Hugging Face Hub revision (not a branch or tag name).
+        # A deny condition, not a pattern, for the same reason as
+        # validate-version-format below: the key contains dots. The || ''
+        # fallback makes a missing annotation fail the match, so presence
+        # and format are one check. The policy only checks the annotation;
+        # that it equals the revision the container loads (vLLM --revision)
+        # is the manifest author's job.
+        deny:
+          conditions:
+            all:
+              - key: "{{ regex_match('^[0-9a-f]{40}$', request.object.metadata.annotations.\"mlops.io/hf-revision\" || '') }}"
+                operator: Equals
+                value: false
 
 ---
 # Require model performance metrics annotation
@@ -173,9 +187,8 @@ metadata:
     policies.kyverno.io/category: MLOps Governance
     policies.kyverno.io/severity: low
     policies.kyverno.io/description: >-
-      Model versions must be an MLflow registry version (integer, e.g. "3")
-      or semantic versioning (X.Y.Z). Registry-driven deploys label with the
-      MLflow model version, which is a monotonic integer.
+      Model versions must be an integer (e.g. "3") or semantic versioning
+      (X.Y.Z).
 spec:
   validationFailureAction: Enforce
   background: true
@@ -189,7 +202,7 @@ spec:
               namespaces:
                 - mlops
       validate:
-        message: "Model version must be an MLflow registry version (e.g., 3) or semver (e.g., 1.0.0)"
+        message: "Model version must be an integer (e.g., 3) or semver (e.g., 1.0.0)"
         # An explicit deny condition instead of a pattern with '{{@}}':
         # Kyverno rebuilds the JMESPath from the pattern location, and label
         # keys containing dots ("mlops.io/...") break that reconstruction.

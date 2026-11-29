@@ -15,21 +15,6 @@ output "configure_kubectl" {
   value       = "aws eks update-kubeconfig --region ${var.aws_region} --name ${module.eks.cluster_name}"
 }
 
-output "mlflow_s3_bucket" {
-  description = "S3 bucket for MLflow artifacts"
-  value       = module.eks.mlflow_s3_bucket
-}
-
-output "mlflow_db_endpoint" {
-  description = "RDS endpoint for MLflow"
-  value       = module.eks.mlflow_db_endpoint
-}
-
-output "mlflow_irsa_role_arn" {
-  description = "IAM role ARN for MLflow service account"
-  value       = module.eks.mlflow_irsa_role_arn
-}
-
 output "vpc_id" {
   description = "VPC ID"
   value       = module.eks.vpc_id
@@ -76,7 +61,6 @@ output "access_info" {
     ${module.eks.configure_kubectl}
 
   Services (no public endpoints; port-forward from your machine):
-    make port-forward-mlflow    # localhost:5000
     make port-forward-grafana   # localhost:3000
     make port-forward-argocd    # localhost:8080
 
@@ -87,17 +71,12 @@ output "access_info" {
   Print every login with:
     make secrets-aws
 
-  Grafana is in SSM, the MLflow DB password is RDS-managed, and ArgoCD
-  uses argocd-initial-admin-secret.
+  Grafana is in SSM and ArgoCD uses argocd-initial-admin-secret.
   See docs/secrets-management.md.
 
   ============================================================
   Service Details
   ============================================================
-
-  MLflow:
-    S3 Bucket: ${module.eks.mlflow_s3_bucket}
-    RDS Endpoint: ${module.eks.mlflow_db_endpoint}
 
   External Secrets:
     ClusterSecretStore: aws-sm

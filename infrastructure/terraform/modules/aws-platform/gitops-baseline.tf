@@ -1,8 +1,8 @@
 # GitOps baseline (ADR-017 decision 6)
 #
 # ArgoCD owns everything under infrastructure/kubernetes/ (Kyverno governance,
-# network policies, quotas, PDBs, SLO rules, dashboards, rollout templates,
-# Argo Events). Terraform only installs ArgoCD and this one Application, so
+# network policies, quotas, PDBs, alert rules, scrape configs, dashboards).
+# Terraform only installs ArgoCD and this one Application, so
 # bootstrap is no longer a manual `kubectl apply` that a fresh cluster could
 # skip. Until 2026-11-01 Terraform also applied network-policies.yaml and two
 # dashboards itself while ArgoCD reconciled the same objects with prune and
@@ -13,37 +13,30 @@ resource "kubectl_manifest" "platform_baseline" {
 
   # Every namespace and CRD the kustomization targets must exist before the
   # first sync, or ArgoCD retries and the health wait below times out:
-  # namespaces (mlops, mlflow, argo, monitoring, kserve as kubernetes_namespace_v1
-  # resources; argocd, argo-events, external-secrets via create_namespace;
-  # karpenter via helm_release.karpenter's namespace), the gp3 storage class
-  # (EventBus volumes), and CRDs (ClusterPolicy, PrometheusRule/ServiceMonitor/ScrapeConfig,
-  # AnalysisTemplate, EventBus/EventSource/Sensor, InferenceService, which
+  # namespaces (mlops, monitoring, kserve as kubernetes_namespace_v1
+  # resources; argocd, external-secrets via create_namespace; karpenter via
+  # helm_release.karpenter's namespace) and CRDs (ClusterPolicy,
+  # PrometheusRule/ServiceMonitor/ScrapeConfig, and InferenceService, which
   # the Kyverno governance policies match).
   depends_on = [
     helm_release.argocd,
     helm_release.kyverno,
     helm_release.prometheus_stack,
-    helm_release.argo_rollouts,
-    helm_release.argo_events,
-    helm_release.argo_workflows,
     helm_release.kserve,
     helm_release.external_secrets,
     helm_release.karpenter,
     kubernetes_namespace_v1.mlops,
-    kubernetes_namespace_v1.mlflow,
-    kubernetes_namespace_v1.argo,
     kubernetes_namespace_v1.monitoring,
     kubernetes_namespace_v1.kserve,
-    kubernetes_storage_class_v1.gp3,
   ]
 }
 
 # Block the apply until ArgoCD reports the baseline Synced and Healthy, so
 # default-deny network policies and the Enforce admission policies exist
-# before workloads start. MLflow depends on this; the controllers
-# that provide the baseline's CRDs (Kyverno, KServe, Argo) necessarily come
-# first. Model InferenceServices and pipeline runs are deployed by CI after
-# the apply. Sync wait is 11m: the Application's retry policy (5 attempts,
+# before workloads start. The controllers that provide the baseline's CRDs
+# (Kyverno, the Prometheus operator, KServe) necessarily come first. No
+# workload is part of the apply: InferenceServices are applied afterwards
+# (examples/llm-inference). Sync wait is 11m: the Application's retry policy (5 attempts,
 # 20s doubling, 5m cap) gives up after ~10m on the same revision.
 # Uses a throwaway kubeconfig so the caller's ~/.kube/config is untouched.
 resource "terraform_data" "platform_baseline_ready" {

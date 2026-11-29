@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted (2026-07-12). **Spike resolved (2026-07-13):** `canaryTrafficPercent`
+Superseded by [ADR-017](017-pivot-to-llm-inference-on-eks.md) (addendum 2026-11-29): removed from `main`, preserved at tag `classic-loop-final`.
+
+Previously: Accepted (2026-07-12). **Spike resolved (2026-07-13):** `canaryTrafficPercent`
 is ignored under RawDeployment - a challenger update is a plain in-place
 rolling update (verified live; no second deployment, no traffic split,
 PREVROLLEDOUTREVISION never populates). The adopted mechanism is therefore

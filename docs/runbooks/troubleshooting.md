@@ -4,14 +4,12 @@ Common issues and their solutions for the MLOps platform.
 
 > **NetworkPolicies are synced but NOT enforced.** The VPC CNI network policy agent is off (`enableNetworkPolicy` is unset in `modules/eks/main.tf`). Do not chase "network policy blocking" symptoms on EKS today; those steps below apply only once enforcement is enabled.
 >
-> **Ad-hoc test pods:** in `mlops`, `mlflow`, `argo` and `kserve`, Kyverno enforces resource limits, and in `mlops`/`kserve` it also rejects `:latest` tags and images outside the registry allow-list. Run throwaway debug pods in `default` (no Kyverno scope) with a pinned tag, as below.
+> **Ad-hoc test pods:** in `mlops` and `kserve`, Kyverno enforces resource limits and rejects `:latest` tags and images outside the registry allow-list. Run throwaway debug pods in `default` (no Kyverno scope) with a pinned tag, as below.
 
 ## Table of Contents
 
 - [Deployment Issues](#deployment-issues)
 - [Inference Service Issues](#inference-service-issues)
-- [MLflow Issues](#mlflow-issues)
-- [Argo Workflows Issues](#argo-workflows-issues)
 - [Networking Issues](#networking-issues)
 - [Security Issues](#security-issues)
 - [Resource Issues](#resource-issues)
@@ -106,14 +104,9 @@ kubectl get pods -n mlops -l serving.kserve.io/inferenceservice=<name>
    kubectl logs -n kserve -l control-plane=kserve-controller-manager --tail=100
    ```
 
-2. **Storage access issue**
-   ```bash
-   # Verify service account has storage access
-   kubectl get sa -n mlops -o yaml
+2. **Rejected at admission**
 
-   # Check the model download (storage-initializer runs as kserve-inference)
-   kubectl logs -n mlops <predictor-pod> -c storage-initializer
-   ```
+   The InferenceService or its pod was denied by Kyverno. The KServe controller log or `kubectl describe` names the policy. The usual causes: a missing `mlops.io/*` label, a missing or non-SHA `mlops.io/hf-revision` annotation, a container without CPU and memory limits, or an image outside the registry allow-list.
 
 3. **Image pull error**
    ```bash
@@ -121,230 +114,64 @@ kubectl get pods -n mlops -l serving.kserve.io/inferenceservice=<name>
    # Check Events section for ImagePullBackOff
    ```
 
+4. **Pod Pending**
+
+   A vLLM pod needs a GPU node. See [GPU Not Available](#gpu-not-available) and the [Karpenter runbook](karpenter-node-not-provisioning.md).
+
 ### Model Loading Fails
 
-**Symptom**: Pod starts but model fails to load
+**Symptom**: The pod starts but vLLM does not become Ready
+
+vLLM downloads the weights from the Hugging Face Hub at start and then loads them; on a cold node that takes several minutes, and the startup probe allows 15.
 
 **Diagnosis**:
 ```bash
 kubectl logs -n mlops <pod-name> -c kserve-container
+kubectl logs -n mlops <pod-name> -c route-allowlist
 ```
 
 **Solutions**:
 
-1. **Wrong model format**
-   ```yaml
-   # Ensure modelFormat matches the model
-   spec:
-     predictor:
-       model:
-         modelFormat:
-           name: sklearn  # or pytorch, tensorflow, etc.
-   ```
+1. **Missing API key Secret**
 
-2. **Insufficient memory**
-   ```yaml
-   spec:
-     predictor:
-       model:
-         resources:
-           limits:
-             memory: 4Gi  # Increase as needed
-   ```
+   The container reads `mlops/vllm-api-key` (key `api-key`). Create it as described in `examples/llm-inference/README.md`.
 
-3. **Model path incorrect**
-   ```bash
-   # Verify model exists at storageUri
-   aws s3 ls s3://bucket/path/to/model/
-   ```
+2. **CUDA or driver mismatch**
+
+   The default image needs NVIDIA driver 580 or newer, which the pinned node AMI ships. The `-cu129` image tags are the fallback (see the header of `examples/llm-inference/kserve-vllm.yaml`).
+
+3. **Out of GPU memory**
+
+   Lower `--max-model-len` or `--gpu-memory-utilization`, or use a smaller or quantized model. Each configuration in the example is sized for one A10G (24 GB).
+
+4. **Download fails**
+
+   The pod needs HTTPS egress to the Hub through the NAT gateway. Check the revision in `--revision` exists for that model.
 
 ### High Latency
 
-**Symptom**: P95 latency exceeds SLA
+**Symptom**: Time to first token grows
 
 **Diagnosis**:
 ```bash
-# Check Prometheus metrics
 kubectl port-forward -n monitoring svc/prometheus-kube-prometheus-prometheus 9090:9090
-# Query: histogram_quantile(0.95, sum by (le) (rate(rest_server_request_duration_seconds_bucket{namespace="mlops"}[5m])))
+# TTFT p95:
+#   histogram_quantile(0.95, sum by (le, inference_service) (rate(vllm:time_to_first_token_seconds_bucket[5m])))
+# Requests waiting for a slot:
+#   sum by (inference_service) (vllm:num_requests_waiting)
 ```
+
+The "LLM Serving on GPU" board in Grafana shows the same series.
 
 **Solutions**:
 
-1. **Scale up replicas**
-   ```bash
-   kubectl patch inferenceservice <name> -n mlops --type=merge \
-     -p '{"spec":{"predictor":{"minReplicas":3}}}'
-   ```
+1. **Requests are queueing** (`vllm:num_requests_waiting` above 0)
 
-2. **Increase resources**
-   ```yaml
-   resources:
-     requests:
-       cpu: "2"
-       memory: 4Gi
-   ```
+   The replica is saturated. Lower the client concurrency, or add a replica. `examples/llm-inference/autoscaling.yaml` scales `llm-qwen-1p5b` to two replicas with KEDA; it has not been run on a cluster yet. The GPU pool allows two nodes.
 
-3. **Enable GPU** (for large models)
-   ```yaml
-   resources:
-     limits:
-       nvidia.com/gpu: 1
-   tolerations:
-     - key: nvidia.com/gpu
-       operator: Exists
-   ```
+2. **Long prompts**
 
----
-
-## MLflow Issues
-
-### MLflow UI Not Accessible
-
-**Symptom**: Cannot connect to MLflow tracking server
-
-**Diagnosis**:
-```bash
-kubectl get pods -n mlflow
-kubectl get svc -n mlflow
-kubectl logs -n mlflow -l app=mlflow
-```
-
-**Solutions**:
-
-1. **Pod not running**
-   ```bash
-   kubectl describe pod -n mlflow -l app=mlflow
-   # Check Events for errors
-   kubectl rollout restart deployment mlflow -n mlflow
-   ```
-
-2. **Service misconfigured**
-   ```bash
-   kubectl get endpoints mlflow -n mlflow
-   # Should show pod IPs
-   ```
-
-3. **Network policy blocking** (only once enforcement is enabled)
-   ```bash
-   kubectl get networkpolicy -n mlflow
-   # Ensure ingress is allowed
-   ```
-
-### Experiment Logging Fails
-
-**Symptom**: `mlflow.log_*` calls fail from training jobs
-
-**Diagnosis**:
-```python
-import mlflow
-
-mlflow.set_tracking_uri("http://mlflow.mlflow.svc.cluster.local:5000")
-# Try simple operation
-mlflow.set_experiment("test")
-```
-
-**Solutions**:
-
-1. **DNS resolution**
-   ```bash
-   # From training pod
-   nslookup mlflow.mlflow.svc.cluster.local
-   ```
-
-2. **Network policy** (only once enforcement is enabled)
-   ```bash
-   # Ensure argo namespace can reach mlflow
-   kubectl get networkpolicy allow-mlflow-from-mlops -n mlflow -o yaml
-   ```
-
-3. **Database connection**
-   ```bash
-   kubectl logs -n mlflow -l app=mlflow | grep -i "database\|postgres"
-   ```
-
-### Artifact Storage Fails
-
-**Symptom**: Cannot upload/download artifacts
-
-**Diagnosis**:
-```bash
-kubectl logs -n mlflow -l app=mlflow | grep -i "s3\|storage"
-```
-
-**Solutions**:
-
-1. **IRSA not configured**
-   ```bash
-   # Check service account annotation
-   kubectl get sa mlflow -n mlflow -o yaml | grep -A5 annotations
-   ```
-
-2. **Bucket permissions**
-   ```bash
-   # AWS - check IAM role (managed policy mlops-platform-dev-mlflow-s3)
-   aws iam list-attached-role-policies --role-name mlops-platform-dev-mlflow
-   ```
-
-3. **Wrong bucket name**
-   ```bash
-   # The bucket comes from artifactRoot.s3.bucket
-   helm get values mlflow -n mlflow
-   ```
-
----
-
-## Argo Workflows Issues
-
-### Workflow Stuck in Pending
-
-**Symptom**: Workflow shows `Pending` status
-
-**Diagnosis**:
-```bash
-argo get -n argo <workflow-name>
-kubectl describe workflow <workflow-name> -n argo
-```
-
-**Solutions**:
-
-1. **No executor service account**
-   ```bash
-   # Workflow pods run as argo:argo-workflow (IRSA)
-   kubectl get sa argo-workflow -n argo
-   ```
-
-2. **Resource quota exceeded**
-   ```bash
-   kubectl describe resourcequota -n argo
-   ```
-
-3. **Node selector no matching nodes**
-   ```bash
-   kubectl get nodes --show-labels | grep <required-label>
-   ```
-
-### Artifact Passing Fails
-
-**Symptom**: Steps cannot access artifacts from previous steps
-
-**Diagnosis**:
-```bash
-argo logs -n argo <workflow-name>
-# Check artifact repository config
-kubectl get configmap artifact-repositories -n argo -o yaml
-```
-
-**Solutions**:
-
-1. **Artifact repository not configured**
-
-   The repository is the S3 bucket `${cluster}-argo-artifacts-${account}`, reached with the `argo-workflow` service account's IRSA role. Terraform writes the `artifact-repositories` ConfigMap in `argo` (`modules/aws-platform/helm-core.tf`). Check the ConfigMap exists and that the service account carries the `eks.amazonaws.com/role-arn` annotation.
-
-2. **Service account lacks storage access**
-   ```bash
-   kubectl get sa argo-workflow -n argo -o yaml
-   ```
+   Time to first token grows with prompt length. Compare against the measured sweep in `examples/llm-inference/results/`.
 
 ---
 

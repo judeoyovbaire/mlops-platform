@@ -40,10 +40,6 @@ module "eks" {
   gpu_max_size       = 2
   gpu_desired_size   = 0
 
-  mlflow_db_instance_class      = "db.t3.small"
-  mlflow_db_skip_final_snapshot = true  # Dev doesn't need final snapshots
-  mlflow_db_deletion_protection = false # Dev can be freely torn down
-
   # Cluster admins: the GitHub Actions deploy role plus var.human_admin_role_arns
   # (the IAM Identity Center role used for local kubectl and the EKS console).
   # An access entry for ":root" only covers the root user, so it is not listed.

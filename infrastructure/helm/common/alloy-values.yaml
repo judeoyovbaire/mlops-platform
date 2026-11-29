@@ -37,7 +37,7 @@ alloy:
         }
         rule {
           source_labels = ["__meta_kubernetes_namespace"]
-          regex         = "argo|mlflow|kserve|monitoring|argocd|mlops"
+          regex         = "kserve|monitoring|argocd|mlops"
           action        = "keep"
         }
       }

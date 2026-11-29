@@ -116,8 +116,6 @@ metadata:
     mlops.io/model-owner: platform-team
     mlops.io/model-stage: staging
   annotations:
-    mlops.io/mlflow-run-id: "external-pretrained"
-    mlops.io/mlflow-experiment-id: "external-pretrained"
     mlops.io/hf-revision: "a09a35458c702b33eeacc393d103063234e8bc28"  # pragma: allowlist secret
 spec:
   predictor:
@@ -271,8 +269,6 @@ metadata:
     mlops.io/model-owner: platform-team
     mlops.io/model-stage: staging
   annotations:
-    mlops.io/mlflow-run-id: "external-pretrained"
-    mlops.io/mlflow-experiment-id: "external-pretrained"
     mlops.io/hf-revision: "b25037543e9394b818fdfca67ab2a00ecc7dd641"  # pragma: allowlist secret
 spec:
   predictor:
@@ -425,8 +421,6 @@ metadata:
     mlops.io/model-owner: platform-team
     mlops.io/model-stage: staging
   annotations:
-    mlops.io/mlflow-run-id: "external-pretrained"
-    mlops.io/mlflow-experiment-id: "external-pretrained"
     mlops.io/hf-revision: "989aa7980e4cf806f80c7fef2b1adb7bc71aa306"  # pragma: allowlist secret
     # No KServe-made HorizontalPodAutoscaler (it would be CPU 80%, 1 to 1) and
     # no replica count set by KServe: autoscaling.yaml scales this one on its

@@ -1,76 +1,5 @@
-# Prometheus ServiceMonitors for MLOps Platform
+# Scrape configuration and alert rules for the platform
 # Requires prometheus-operator to be installed
-
----
-# No ServiceMonitor for MLflow: the server has no /metrics endpoint (it runs
-# without --expose-prometheus; GET /metrics answered 404 on 2026-11-29,
-# JDH-430). MLflowDown below reads the Deployment's availability from
-# kube-state-metrics instead.
-
----
-# ScrapeConfig for KServe InferenceServices (ADR-016).
-# Not a Service/PodMonitor: MLServer serves metrics on container port 8082,
-# which is neither in the predictor Service (it fronts the 8080 data plane)
-# nor a DECLARED containerPort - and Pod/PodMonitor port matching only sees
-# declared ports (verified live: PodMonitor targetPort=8082 yielded zero
-# targets). Pod-role SD + an address rewrite has no such requirement.
-apiVersion: monitoring.coreos.com/v1alpha1
-kind: ScrapeConfig
-metadata:
-  name: kserve-inference
-  namespace: monitoring
-  labels:
-    app: kserve
-    release: prometheus
-spec:
-  kubernetesSDConfigs:
-    - role: Pod
-      namespaces:
-        names:
-          - mlops
-  metricsPath: /metrics
-  scrapeInterval: 15s
-  relabelings:
-    # Only KServe predictor pods (label value is the isvc name)...
-    - sourceLabels:
-        [__meta_kubernetes_pod_label_serving_kserve_io_inferenceservice]
-      regex: "(.+)"
-      action: keep
-    # ...and only the serving container (one pod-role target per container).
-    - sourceLabels: [__meta_kubernetes_pod_container_name]
-      regex: "kserve-container"
-      action: keep
-    # vLLM predictors serve /metrics on the API port, not 8082; they have
-    # their own ScrapeConfig (vllm-inference, below). Without this drop each
-    # one is a permanently DOWN target here.
-    - sourceLabels: [__meta_kubernetes_pod_label_mlops_io_serving_runtime]
-      regex: "vllm"
-      action: drop
-    # Transformer pods run the KServe SDK, not MLServer: nothing listens on
-    # 8082 (a DOWN target on 2026-11-29). Their container is also named
-    # kserve-container, so the component label tells them apart.
-    - sourceLabels: [__meta_kubernetes_pod_label_component]
-      regex: "transformer"
-      action: drop
-    # Scrape the MLServer metrics port regardless of declared ports.
-    - sourceLabels: [__meta_kubernetes_pod_ip]
-      regex: "(.+)"
-      targetLabel: __address__
-      replacement: "$1:8082"
-      # action is written out: the operator defaults it to replace, and an
-      # omitted default shows as permanent ArgoCD drift.
-      action: replace
-    # Friendly label for every query surface (alerts, SLOs, gates).
-    - sourceLabels:
-        [__meta_kubernetes_pod_label_serving_kserve_io_inferenceservice]
-      targetLabel: inference_service
-      action: replace
-    - sourceLabels: [__meta_kubernetes_namespace]
-      targetLabel: namespace
-      action: replace
-    - sourceLabels: [__meta_kubernetes_pod_name]
-      targetLabel: pod
-      action: replace
 
 ---
 # ScrapeConfig for vLLM predictors (JDH-399).
@@ -170,28 +99,6 @@ spec:
           action: labeldrop
 
 ---
-# ServiceMonitor for Argo Workflows controller metrics
-apiVersion: monitoring.coreos.com/v1
-kind: ServiceMonitor
-metadata:
-  name: argo-workflows-controller
-  namespace: argo
-  labels:
-    app: argo-workflows
-    release: prometheus
-spec:
-  selector:
-    matchLabels:
-      app.kubernetes.io/name: argo-workflows-workflow-controller
-  endpoints:
-    - port: metrics
-      path: /metrics
-      interval: 30s
-  namespaceSelector:
-    matchNames:
-      - argo
-
----
 # PrometheusRule for MLOps alerts
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
@@ -204,33 +111,6 @@ spec:
   groups:
     - name: mlops.rules
       rules:
-        # High inference latency
-        - alert: HighInferenceLatency
-          expr: |
-            histogram_quantile(0.95,
-              sum(rate(rest_server_request_duration_seconds_bucket{namespace="mlops"}[5m])) by (le, inference_service)
-            ) > 1
-          for: 5m
-          labels:
-            severity: warning
-          annotations:
-            summary: "High inference latency for {{ $labels.inference_service }}"
-            description: "P95 latency is above 1 second for inference service {{ $labels.inference_service }}"
-
-        # Inference service errors
-        - alert: HighInferenceErrorRate
-          expr: |
-            sum(rate(rest_server_requests_total{status_code!~"2..",namespace="mlops"}[5m])) by (inference_service)
-            /
-            sum(rate(rest_server_requests_total{namespace="mlops"}[5m])) by (inference_service)
-            > 0.05
-          for: 5m
-          labels:
-            severity: critical
-          annotations:
-            summary: "High error rate for {{ $labels.inference_service }}"
-            description: "Error rate is above 5% for inference service {{ $labels.inference_service }}"
-
         # Model serving pod restarts
         - alert: InferenceServiceRestarts
           expr: |
@@ -241,39 +121,6 @@ spec:
           annotations:
             summary: "Multiple restarts for {{ $labels.pod }}"
             description: "Pod {{ $labels.pod }} has restarted {{ $value }} times in the last hour"
-
-        # MLflow tracking server down. Availability of the Deployment, not a
-        # scrape of MLflow: there is nothing to scrape (JDH-430), and
-        # up{job="mlflow"} == 0 fired while MLflow was healthy. absent()
-        # covers a Deployment that does not exist (failed release, renamed);
-        # on a fresh cluster that can fire until the MLflow release is in.
-        - alert: MLflowDown
-          expr: |
-            kube_deployment_status_replicas_available{namespace="mlflow", deployment="mlflow"} < 1
-            or
-            absent(kube_deployment_status_replicas_available{namespace="mlflow", deployment="mlflow"})
-          for: 2m
-          labels:
-            severity: critical
-          annotations:
-            summary: "MLflow tracking server is down"
-            description: "The mlflow Deployment has had no available replica, or has not existed, for more than 2 minutes"
-
-        # Argo Workflow failure rate. argo_workflows_total_count counts
-        # workflows entering each phase (Argo v4 docs/metrics.md); the
-        # denominator is the terminal phases, Running would double count.
-        - alert: HighWorkflowFailureRate
-          expr: |
-            sum(rate(argo_workflows_total_count{phase=~"Failed|Error"}[1h]))
-            /
-            sum(rate(argo_workflows_total_count{phase=~"Succeeded|Failed|Error"}[1h]))
-            > 0.1
-          for: 15m
-          labels:
-            severity: warning
-          annotations:
-            summary: "High Argo Workflow failure rate"
-            description: "More than 10% of workflow runs ended Failed or Error in the last hour"
 
         # GPU alerts (JDH-399). Names and units are dcgm-exporter 4.9's:
         # utilisation is a 0 to 1 ratio and memory is in bytes. With
@@ -320,8 +167,9 @@ spec:
             description: "The NVIDIA driver logged an XID error. Look the code up in NVIDIA's XID table; hardware codes mean replacing the node. The gauge keeps the last code, so this stays firing until the exporter or the node restarts."
 
         # vLLM serving (ScrapeConfig vllm-inference). Requests are waiting
-        # for a slot: the replica is saturated. JDH-400 scales on this; info
-        # until then, since a benchmark saturates the replica on purpose.
+        # for a slot: the replica is saturated. Info only, since a benchmark
+        # saturates the replica on purpose; autoscaling (JDH-400) acts on
+        # requests in flight before the queue forms.
         - alert: VLLMRequestsQueued
           expr: |
             sum by (inference_service) (vllm:num_requests_waiting{inference_service!=""}) > 0
@@ -354,17 +202,6 @@ spec:
             summary: "Inference service {{ $labels.deployment }} not fully available"
             description: "{{ $labels.deployment }} has only {{ $value }} of {{ $labels.replicas }} replicas available"
 
-        # Persistent Volume usage high
-        - alert: HighPVUsage
-          expr: |
-            kubelet_volume_stats_used_bytes{namespace=~"mlflow|argo"} / kubelet_volume_stats_capacity_bytes * 100 > 85
-          for: 15m
-          labels:
-            severity: warning
-          annotations:
-            summary: "High storage usage on {{ $labels.persistentvolumeclaim }}"
-            description: "PVC {{ $labels.persistentvolumeclaim }} is {{ $value | printf \"%.1f\" }}% full"
-
         # TLSCertificateExpiringSoon was removed (JDH-417): the platform
         # issues no Certificate and nothing scrapes cert-manager, so it could
         # never fire. Re-add it with prometheus.servicemonitor.enabled=true on
@@ -389,201 +226,3 @@ spec:
           annotations:
             summary: "Kyverno policy {{ $labels.policy_name }} failed ({{ $labels.policy_validation_mode }})"
             description: "Rule {{ $labels.rule_name }} of policy {{ $labels.policy_name }} ({{ $labels.policy_validation_mode }} mode, cause {{ $labels.rule_execution_cause }}) failed for a {{ $labels.resource_kind }} in namespace {{ $labels.resource_namespace }} in the last hour."
-
-        # -------------------------------------------------------------------------
-        # Aspirational alerts: The metrics below (model_prediction_latency_seconds,
-        # model_prediction_requests_total) are design targets that will be emitted
-        # once the inference pipeline is deployed with Prometheus instrumentation.
-        # Until then, these alerts serve as documentation of the intended
-        # observability contract. Drift-triggered retraining alerts were removed
-        # per ADR-013 (drift automation descoped).
-        # -------------------------------------------------------------------------
-
-        # Model performance degradation (accuracy drop)
-        - alert: ModelPerformanceDegradation
-          expr: |
-            (model_accuracy_baseline{namespace="mlops"} - model_accuracy_current{namespace="mlops"}) > 0.05
-          for: 15m
-          labels:
-            severity: critical
-          annotations:
-            summary: "Model performance degradation for {{ $labels.model_name }}"
-            description: "Model {{ $labels.model_name }} accuracy dropped by {{ $value | printf \"%.3f\" }} from baseline. Current: {{ $labels.current_accuracy }}, Baseline: {{ $labels.baseline_accuracy }}"
-
-        # Model version comparison (A/B testing)
-        - alert: ModelVersionPerformanceGap
-          expr: |
-            abs(model_accuracy{version="champion",namespace="mlops"} - model_accuracy{version="challenger",namespace="mlops"}) > 0.1
-          for: 30m
-          labels:
-            severity: info
-          annotations:
-            summary: "Significant performance gap between model versions"
-            description: "Performance gap of {{ $value | printf \"%.3f\" }} between champion and challenger versions for {{ $labels.model_name }}"
-
-        # Model serving throughput drop
-        - alert: ModelThroughputDrop
-          expr: |
-            (model_throughput_baseline{namespace="mlops"} - sum(rate(rest_server_requests_total{namespace="mlops"}[5m])) by (inference_service)) / model_throughput_baseline{namespace="mlops"} > 0.3
-          for: 10m
-          labels:
-            severity: warning
-          annotations:
-            summary: "Model throughput drop for {{ $labels.inference_service }}"
-            description: "Throughput dropped by {{ $value | printf \"%.1f\" }}% for {{ $labels.inference_service }}. May indicate performance issues."
-
-        # Model prediction latency spike
-        - alert: ModelLatencySpike
-          expr: |
-            (histogram_quantile(0.95, sum(rate(rest_server_request_duration_seconds_bucket{namespace="mlops"}[5m])) by (le, inference_service)) * 1000 - model_latency_baseline{namespace="mlops"}) / model_latency_baseline{namespace="mlops"} > 0.5
-          for: 5m
-          labels:
-            severity: warning
-          annotations:
-            summary: "Model latency spike for {{ $labels.inference_service }}"
-            description: "P95 latency increased by {{ $value | printf \"%.1f\" }}% for {{ $labels.inference_service }}. Current: {{ $labels.current_latency }}ms, Baseline: {{ $labels.baseline_latency }}ms"
-
-        # Model prediction confidence drop
-        - alert: LowModelConfidence
-          expr: |
-            avg(model_prediction_confidence{namespace="mlops"}) by (inference_service) < 0.7
-          for: 15m
-          labels:
-            severity: warning
-          annotations:
-            summary: "Low prediction confidence for {{ $labels.inference_service }}"
-            description: "Average prediction confidence is {{ $value | printf \"%.3f\" }} for {{ $labels.inference_service }}. Model may need retraining."
-
-        # Model prediction queue depth (for batch inference)
-        - alert: HighPredictionQueueDepth
-          expr: |
-            sum(rest_server_requests_in_progress{namespace="mlops"}) by (inference_service) > 100
-          for: 5m
-          labels:
-            severity: warning
-          annotations:
-            summary: "High queue depth for {{ $labels.inference_service }}"
-            description: "Prediction queue depth is {{ $value }} for {{ $labels.inference_service }}. Consider scaling up."
-
-        # Model serving cost anomaly
-        - alert: ModelServingCostAnomaly
-          expr: |
-            (model_serving_cost_current{namespace="mlops"} - model_serving_cost_baseline{namespace="mlops"}) / model_serving_cost_baseline{namespace="mlops"} > 0.5
-          for: 1h
-          labels:
-            severity: warning
-          annotations:
-            summary: "Model serving cost anomaly for {{ $labels.model_name }}"
-            description: "Serving cost increased by {{ $value | printf \"%.1f\" }}% for {{ $labels.model_name }}. Check resource utilization."
-
----
-# Grafana Dashboard ConfigMap (for auto-provisioning)
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: mlops-dashboard
-  namespace: monitoring
-  labels:
-    grafana_dashboard: "1"
-data:
-  mlops-overview.json: |
-    {
-      "annotations": {
-        "list": []
-      },
-      "title": "MLOps Platform Overview",
-      "uid": "mlops-overview",
-      "version": 1,
-      "panels": [
-        {
-          "title": "Inference Requests/sec",
-          "type": "stat",
-          "datasource": "Prometheus",
-          "gridPos": {"h": 4, "w": 6, "x": 0, "y": 0},
-          "targets": [
-            {
-              "expr": "sum(rate(rest_server_requests_total{namespace=\"mlops\"}[5m]))",
-              "legendFormat": "Requests/sec"
-            }
-          ]
-        },
-        {
-          "title": "P95 Latency",
-          "type": "stat",
-          "datasource": "Prometheus",
-          "gridPos": {"h": 4, "w": 6, "x": 6, "y": 0},
-          "targets": [
-            {
-              "expr": "histogram_quantile(0.95, sum(rate(rest_server_request_duration_seconds_bucket{namespace=\"mlops\"}[5m])) by (le))",
-              "legendFormat": "P95 Latency"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "s"
-            }
-          }
-        },
-        {
-          "title": "Active Models",
-          "type": "stat",
-          "datasource": "Prometheus",
-          "gridPos": {"h": 4, "w": 6, "x": 12, "y": 0},
-          "targets": [
-            {
-              "expr": "count(kube_pod_info{namespace=\"mlops\", pod=~\".*predictor.*\"})",
-              "legendFormat": "Models"
-            }
-          ]
-        },
-        {
-          "title": "Error Rate",
-          "type": "stat",
-          "datasource": "Prometheus",
-          "gridPos": {"h": 4, "w": 6, "x": 18, "y": 0},
-          "targets": [
-            {
-              "expr": "sum(rate(rest_server_requests_total{status_code!~\"2..\",namespace=\"mlops\"}[5m])) / sum(rate(rest_server_requests_total{namespace=\"mlops\"}[5m])) * 100",
-              "legendFormat": "Error %"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "percent",
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {"color": "green", "value": null},
-                  {"color": "yellow", "value": 1},
-                  {"color": "red", "value": 5}
-                ]
-              }
-            }
-          }
-        },
-        {
-          "title": "Inference Latency by Model",
-          "type": "timeseries",
-          "datasource": "Prometheus",
-          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 4},
-          "targets": [
-            {
-              "expr": "histogram_quantile(0.95, sum(rate(rest_server_request_duration_seconds_bucket{namespace=\"mlops\"}[5m])) by (le, inference_service))",
-              "legendFormat": "{{inference_service}}"
-            }
-          ]
-        },
-        {
-          "title": "Request Rate by Model",
-          "type": "timeseries",
-          "datasource": "Prometheus",
-          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 4},
-          "targets": [
-            {
-              "expr": "sum(rate(rest_server_requests_total{namespace=\"mlops\"}[5m])) by (inference_service)",
-              "legendFormat": "{{inference_service}}"
-            }
-          ]
-        }
-      ]
-    }

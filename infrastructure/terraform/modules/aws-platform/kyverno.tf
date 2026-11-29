@@ -121,8 +121,6 @@ resource "kubectl_manifest" "kyverno_require_limits" {
                     - Pod
                   namespaces:
                     - mlops
-                    - mlflow
-                    - argo
                     - kserve
           validate:
             message: "CPU and memory limits are required for containers in ML namespaces."
@@ -277,8 +275,6 @@ resource "kubectl_manifest" "kyverno_disallow_privileged" {
                     - Pod
                   namespaces:
                     - mlops
-                    - mlflow
-                    - argo
                     - kserve
           validate:
             message: "Privileged mode is not allowed. Set securityContext.privileged to false or omit it."

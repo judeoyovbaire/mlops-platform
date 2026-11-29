@@ -23,8 +23,8 @@ variable "eks" {
     Consumed attributes: cluster_name, cluster_endpoint, oidc_provider_arn,
     vpc_id, karpenter_irsa_role_arn, karpenter_node_role_name,
     karpenter_interruption_queue_name,
-    aws_lb_controller_irsa_role_arn, loki/mlflow/tempo IRSA role ARNs,
-    loki/mlflow/tempo/argo_artifacts S3 bucket ids, mlflow_db_endpoint/name/secret_arn.
+    aws_lb_controller_irsa_role_arn, loki/tempo IRSA role ARNs,
+    loki/tempo S3 bucket ids.
   EOT
   type        = any
 }
@@ -86,9 +86,6 @@ variable "argocd_extra_values_files" {
 # --- passed through by the calling environment) ---
 
 variable "helm_alloy_version" { type = string }
-variable "helm_argo_events_version" { type = string }
-variable "helm_argo_rollouts_version" { type = string }
-variable "helm_argo_workflows_version" { type = string }
 variable "helm_argocd_version" { type = string }
 variable "helm_aws_lb_controller_version" { type = string }
 variable "helm_cert_manager_version" { type = string }
@@ -99,7 +96,6 @@ variable "helm_keda_version" { type = string }
 variable "helm_kserve_version" { type = string }
 variable "helm_kyverno_version" { type = string }
 variable "helm_loki_version" { type = string }
-variable "helm_mlflow_version" { type = string }
 variable "helm_opencost_version" { type = string }
 variable "helm_otel_collector_version" { type = string }
 variable "helm_prometheus_stack_version" { type = string }
@@ -121,12 +117,6 @@ variable "grafana_cloud_remote_write_url" {
   description = "Grafana Cloud Prometheus push endpoint (not sensitive - credentials come from Secrets Manager)"
   type        = string
   default     = ""
-}
-
-variable "enable_huggingface_hub_token" {
-  description = "Sync the HuggingFace Hub token from Secrets Manager (<cluster_name>/huggingface/token) for gated/private model access. Off = anonymous Hub access."
-  type        = bool
-  default     = false
 }
 
 variable "helm_nvidia_device_plugin_version" {

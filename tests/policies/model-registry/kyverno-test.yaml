@@ -35,7 +35,7 @@ results:
     resources: [prod-approved]
     result: pass
   - policy: require-model-lineage
-    rule: require-mlflow-lineage
+    rule: require-pinned-model-revision
     kind: InferenceService
     resources: [prod-approved]
     result: pass
@@ -57,9 +57,14 @@ results:
     resources: [missing-labels]
     result: fail
   - policy: require-model-lineage
-    rule: require-mlflow-lineage
+    rule: require-pinned-model-revision
     kind: InferenceService
     resources: [missing-labels]
+    result: fail
+  - policy: require-model-lineage
+    rule: require-pinned-model-revision
+    kind: InferenceService
+    resources: [bad-revision]
     result: fail
   - policy: enforce-semantic-versioning
     rule: validate-version-format
@@ -96,7 +101,7 @@ results:
     resources: [llm-qwen-bf16, llm-qwen-awq, llm-qwen-1p5b]
     result: pass
   - policy: require-model-lineage
-    rule: require-mlflow-lineage
+    rule: require-pinned-model-revision
     kind: InferenceService
     resources: [llm-qwen-bf16, llm-qwen-awq, llm-qwen-1p5b]
     result: pass

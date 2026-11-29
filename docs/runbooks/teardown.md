@@ -60,23 +60,23 @@ cluster is already deleting and no Kubernetes resources remain in state.
 Phases:
 1. **Kubernetes cleanup** — detach the ArgoCD `platform-baseline` Application
    (orphan, no cascade, so self-heal cannot recreate what follows), Kyverno
-   webhooks/policies, InferenceService
+   webhooks/policies, KEDA ScaledObjects, InferenceService
    deletion (finalizers cleared while the controller still exists),
    Karpenter nodeclaims/pools.
-2. **Backup recovery point purge** — vaults cannot be deleted while they
-   hold recovery points (RDS backups).
-3. **Terraform destroy** — with one retry; before the retry the script
+2. **Terraform destroy** — with one retry; before the retry the script
    clears finalizers on namespaces stuck `Terminating` and runs the orphan
    sweep once. If the retry also fails, the script exits nonzero without the
    final sweep and verification; fix the error and run it again.
-4. **Orphan sweep** — Karpenter instance profiles, CloudWatch log groups,
+3. **Orphan sweep** — Karpenter instance profiles, CloudWatch log groups,
    stray EC2 instances/ENIs, PVC-created EBS volumes, soft-deleted
    Secrets Manager entries.
-5. **Verification** — checks all of the above plus cluster S3 buckets and
-   backup vaults; exits nonzero listing anything that survived.
+4. **Verification** — checks all of the above plus cluster S3 buckets and
+   the Karpenter interruption queue and rules; exits nonzero listing
+   anything that survived.
 
-Expect 30–45 minutes; RDS, the EKS node group, and the control plane are
-the slow resources.
+Expect 30–45 minutes; the EKS node groups and the control plane are the slow
+resources. (That figure dates from when the stack included RDS; the
+2026-11-01 teardowns took 12.5 to 15 minutes.)
 
 ## Terraform-side guarantees
 

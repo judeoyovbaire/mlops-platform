@@ -37,69 +37,6 @@ module "aws_lb_controller_irsa" {
   tags = var.tags
 }
 
-# IRSA for MLflow S3 access
-module "mlflow_irsa" {
-  source  = "terraform-aws-modules/iam/aws//modules/iam-role-for-service-accounts"
-  version = "6.11.3"
-
-  name = "${var.cluster_name}-mlflow"
-
-  oidc_providers = {
-    main = {
-      provider_arn               = module.eks.oidc_provider_arn
-      namespace_service_accounts = ["mlflow:mlflow"]
-    }
-  }
-
-  policies = {
-    mlflow_s3 = aws_iam_policy.mlflow_s3.arn
-  }
-
-  tags = var.tags
-}
-
-# S3 policy for MLflow artifacts
-resource "aws_iam_policy" "mlflow_s3" {
-  name        = "${var.cluster_name}-mlflow-s3"
-  description = "Policy for MLflow to access S3 artifacts bucket"
-
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [
-      {
-        Effect = "Allow"
-        Action = [
-          "s3:GetObject",
-          "s3:PutObject",
-          "s3:DeleteObject",
-          "s3:ListBucket"
-        ]
-        Resource = [
-          aws_s3_bucket.mlflow_artifacts.arn,
-          "${aws_s3_bucket.mlflow_artifacts.arn}/*"
-        ]
-      },
-      {
-        # Buckets are SSE-KMS encrypted and the key policy delegates to
-        # IAM, so S3 reads/writes also need the data-key operations.
-        # ViaService keeps the grant usable only through S3. Standing rule:
-        # docs/irsa-access-matrix.md - S3 access always ships with this.
-        Effect = "Allow"
-        Action = [
-          "kms:GenerateDataKey",
-          "kms:Decrypt"
-        ]
-        Resource = "*"
-        Condition = {
-          StringEquals = {
-            "kms:ViaService" = "s3.${data.aws_region.current.region}.amazonaws.com"
-          }
-        }
-      }
-    ]
-  })
-}
-
 # IRSA for Loki S3 access
 module "loki_irsa" {
   source  = "terraform-aws-modules/iam/aws//modules/iam-role-for-service-accounts"

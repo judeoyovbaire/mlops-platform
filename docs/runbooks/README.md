@@ -6,9 +6,8 @@ Runbooks for the AWS dev platform.
 
 | Runbook | Description |
 |---------|-------------|
-| [Troubleshooting](troubleshooting.md) | Common failures across Terraform, KServe, MLflow, Argo, Kyverno and GPU nodes |
+| [Troubleshooting](troubleshooting.md) | Common failures across Terraform, KServe, ArgoCD, Kyverno, monitoring and GPU nodes |
 | [Karpenter Node Not Provisioning](karpenter-node-not-provisioning.md) | GPU or training nodes do not come up |
-| [MLflow Connection Issues](mlflow-connection-issues.md) | MLflow tracking server connectivity (until MLflow leaves with the classic loop) |
 | [AWS Burst Session](burst-session.md) | Deploy, check, collect evidence, tear down and sweep in one session; guardrails and the 2026-11-01 dry run |
 | [AWS Environment Teardown](teardown.md) | Destroy the AWS platform cleanly (`destroy-aws.sh` procedure) |
 

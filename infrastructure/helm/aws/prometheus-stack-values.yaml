@@ -210,18 +210,10 @@ prometheus:
 
     # No additionalScrapeConfigs: every scrape is a ServiceMonitor or
     # ScrapeConfig (infrastructure/kubernetes/monitoring.yaml, chart values).
-    # Two pod jobs lived here until 2026-11-29. The annotation-based mlflow
-    # job matched nothing, and MLflow has no /metrics endpoint anyway
-    # (JDH-430). The kserve job scraped :8080/metrics on any predictor with
-    # that port declared and produced a second copy of every vllm: series
-    # without the inference_service label, which doubled the token rates on
-    # the LLM serving board. Transformer pods (KServe SDK, /metrics on 8080)
-    # are scraped by nothing now; add a ScrapeConfig if their metrics are
-    # wanted.
-    #
-    # Argo Workflows controller metrics come from the ServiceMonitor in
-    # infrastructure/kubernetes/monitoring.yaml (Service
-    # argo-workflows-workflow-controller, port metrics).
+    # A kserve pod job lived here until 2026-11-29. It scraped :8080/metrics
+    # on any predictor with that port declared and produced a second copy of
+    # every vllm: series without the inference_service label, which doubled
+    # the token rates on the LLM serving board.
 
     # Storage configuration
     storageSpec:
@@ -298,67 +290,16 @@ additionalPrometheusRulesMap:
     groups:
       - name: mlops.inference
         rules:
-          - alert: HighInferenceLatency
-            expr: histogram_quantile(0.95, sum(rate(inference_request_duration_seconds_bucket[5m])) by (le, model_name)) > 1
-            for: 5m
-            labels:
-              severity: warning
-            annotations:
-              summary: "High inference latency for model {{ $labels.model_name }}"
-              description: "P95 latency is {{ $value }}s (threshold: 1s)"
-
-          - alert: HighInferenceErrorRate
-            expr: sum(rate(inference_request_total{status="error"}[5m])) by (model_name) / sum(rate(inference_request_total[5m])) by (model_name) > 0.05
-            for: 5m
-            labels:
-              severity: critical
-            annotations:
-              summary: "High error rate for model {{ $labels.model_name }}"
-              description: "Error rate is {{ $value | humanizePercentage }}"
-
           # The job label of a ScrapeConfig target is
           # scrapeConfig/<namespace>/<name> (seen live 2026-11-29).
           - alert: InferenceServiceDown
-            expr: up{job=~"scrapeConfig/monitoring/(kserve|vllm)-inference"} == 0
+            expr: up{job="scrapeConfig/monitoring/vllm-inference"} == 0
             for: 2m
             labels:
               severity: critical
             annotations:
               summary: "Inference service {{ $labels.instance }} is down"
-              description: "KServe inference service has been unreachable for 2 minutes"
-
-      - name: mlops.mlflow
-        rules:
-          # MLflowDown lives in infrastructure/kubernetes/monitoring.yaml
-          # (one definition, on the Deployment's availability; JDH-430).
-          - alert: MLflowHighMemory
-            expr: container_memory_usage_bytes{namespace="mlflow"} / container_spec_memory_limit_bytes{namespace="mlflow"} > 0.9
-            for: 5m
-            labels:
-              severity: warning
-            annotations:
-              summary: "MLflow high memory usage"
-              description: "Memory usage is above 90%"
-
-      - name: mlops.pipelines
-        rules:
-          - alert: PipelineFailureRate
-            expr: sum(rate(workflow_condition{status="Failed"}[1h])) / sum(rate(workflow_condition[1h])) > 0.1
-            for: 15m
-            labels:
-              severity: warning
-            annotations:
-              summary: "High pipeline failure rate"
-              description: "More than 10% of pipelines are failing"
-
-          - alert: PipelineStuck
-            expr: sum(kube_pod_status_phase{namespace="argo", phase="Pending"}) by (pod) > 0
-            for: 30m
-            labels:
-              severity: warning
-            annotations:
-              summary: "Pipeline pod stuck in Pending"
-              description: "Pod {{ $labels.pod }} in argo namespace has been pending for 30 minutes"
+              description: "The vLLM predictor's /metrics endpoint has been unreachable for 2 minutes"
 
       # GPU and vLLM alerts live in infrastructure/kubernetes/monitoring.yaml
       # (PrometheusRule mlops-alerts, synced by ArgoCD). The mlops.gpu group

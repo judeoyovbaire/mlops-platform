@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Superseded by [ADR-017](017-pivot-to-llm-inference-on-eks.md) (addendum 2026-11-29): removed from `main`, preserved at tag `classic-loop-final`. Previously: Accepted.
 
 ## Context
 

@@ -1,177 +1,93 @@
-# Architecture Deep Dive
+# Architecture
 
 ## Overview
 
-An LLM inference platform on **AWS EKS** (ADR-017): Karpenter GPU spot pools, vLLM on KServe, and GPU cost observability. The first vLLM benchmark results are in `examples/llm-inference/results/` (2026-11-29); the classic sklearn/MLflow serving loop is being removed: its pipelines, transformer, examples and tests left `main` on 2026-11-29 (tag [`classic-loop-final`](https://github.com/judeoyovbaire/mlops-platform/tree/classic-loop-final)), and MLflow, its database and the Argo controllers are still installed and leave next. Sections below that describe them are marked.
+An LLM inference platform on **AWS EKS** (ADR-017). Terraform builds the cluster and installs the controllers; ArgoCD syncs the policy, quota and monitoring baseline; vLLM runs on KServe on a Karpenter GPU spot pool. The cluster exists only during burst sessions and is torn down the same day, so nothing here is a long-running service.
+
+What has run on a cluster and what has not:
+
+- **Run (2026-11-29):** the three vLLM InferenceServices on g5.xlarge spot nodes, the benchmark in `examples/llm-inference/results/`, DCGM and vLLM metrics in Prometheus, the route allowlist in front of vLLM. Evidence: [`docs/evidence/session-2026-11-29/`](evidence/session-2026-11-29/README.md).
+- **Prepared, not yet run:** KEDA autoscaling of the vLLM predictor, the generated LLM serving board as ArgoCD syncs it (the session's board was loaded by hand), Kyverno signature verification of the `llm-bench` image inside the cluster (no manifest on `main` runs that image as a pod yet), the pinned-revision admission rule (checked by the Kyverno CLI in CI only), and a deploy of this stack at all: every deploy so far included RDS, MLflow, the Argo controllers and the KServe ClusterServingRuntimes.
+- **Not enforced:** NetworkPolicies (the VPC CNI network policy agent is off).
 
 ## System Architecture
 
 ```mermaid
 flowchart TB
-    subgraph Users["Users & CI/CD"]
-        DS[Data Scientists]
-        CI[GitHub Actions]
+    subgraph CICD["GitHub Actions (OIDC, no static keys)"]
+        CI[ci-cd: validate, plan, deploy-infra]
+        BSP[build-sign-publish: llm-bench image]
     end
 
-    subgraph GitOps["GitOps Layer"]
-        ArgoCD[ArgoCD]
-        Git[(Git Repository)]
-    end
+    Git[(Git: main)]
+    GHCR[(GHCR)]
 
-    subgraph MLPlatform["ML Platform Layer"]
-        direction TB
-        Argo[Argo Workflows]
-        MLflow[MLflow 3.x]
-        KServe[KServe]
-    end
-
-    subgraph Security["Security Layer"]
-        PSA[Pod Security Admission]
-        Kyverno[Kyverno Policies]
-    end
-
-    Baseline["Baseline: policies, NetworkPolicies, SLOs, dashboards"]
-
-    subgraph Observability["Observability"]
-        Prometheus[Prometheus]
-        Grafana[Grafana]
-    end
-
-    subgraph K8s["Kubernetes Cluster"]
-        direction TB
-        subgraph CloudSpecific["AWS"]
-            AWS["AWS EKS<br/>Karpenter + IRSA"]
+    subgraph AWS["AWS"]
+        subgraph EKS["EKS cluster"]
+            direction TB
+            subgraph Controllers["Controllers (Helm, via Terraform)"]
+                ArgoCD[ArgoCD]
+                Karpenter[Karpenter]
+                KServe[KServe controller]
+                Kyverno[Kyverno]
+                KEDA[KEDA]
+                ESO[External Secrets]
+            end
+            Baseline["Baseline: Kyverno policies, NetworkPolicies,<br/>quotas, PDBs, scrape configs, alerts, dashboards"]
+            subgraph GPU["Karpenter GPU pool (g5.xlarge spot)"]
+                VLLM["vLLM InferenceService<br/>nginx route allowlist + vLLM"]
+                DCGM[DCGM exporter]
+            end
+            subgraph Obs["Observability"]
+                Prometheus[Prometheus]
+                Grafana[Grafana]
+                Logs[Loki, Tempo, Alloy, OTel Collector]
+                OpenCost[OpenCost]
+            end
         end
-        subgraph Storage["Storage Backend"]
-            S3["S3"]
-            DB["RDS PostgreSQL"]
-        end
+        S3[(S3: Loki, Tempo)]
+        SM[(Secrets Manager, SSM)]
     end
 
-    DS -->|git push| Git
-    CI -->|terraform apply| K8s
-    CI -->|terraform apply: Helm controllers| MLPlatform
-    Git -->|sync| ArgoCD
-    ArgoCD -->|sync infrastructure/kubernetes| Baseline
-
-    Argo -->|track experiments| MLflow
-    MLflow -->|register models| KServe
-    Argo -->|store artifacts| S3
-    MLflow -->|metadata| DB
-
-    PSA -.->|enforce| MLPlatform
-    Kyverno -.->|validate| MLPlatform
-
-    Prometheus -->|scrape| MLPlatform
-    Prometheus -->|scrape| K8s
-    Grafana -->|visualize| Prometheus
-
-    style AWS fill:#ff9900
+    CI -->|terraform apply| EKS
+    BSP -->|signed image| GHCR
+    Git -->|sync infrastructure/kubernetes| ArgoCD
+    ArgoCD --> Baseline
+    Karpenter -->|provisions| GPU
+    KServe -->|reconciles| VLLM
+    Kyverno -.->|admission| VLLM
+    KEDA -.->|scales on in-flight requests| VLLM
+    Prometheus -->|scrape| VLLM
+    Prometheus -->|scrape| DCGM
+    Grafana --> Prometheus
+    Logs --> S3
+    ESO --> SM
 ```
 
-## Layered Design
+## Layers
 
-The platform separates the Kubernetes layer from the AWS layer:
+| Layer | What it contains | Defined in |
+|---|---|---|
+| AWS | VPC, EKS, managed node groups, S3 buckets for Loki and Tempo, KMS key, IRSA roles, Karpenter IAM and interruption queue, ECR repository, VPC Flow Logs | `infrastructure/terraform/modules/eks` |
+| Platform | Helm releases, namespaces, Karpenter NodePools, Kyverno policies, the ArgoCD Application | `infrastructure/terraform/modules/aws-platform` |
+| Baseline | Governance and network policies, quotas, PDBs, scrape configs, alert rules, dashboards | `infrastructure/kubernetes`, synced by ArgoCD |
+| Serving | vLLM InferenceServices, the KEDA ScaledObject, benchmark harness | `examples/llm-inference`, `scripts/benchmark` |
 
-```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                         Application Layer (Kubernetes)                      │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐     │
-│  │    MLflow    │  │   KServe     │  │    Argo      │  │   ArgoCD     │     │
-│  │   Tracking   │  │   Serving    │  │  Workflows   │  │    GitOps    │     │
-│  └──────────────┘  └──────────────┘  └──────────────┘  └──────────────┘     │
-├─────────────────────────────────────────────────────────────────────────────┤
-│                         Platform Layer (Kubernetes)                         │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐     │
-│  │  Prometheus  │  │   Kyverno    │  │   External   │  │ cert-manager │     │
-│  │   Grafana    │  │   Policies   │  │   Secrets    │  │     TLS      │     │
-│  └──────────────┘  └──────────────┘  └──────────────┘  └──────────────┘     │
-├─────────────────────────────────────────────────────────────────────────────┤
-│                         Infrastructure Layer (AWS)                          │
-│                                                                             │
-│  AWS EKS                                                                    │
-│  ──────────────────────────                                                 │
-│  • Karpenter (GPU scaling)                                                  │
-│  • AWS Load Balancer Controller (installed, no Ingress objects)             │
-│  • S3 + RDS PostgreSQL                                                      │
-│  • IRSA (pod identity)                                                      │
-│  • Secrets Manager                                                          │
-│  • ECR repo (unused; images are on GHCR)                                    │
-│                                                                             │
-└─────────────────────────────────────────────────────────────────────────────┘
-```
+The ECR repository (`modules/eks/ecr.tf`) is created but unused: images are on GHCR.
 
 ## Core Components
 
-### 1. Argo Workflows
+### 1. KServe
 
-Argo Workflows orchestrates ML workflows as directed acyclic graphs (DAGs). Each step in a pipeline runs as a container, enabling reproducibility and scalability.
+KServe reconciles each InferenceService into a Deployment and a Service. It runs in Standard mode (the current name for RawDeployment, which KServe still accepts as a deprecated alias): no Knative, no scale to zero for the InferenceService, and `canaryTrafficPercent` is ignored.
 
-**Key Features:**
-- Kubernetes-native workflow engine
-- DAG and step-based workflow definitions
-- Artifact passing between steps
-- Caching and memoization for faster iteration
-- Integration with MLflow for experiment tracking
+Only the CRD chart (`kserve-crd`) and the controller chart (`kserve-resources`) are installed. The ClusterServingRuntimes chart (`kserve-runtime-configs`) is not: the vLLM InferenceServices put their own container under `spec.predictor.containers` and select no runtime. An InferenceService that uses `spec.predictor.model.modelFormat` would find no runtime on this cluster.
 
-The training WorkflowTemplate that ran on it left `main` with the classic loop; the controller is still installed and leaves next.
+KServe creates no Ingress (`disableIngressCreation`); endpoints are reached by port-forward or from inside the cluster.
 
-### 2. MLflow 3.x
+### 2. LLM inference with vLLM
 
-MLflow provides the experiment tracking and model registry capabilities.
-
-**Components:**
-- **Tracking Server**: Logs parameters, metrics, and artifacts
-- **Model Registry**: Central repository for model versions with aliases
-- **Backend Store**: PostgreSQL for metadata (RDS)
-- **Artifact Store**: Object storage (S3)
-
-**New in MLflow 3.x:**
-- Model aliases replace deprecated staging workflow
-- Native GenAI/LLM support (prompt versioning, agent tracing)
-- Model Context Protocol (MCP) server integration
-
-**Architecture:**
-```
-┌─────────────────┐     ┌──────────────┐
-│  Training Job   │────▶│ MLflow Server│
-└─────────────────┘     └──────┬───────┘
-                               │
-                  ┌────────────┴────────────┐
-                  │                         │
-            ┌─────▼─────┐           ┌───────▼───────┐
-            │ RDS       │           │  S3 Bucket    │
-            │ PostgreSQL│           │  (artifacts)  │
-            └───────────┘           └───────────────┘
-```
-
-### 3. KServe
-
-KServe (CNCF Incubating) handles model serving with advanced deployment strategies. It replaced Seldon Core due to licensing changes (Seldon moved to BSL 1.1 in Jan 2024).
-
-**Features:**
-- RawDeployment mode (no Knative required); KServe now calls it `Standard` and still accepts `RawDeployment` as a deprecated alias
-- Post-deploy verification with automated rollback (ADR-016); `canaryTrafficPercent` is ignored in RawDeployment
-- Native support for sklearn, PyTorch, TensorFlow, vLLM
-- MLflow model integration
-- Autoscaling with HPA
-
-**Rollback flow** (ADR-016; the scripts left `main` with the classic loop and are at tag [`classic-loop-final`](https://github.com/judeoyovbaire/mlops-platform/tree/classic-loop-final/scripts/demo)):
-1. The challenger was deployed by patching the InferenceService `storageUri` (a full in-place rollout).
-2. `scripts/demo/run-canary-analysis.py` ran the `ml-model-canary-analysis` AnalysisTemplate as a standalone AnalysisRun against live traffic.
-3. On a Failed verdict it patched `storageUri` back to the champion (`--rollback-uri`).
-
-### 4. LLM Inference with vLLM
-
-The platform includes support for LLM inference using vLLM on GPU nodes:
-
-**Features:**
-- PagedAttention for efficient memory management
-- Continuous batching for high throughput
-- OpenAI-compatible API endpoints
-- GPU nodes scale to zero via Karpenter consolidation; the InferenceService itself keeps at least one replica (RawDeployment has no scale-to-zero)
-
-**Deployment:** [`examples/llm-inference/kserve-vllm.yaml`](../examples/llm-inference/kserve-vllm.yaml) runs `vllm/vllm-openai:v0.32.0` with three configurations, each sized for one g5.xlarge (A10G 24GB):
+[`examples/llm-inference/kserve-vllm.yaml`](../examples/llm-inference/kserve-vllm.yaml) runs `vllm/vllm-openai:v0.32.0` in three configurations, each sized for one g5.xlarge (A10G 24 GB):
 
 | InferenceService | Model | Precision |
 |------------------|-------|-----------|
@@ -179,321 +95,226 @@ The platform includes support for LLM inference using vLLM on GPU nodes:
 | `llm-qwen-awq` | `Qwen/Qwen2.5-7B-Instruct-AWQ` | 4-bit AWQ |
 | `llm-qwen-1p5b` | `Qwen/Qwen2.5-1.5B-Instruct` | bfloat16 |
 
-All three are pinned to Hub commit SHAs (`--revision`). vLLM listens on loopback; an nginx sidecar on the pod's serving port forwards only `/v1/` (API key checked by vLLM), `GET /health` and `GET /metrics`, because vLLM serves several other routes without a token.
+All three are pinned to Hub commit SHAs (`--revision`, and the `mlops.io/hf-revision` annotation that an admission rule requires; the rule has not yet run on a cluster). vLLM listens on loopback; an nginx sidecar on the pod's serving port forwards only `/v1/` (API key checked by vLLM), `GET /health` and `GET /metrics`, because vLLM serves several other routes without a token. The pods use no IAM role: the weights are ungated and come from the Hugging Face Hub.
 
-### 6. GPU Autoscaling
+They are applied by hand during a session (`kubectl apply`), not synced by ArgoCD and not deployed by CI.
 
-**AWS: Karpenter**
+### 3. Karpenter and node groups
 
-Karpenter provides just-in-time node provisioning for GPU and training workloads:
+Karpenter provisions nodes for pending pods and removes them when they empty.
 
-- Faster node provisioning than Cluster Autoscaler
-- Native SPOT instance support (the GPU and training pools are spot-only)
-- Right-sizing: Provisions optimal instance types automatically
-- Consolidation: Removes underutilized nodes to reduce costs
-
-**NodePools Configured:**
-
-| NodePool | Instance Types | Capacity | Taints |
+| NodePool | Instance types | Capacity | Taints |
 |----------|---------------|----------|--------|
-| gpu-workloads | g5.xlarge only (expireAfter 4h, limit 2 GPUs) | SPOT only | `nvidia.com/gpu=true:NoSchedule` |
-| training-workloads | c, m, r (xlarge-4xlarge) | SPOT only | `workload=training:NoSchedule` |
-| general-workloads | m, c, r (large-2xlarge) | on-demand + SPOT | none |
+| `gpu-workloads` | g5.xlarge only (expireAfter 4h, limit 2 GPUs) | spot only | `nvidia.com/gpu=true:NoSchedule` |
+| `training-workloads` | c, m, r (xlarge to 4xlarge) | spot only | `workload=training:NoSchedule` |
+| `general-workloads` | m, c, r (large to 2xlarge) | on-demand and spot | none |
 
-### 7. GitOps with ArgoCD
+Nothing on `main` schedules onto `training-workloads` today; it is kept for the planned training side (roadmap).
 
-Terraform installs the platform's controllers with Helm. ArgoCD owns everything under `infrastructure/kubernetes/` (governance policies, network policies, quotas, PDBs, SLO rules, dashboards, rollout templates, Argo Events) through the `platform-baseline` Application, with automated sync, prune and self-heal (ADR-017 decision 6). Terraform applies that Application and waits for it to be Synced and Healthy before installing MLflow. Model deployments are still pushed by CI (`reusable-deploy-model.yaml`), not synced from Git.
+Spot interruption, rebalance and instance state-change events reach Karpenter through an SQS queue filled by EventBridge rules (`modules/eks/karpenter.tf`).
 
-## Cloud Providers
+The NVIDIA device plugin (`modules/aws-platform/gpu.tf`) runs only on the GPU pool and exposes `nvidia.com/gpu`; the AMI brings the driver.
 
-The platform runs on AWS:
+Managed node groups (`modules/eks/main.tf`, sizes from `environments/aws/dev/eks.tf`):
 
-| Cloud | Module         | Status             | Key Services                            |
-|-------|----------------|--------------------|-----------------------------------------|
-| AWS   | `modules/eks`  | **Verified (dev)**   | EKS, S3, RDS, IRSA                    |
+- **General**: t3.large x3, on-demand. Runs the platform controllers.
+- **Training**: c5.2xlarge, spot, 0 to 5, desired 0.
+- **GPU**: g4dn.xlarge, spot, 0 to 2, desired 0. Dormant: GPU serving uses the Karpenter g5 pool.
+
+All node groups and the Karpenter EC2NodeClasses boot the same amazon-eks-ami release, pinned once in `environments/aws/dev/variables.tf` (`eks_ami_release`) and bumped by Renovate.
+
+### 4. Autoscaling with KEDA (prepared, not yet run)
+
+KEDA is installed by Terraform (`modules/aws-platform/autoscaling.tf`). [`examples/llm-inference/autoscaling.yaml`](../examples/llm-inference/autoscaling.yaml) holds a ScaledObject that scales `llm-qwen-1p5b` from one replica to two on requests in flight per replica, read from Prometheus. The second replica needs the GPU pool's second node.
+
+This has not been run on a cluster. The manifests are checked by unit tests (`tests/unit/test_vllm_autoscaling.py`) and the procedure is in the burst-session runbook (JDH-400 checks). KEDA's tested Kubernetes range for this chart ends at 1.36; the cluster is 1.37.
+
+### 5. GitOps with ArgoCD
+
+Terraform installs the controllers with Helm. ArgoCD owns everything under `infrastructure/kubernetes/` through one Application, `platform-baseline`, with automated sync, prune and self-heal (ADR-017 decision 6). Terraform applies that Application and blocks until ArgoCD reports it Synced and Healthy (`modules/aws-platform/gitops-baseline.tf`). The Application tracks `main`.
+
+### 6. External Secrets
+
+The External Secrets Operator and a `ClusterSecretStore` (`aws-sm`, Secrets Manager) are installed. Two ExternalSecrets exist, both off by default: the Alertmanager Slack webhook and the Grafana Cloud remote-write credentials. On a default deploy the operator syncs nothing. See [secrets management](secrets-management.md).
 
 ## Infrastructure
 
-### AWS Infrastructure
+### Terraform structure
 
-**Terraform Structure:**
 ```
 infrastructure/terraform/
-├── bootstrap/aws/         # AWS prerequisites (state bucket, KMS, locks, GitHub OIDC)
+├── bootstrap/aws/         # State bucket, its KMS key, GitHub OIDC provider and CI role
 ├── environments/aws/dev/  # Root module
 │   ├── eks.tf             # modules/eks instantiation
 │   ├── platform.tf        # modules/aws-platform instantiation
-│   ├── secrets.tf         # Secrets Manager entries, SSM cluster params
+│   ├── secrets.tf         # Grafana password, optional Slack secret, SSM cluster params
 │   └── providers.tf       # AWS, Kubernetes, Helm, kubectl providers
 ├── modules/eks/           # AWS layer
 │   ├── main.tf            # VPC, EKS cluster, managed node groups
-│   ├── storage.tf         # S3 buckets
-│   ├── database.tf        # RDS PostgreSQL for MLflow
-│   ├── iam.tf             # IRSA roles
-│   ├── karpenter.tf       # Karpenter controller and node IAM
-│   ├── kms.tf, backup.tf, ecr.tf, vpc-flow-logs.tf
-│   └── ...
+│   ├── storage.tf         # S3 buckets for Loki and Tempo
+│   ├── iam.tf             # IRSA roles (EBS CSI, ALB controller, Loki, Tempo)
+│   ├── karpenter.tf       # Karpenter controller and node IAM, interruption queue
+│   └── kms.tf, ecr.tf, vpc-flow-logs.tf
 └── modules/aws-platform/  # Kubernetes layer (ADR-015)
-    ├── helm-core.tf       # ALB controller, cert-manager, ArgoCD, KServe, MLflow, Argo Workflows (S3 artifacts)
+    ├── helm-core.tf       # ALB controller, cert-manager, ArgoCD, KServe
+    ├── karpenter.tf       # Karpenter release, NodePools, EC2NodeClasses
+    ├── gpu.tf, gpu-monitoring.tf   # NVIDIA device plugin, DCGM exporter
+    ├── autoscaling.tf     # KEDA
     ├── monitoring.tf      # Prometheus stack, Loki, Tempo, OTel Collector, Alloy
-    ├── kyverno.tf, karpenter.tf, gitops-baseline.tf
-    └── ...
+    ├── cost-observability.tf       # OpenCost
+    ├── external-secrets.tf, kyverno.tf, namespaces.tf, storage.tf
+    └── gitops-baseline.tf # the platform-baseline Application and the health wait
 ```
-
-**Managed Node Groups:**
-- **General**: Platform services (t3.large x3, ON_DEMAND)
-- **Training**: c5.2xlarge, SPOT, 0-5
-- **GPU**: g4dn.xlarge, SPOT, 0-2 (dormant, desired 0). GPU serving uses the Karpenter g5 pool, not this node group.
-- All three node groups and the Karpenter EC2NodeClasses boot the same amazon-eks-ami release, pinned once in `environments/aws/dev/variables.tf` (`eks_ami_release`) and bumped by Renovate.
 
 Module reference: [`modules/eks/README.md`](../infrastructure/terraform/modules/eks/README.md).
 
-**AWS Resources Created:**
-- VPC with public/private subnets across 3 AZs
+**AWS resources created:**
+
+- VPC with public and private subnets across 3 AZs, one NAT gateway
 - EKS cluster with managed node groups
-- S3 buckets for MLflow artifacts and Argo Workflows artifacts
-- RDS PostgreSQL for MLflow metadata
-- IAM roles with IRSA for secure pod authentication (full SA-to-role mapping: [IRSA access matrix](irsa-access-matrix.md))
-- AWS Load Balancer Controller installed; no Ingress objects are created (UIs reached by port-forward)
-- VPC Flow Logs with CloudWatch integration
-- AWS Backup vault with daily/weekly backup plans
+- S3 buckets for Loki logs and Tempo traces (SSE-KMS)
+- One KMS key for S3, ECR and the flow-log group
+- IAM roles with IRSA (full mapping: [IRSA access matrix](irsa-access-matrix.md))
+- SQS queue and EventBridge rules for Karpenter interruption handling
+- ECR repository (unused)
+- VPC Flow Logs to CloudWatch
+- AWS Load Balancer Controller installed; no Ingress objects are created
 
-### Helm Releases (via Terraform)
+There is no database and no backup plan.
 
-The platform deploys these components:
+The EKS API endpoint is public (`0.0.0.0/0`, IAM-authenticated) because CI runs on GitHub-hosted runners (`environments/aws/dev/variables.tf`). No platform service has a public endpoint.
 
-| Component                    | AWS Chart                                |
-|------------------------------|------------------------------------------|
-| Ingress                      | eks-charts/aws-load-balancer-controller  |
-| cert-manager                 | jetstack/cert-manager                    |
-| ArgoCD                       | argo/argo-cd                             |
-| KServe CRDs                  | kserve/kserve-crd                        |
-| KServe controller            | kserve/kserve-resources                  |
-| KServe serving runtimes      | kserve/kserve-runtime-configs            |
-| MLflow                       | community-charts/mlflow                  |
-| Argo Workflows               | argo/argo-workflows                      |
-| Prometheus Stack             | prometheus-community/kube-prometheus-stack |
-| Loki                         | grafana/loki                             |
-| Tempo                        | grafana-community/tempo                  |
-| OpenTelemetry Collector      | open-telemetry/opentelemetry-collector   |
-| External Secrets             | external-secrets/external-secrets        |
-| Kyverno                      | kyverno/kyverno                          |
-| GPU Autoscaling              | karpenter/karpenter                      |
-| Argo Rollouts (AnalysisRuns) | argo/argo-rollouts                       |
-| Argo Events                  | argo/argo-events                         |
-| OpenCost                     | opencost/opencost                        |
-| KEDA                         | kedacore/keda                            |
-| DCGM Exporter                | dcgm-exporter/dcgm-exporter              |
-| Alloy                        | grafana/alloy                            |
-| NVIDIA Device Plugin         | nvidia/nvidia-device-plugin              |
+### Helm releases (via Terraform)
 
-## Data Flow
+| Component | Chart | Namespace |
+|---|---|---|
+| AWS Load Balancer Controller | eks-charts/aws-load-balancer-controller | kube-system |
+| cert-manager | jetstack/cert-manager | cert-manager |
+| ArgoCD | argo/argo-cd | argocd |
+| KServe CRDs | kserve/kserve-crd | kserve |
+| KServe controller | kserve/kserve-resources | kserve |
+| Karpenter | karpenter/karpenter | karpenter |
+| NVIDIA device plugin | nvidia/nvidia-device-plugin | kube-system |
+| KEDA | kedacore/keda | keda |
+| Kyverno | kyverno/kyverno | kyverno |
+| External Secrets | external-secrets/external-secrets | external-secrets |
+| Prometheus stack | prometheus-community/kube-prometheus-stack | monitoring |
+| DCGM exporter | dcgm-exporter/dcgm-exporter | monitoring |
+| Loki | grafana/loki | monitoring |
+| Tempo | grafana-community/tempo | monitoring |
+| OpenTelemetry Collector | open-telemetry/opentelemetry-collector | monitoring |
+| Alloy | grafana/alloy | monitoring |
+| OpenCost | opencost/opencost | opencost |
 
-```
-┌─────────┐    ┌──────────┐    ┌─────────┐    ┌──────────┐    ┌────────┐
-│  Data   │───▶│ Validate │───▶│ Train   │───▶│ Register │───▶│ Serve  │
-│ Source  │    │   Data   │    │ Model   │    │  Model   │    │ Model  │
-└─────────┘    └──────────┘    └─────────┘    └──────────┘    └────────┘
-     │              │               │              │               │
-     └──────────────┴───────────────┴──────────────┴───────────────┘
-                              │
-                    ┌─────────▼────────────┐
-                    │     Observability    │
-                    │ (Prometheus/Grafana) │
-                    └──────────────────────┘
-```
+### Namespaces
 
-## Infrastructure Layers
-
-### Layer 1: Cloud Infrastructure
-**AWS:**
-- VPC with public/private subnets
-- EKS cluster with managed node groups
-- RDS PostgreSQL for MLflow
-- S3 for artifact storage
-- No public service endpoints (UIs via port-forward). The EKS API endpoint is public (`0.0.0.0/0`, IAM-authenticated) because CI runs on GitHub-hosted runners (`environments/aws/dev/variables.tf`)
-
-### Layer 2: Platform Services
-- AWS Load Balancer Controller (installed; no Ingress objects)
-- cert-manager for TLS
-- Prometheus/Grafana for monitoring
-- External Secrets Operator
-
-### Layer 3: ML Platform
-- Argo Workflows
-- MLflow 3.x
-- KServe (RawDeployment mode)
-- ArgoCD for GitOps
-
-### Layer 4: Applications
-- Inference services
-- Monitoring dashboards
+Terraform creates `mlops`, `kserve`, `monitoring`, `kyverno` and `karpenter` with Pod Security labels. The other namespaces above come from their Helm release (`create_namespace`). Workloads go in `mlops`.
 
 ## Security Architecture
 
-The platform implements defense-in-depth security across multiple layers:
-
-```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                         Security Architecture                               │
-├─────────────────────────────────────────────────────────────────────────────┤
-│                                                                             │
-│  ┌─────────────────┐  ┌──────────────────┐  ┌────────────────────────────┐  │
-│  │ Pod Security    │  │ Policy Engine    │  │ Supply Chain               │  │
-│  │ Standards (PSA) │  │ (Kyverno)        │  │ (Cosign + Kyverno)         │  │
-│  ├─────────────────┤  ├──────────────────┤  ├────────────────────────────┤  │
-│  │ Enforces:       │  │ Validates:       │  │ Verifies at admission:     │  │
-│  │ - baseline mode │  │ - Resource limits│  │ - Keyless signature        │  │
-│  │ - restricted    │  │ - Image tags     │  │ - Repo-pinned identity     │  │
-│  │   (audit/warn)  │  │ - Registries     │  │ - Immutable image tags     │  │
-│  │                 │  │ - Labels         │  │ - Signed by digest in CI   │  │
-│  └─────────────────┘  └──────────────────┘  └────────────────────────────┘  │
-│                                                                             │
-└─────────────────────────────────────────────────────────────────────────────┘
-```
-
 ### Pod Security Standards (PSA)
 
-Native Kubernetes pod security using namespace labels (`modules/aws-platform/namespaces.tf`, `monitoring.tf`, `kyverno.tf`):
+Namespace labels (`modules/aws-platform/namespaces.tf`, `monitoring.tf`, `kyverno.tf`):
 
-| Namespace | Enforce Level | Warn Level | Audit Level | Rationale |
-|-----------|---------------|------------|-------------|-----------|
-| `mlops` | baseline | baseline | restricted | KServe runtime images don't set seccompProfile |
-| `mlflow` | baseline | baseline | restricted | MLflow chart doesn't set seccompProfile |
-| `kserve` | **restricted** | restricted | restricted | Model serving controller |
-| `argo` | baseline | baseline | restricted | Pipeline executor needs elevated perms |
-| `monitoring` | privileged | privileged | privileged | Node-exporter needs hostPath |
+| Namespace | Enforce | Warn | Audit | Reason |
+|-----------|---------|------|-------|--------|
+| `mlops` | baseline | baseline | restricted | Serving images do not set seccompProfile |
+| `kserve` | restricted | restricted | restricted | KServe controller |
+| `monitoring` | privileged | privileged | privileged | Node exporter needs hostPath |
 | `kyverno` | privileged | - | - | Admission controller |
 
-### Kyverno Policy Engine
-
-Kubernetes-native policy engine (CNCF Incubating) providing policy-as-code:
-
-**Cluster Policies:**
+### Kyverno policies
 
 | Policy | Scope | Action | Purpose |
 |--------|-------|--------|---------|
-| `require-resource-limits` | mlops, mlflow, argo, kserve | Enforce | Prevent resource exhaustion |
-| `disallow-latest-tag` | mlops, kserve | Enforce | Ensure reproducibility |
-| `restrict-image-registries` | mlops, kserve | Enforce | Supply chain security |
-| `disallow-privileged-containers` | mlops, mlflow, argo, kserve | Enforce | No privileged pods |
-| `require-mlops-labels` | mlops | Audit | Model traceability |
-| `add-default-networkpolicy` | New namespaces not covered by the baseline | Generate | Default-deny ingress (no effect until enforcement is on, see below) |
+| `require-resource-limits` | mlops, kserve | Enforce | CPU and memory limits on every container |
+| `disallow-latest-tag` | mlops, kserve | Enforce | No `:latest` |
+| `restrict-image-registries` | mlops, kserve | Enforce | Registry allowlist for third-party images |
+| `disallow-privileged-containers` | mlops, kserve | Enforce | No privileged pods |
+| `require-mlops-labels` | mlops | Audit | Labels on pods |
+| `verify-image-signatures` | mlops | Enforce | Keyless Cosign signature on `ghcr.io/judeoyovbaire/mlops-platform/*` |
+| `audit-unsigned-images` | mlops | Audit | Reports images from outside this repository |
+| `require-immutable-image-tags` | mlops | Enforce | No `:main` or `:latest` |
+| `add-default-networkpolicy` | New namespaces the baseline does not cover | Generate | Default-deny ingress (no effect until enforcement is on) |
 
-The first five are applied by Terraform (`modules/aws-platform/kyverno.tf`). ArgoCD syncs `add-default-networkpolicy` and the governance set from `infrastructure/kubernetes/governance/`. Generate policies are applied from ArgoCD because Kyverno 1.19 only admits them when the submitter can create the generated kind through Kubernetes RBAC, and the CI role is an admin through an EKS access policy instead. The governance set is `verify-image-signatures` (Enforce), `audit-unsigned-images` (Audit), `require-immutable-image-tags` (Enforce), and the model-registry policies (`require-model-metadata`, `require-model-lineage`, `enforce-semantic-versioning`, `require-production-approval`, `require-model-metrics`, `protect-production-models`, all Enforce; `generate-model-audit-log` generates).
+The first five are applied by Terraform (`modules/aws-platform/kyverno.tf`). The rest, and the model governance set below, are synced by ArgoCD from `infrastructure/kubernetes/governance/`. Generate policies are applied from ArgoCD because Kyverno 1.19 only admits them when the submitter can create the generated kind through Kubernetes RBAC, and the CI role is an admin through an EKS access policy instead.
 
-### Pod Identity
+### Supply chain
 
-**AWS: IRSA (IAM Roles for Service Accounts)**
-- Pod-level IAM roles
-- No static credentials
-- Automatic credential rotation
+`build-sign-publish` builds the benchmark harness image (`ghcr.io/judeoyovbaire/mlops-platform/llm-bench`), signs it by digest with keyless Cosign and attaches SLSA v1 Build L2 provenance ([ADR-008](adr/008-supply-chain-security.md)). `verify-image-signatures` admits images under that path in `mlops` only with a signature from this repository's workflow on `main`.
 
-### Security Layers
+The policy is tested without a cluster for its pinned identity (`tests/unit/test_supply_chain_policy.py`). It has not yet verified `llm-bench` at admission, because no manifest on `main` runs that image in the cluster; the in-cluster benchmark Job is a later change.
 
-```
-┌───────────────────────────────────────────────────────────────┐
-│                    Security Layers                            │
-├───────────────────────────────────────────────────────────────┤
-│  Network Policies      │  Pod Security    │  RBAC             │
-│  ─────────────────     │  ─────────────   │  ──────           │
-│  - Namespace isolation │  - Non-root      │  - Role per       │
-│  - Ingress/Egress      │  - Read-only FS  │    namespace      │
-│  - VPC security groups │  - Capabilities  │  - Least          │
-│  - Kyverno auto-gen    │  - PSA labels    │    privilege      │
-├───────────────────────────────────────────────────────────────┤
-│  Pod Identity          │  Image Security  │  Supply Chain     │
-│  ─────────────────     │  ──────────────  │  ─────────────    │
-│  - IRSA (AWS)          │  - Kyverno       │  - Cosign keyless │
-│                        │    registry      │  - Repo-pinned    │
-│  - No static creds     │    allowlist     │    identity       │
-│                        │  - No :latest    │  - SLSA Build L2  │
-└───────────────────────────────────────────────────────────────┘
-```
+Third-party images, including vLLM and the nginx sidecar, are limited to the registry allowlist and pinned by tag or digest. They are not signature-verified.
 
-**NetworkPolicies are not enforced today.** The VPC CNI network policy agent is off (`enableNetworkPolicy` is unset in `modules/eks/main.tf`). The policies are written and synced by ArgoCD but have no effect until it is enabled.
+### Model governance
+
+Kyverno policies on InferenceServices in `mlops` (`infrastructure/kubernetes/governance/model-registry-policies.yaml`, tested in `tests/policies/model-registry`):
+
+| Policy | Requires |
+|---|---|
+| `require-model-metadata` | Labels `mlops.io/model-name`, `model-version`, `model-owner`, `model-stage` (staging, production or archived) |
+| `require-model-lineage` | Annotation `mlops.io/hf-revision` set to a 40-character lowercase commit SHA |
+| `enforce-semantic-versioning` | `model-version` is an integer or X.Y.Z |
+| `require-production-approval` | For stage production: approver, date and ticket annotations |
+| `require-model-metrics` | For stage production: an accuracy or F1 annotation |
+| `protect-production-models` | A production InferenceService cannot be deleted before it is archived |
+| `generate-model-audit-log` | Writes a ConfigMap per create or update |
+
+The revision rule checks the annotation only. It does not compare it with the `--revision` argument the container runs with. The production rules have never matched a real workload: the vLLM InferenceServices are labelled `staging`.
+
+### Pod identity
+
+IRSA: pod-level IAM roles, no static credentials. Roles exist for the EBS CSI driver, the ALB controller, Karpenter, Loki, Tempo and External Secrets ([matrix](irsa-access-matrix.md)).
+
+### Network policies
+
+**NetworkPolicies are not enforced today.** The VPC CNI network policy agent is off (`enableNetworkPolicy` is unset in `modules/eks/main.tf`). The policies in `infrastructure/kubernetes/network-policies.yaml` (default deny in `mlops`, `monitoring` and `argocd`, with the allowed paths listed) are synced by ArgoCD and have no effect until it is enabled.
 
 ## Observability
 
-### Network Observability
+### Metrics
 
-The platform provides network visibility through VPC Flow Logs:
-
-**AWS: VPC Flow Logs**
-```hcl
-resource "aws_flow_log" "main" {
-  vpc_id                   = module.vpc.vpc_id
-  traffic_type             = "ALL"
-  log_destination_type     = "cloud-watch-logs"
-  log_destination          = aws_cloudwatch_log_group.flow_logs.arn
-  max_aggregation_interval = 60  # 1-minute granularity
-}
-```
-
-Flow logs are stored in CloudWatch with configurable retention (default: 30 days) and can be analyzed using CloudWatch Logs Insights for:
-- Network traffic patterns
-- Security incident investigation
-- Connection troubleshooting
-- Compliance auditing
-
-### Cost Dashboard
-
-A comprehensive Grafana dashboard for cloud cost monitoring is included:
-
-**Dashboard Panels:**
-| Panel | Metric | Description |
-|-------|--------|-------------|
-| Estimated Monthly Cost | `sum(opencost_pod_cost_total) * 730` | Projected monthly spend |
-| Cost by Namespace | `sum by (namespace) (opencost_pod_cost_total)` | Breakdown by team/project |
-| CPU Efficiency | Usage ÷ Requests | Optimization opportunities |
-| Memory Efficiency | Usage ÷ Requests | Over-provisioning detection |
-| GPU Utilization | `DCGM_FI_DEV_GPU_UTIL_RATIO` (0 to 1) | GPU cost optimization |
-| Resource Waste | Requests - Usage | Wasted capacity costs |
-
-**Location:** `infrastructure/kubernetes/dashboards/cloud-cost-dashboard.yaml`
-
-Panels query OpenCost metrics (`opencost_pod_cost_total`, `opencost_node_cost_total`) from the OpenCost release (`modules/aws-platform/cost-observability.tf`); pricing comes from OpenCost, not constants.
-
-### Observability Stack Security
-
-All observability components run with hardened security contexts:
-- **Loki, Tempo, OTel Collector**: `runAsNonRoot`, `readOnlyRootFilesystem`, `drop ALL` capabilities
-- **Alloy (log shipper)**: Runs as root (`runAsUser: 0`) — required for reading host log files as a DaemonSet, but `privileged: false`
-
-### Prometheus Monitoring
-
-The platform includes scrape configuration for metrics collection:
+Prometheus (kube-prometheus-stack) selects every ServiceMonitor and ScrapeConfig. Defined in `infrastructure/kubernetes/monitoring.yaml`:
 
 ```yaml
-# infrastructure/kubernetes/monitoring.yaml
-- ScrapeConfig: kserve-inference             # MLServer metrics on :8082
-- ScrapeConfig: vllm-inference               # vLLM /metrics via the pod sidecar
-- ServiceMonitor: karpenter                  # g5 spot price estimates
-- ServiceMonitor: argo-workflows-controller  # Pipeline runs
+- ScrapeConfig: vllm-inference   # vLLM /metrics through the pod's sidecar on :8080
+- ServiceMonitor: karpenter      # g5 spot price estimates only
 ```
 
-### Alerting Rules
+The DCGM exporter, KEDA and Kyverno bring their own ServiceMonitors from their charts.
 
-The `mlops-alerts` PrometheusRule in `infrastructure/kubernetes/monitoring.yaml` defines 20 alerts, including `HighInferenceLatency`, `HighInferenceErrorRate`, `MLflowDown`, `HighWorkflowFailureRate`, `LowGPUUtilization` and `VLLMRequestsQueued`. See that file for the full list and thresholds.
+DCGM runs on the GPU pool and exports utilisation, memory and XID errors with dcgm-exporter 4.9 names and units. `tests/unit/test_gpu_metric_names.py` fails if an alert, dashboard or the remote-write allowlist names a series that this DCGM or vLLM version does not export.
 
-### Grafana Dashboard
+### Alerts
 
-A pre-built dashboard is included as a ConfigMap:
-- Inference requests/sec
-- P95 latency by model
-- Active models count
-- Error rate percentage
-- Request rate by model
+The `mlops-alerts` PrometheusRule in `infrastructure/kubernetes/monitoring.yaml` defines 8 alerts: `InferenceServiceRestarts`, `InferenceServiceNotReady`, `LowGPUUtilization`, `HighGPUMemoryUsage`, `GPUXidError`, `VLLMRequestsQueued`, `VLLMKVCacheSaturated` and `KyvernoPolicyViolations`. One more, `InferenceServiceDown` (the vLLM scrape target is down), is in the chart values (`infrastructure/helm/aws/prometheus-stack-values.yaml`), next to the chart's default Kubernetes rules.
 
-## Scalability Considerations
+Alertmanager sends critical and warning alerts to Slack only when `slack_notifications_enabled` is set; it is off by default, so alerts are visible in Alertmanager and Grafana only.
 
-### Horizontal Scaling
-As configured today:
-- Argo Workflows: one controller replica
-- MLflow: one replica, ClusterIP service
-- KServe: RawDeployment HPA on CPU (the default)
+### Dashboards
 
-### GPU Resource Management
+Two dashboards are synced as ConfigMaps:
+
+- **LLM serving board** (`dashboards/gpu-dashboard.yaml`): vLLM latency, queue depth and token rates, GPU utilisation and memory, spot cost per hour and per million tokens. Generated by `scripts/dashboards/llm_serving_board.py`; edit the script, not the YAML. The board in the 2026-11-29 evidence is this dashboard with that session's fixes, loaded into Grafana by hand; the generated ConfigMap has not been synced to a cluster since.
+- **Cloud cost** (`dashboards/cloud-cost-dashboard.yaml`): OpenCost metrics (`opencost_pod_cost_total`, `opencost_node_cost_total`) by namespace, CPU and memory efficiency, GPU utilisation. Pricing comes from OpenCost (`modules/aws-platform/cost-observability.tf`), not constants.
+
+### Logs and traces
+
+Alloy ships pod logs from the `mlops`, `kserve`, `monitoring` and `argocd` namespaces to Loki. Tempo stores traces and the OpenTelemetry Collector receives OTLP. Loki and Tempo write to their S3 buckets through IRSA. Nothing on `main` emits traces today: vLLM is not configured to export them.
+
+Loki, Tempo and the OTel Collector run with `runAsNonRoot`, `readOnlyRootFilesystem` and all capabilities dropped. Alloy runs as root to read host log files, with `privileged: false`.
+
+### Grafana Cloud remote write (optional)
+
+With `enable_grafana_cloud_remote_write`, Prometheus ships an allowlist of series (GPU, vLLM, KEDA, alerts, node labels and spot price) to Grafana Cloud so they outlive the cluster. Off by default.
+
+### Network visibility
+
+VPC Flow Logs go to CloudWatch (`modules/eks/vpc-flow-logs.tf`), 30 days retention by default.
+
+## Resource management
+
 ```yaml
 # infrastructure/kubernetes/resource-quotas.yaml (excerpt)
 apiVersion: v1
@@ -507,158 +328,89 @@ spec:
     limits.nvidia.com/gpu: "4"
 ```
 
-### Cost Optimization
-- SPOT instances for training and GPU nodes
-- Training and GPU capacity scales to zero (managed node groups at desired 0, Karpenter consolidation)
-- Single NAT gateway for dev
-- Resource requests/limits enforcement
+The `mlops` LimitRange sets container defaults and maxima. It deliberately has no GPU entry (see the comment in the file).
 
-## Deployment Workflow
+Cost levers in use: spot for GPU nodes, GPU nodes removed by Karpenter when empty, node groups for training and GPU at desired 0, one NAT gateway, and same-day teardown.
 
-### AWS Deployment
+## Deployment workflow
 
 ```bash
-# Deploy entire platform (~15-20 minutes)
-make deploy-aws
-
-# Check status
+make deploy-aws     # EKS, controllers, ArgoCD baseline (not yet timed; the previous stack took about 33 minutes)
 make status-aws
-
-# Destroy when done
-make destroy-aws
+make destroy-aws    # same day
 ```
 
-### Manual Terraform
+The session procedure, with its checks, is in the [burst-session runbook](runbooks/burst-session.md); teardown is in the [teardown runbook](runbooks/teardown.md).
 
-```bash
-# AWS
-make terraform-init-aws
-make terraform-plan-aws
-make terraform-apply-aws
-
-# Port forward services
-make port-forward-mlflow   # localhost:5000
-make port-forward-argocd   # localhost:8080
-```
-
-### CI/CD Flow
+### CI
 
 ```
-Push / pull request to main
+Push / pull request to main (ci-cd.yaml)
     │
     ├── pre-commit (every hook in .pre-commit-config.yaml except the Terraform validate/tflint/docs and pytest ones)
-    ├── lint-python (uv ruff, bandit 1.8.3)
+    ├── lint-python (ruff, mypy, bandit)
     ├── validate-terraform
-    ├── validate-kubernetes (kubeconform)
-    ├── test-policies (Kyverno)
+    ├── validate-kubernetes (kubeconform, kustomize build)
+    ├── test-policies (Kyverno CLI)
     ├── validate-helm
     ├── security-scan (Trivy), checkov-scan, scan-container-images
     ├── test-python
     └── terraform-plan-aws
 
 workflow_dispatch: deploy-infra-aws (action=deploy-infra)
+
+build-sign-publish.yaml: builds, signs and attests the llm-bench image
+infracost.yaml: cost estimate on pull requests that change Terraform
+release.yaml: release artifacts on a tag
 ```
 
-## External Access
+No workflow deploys a model. InferenceServices are applied by hand in a session.
 
-### AWS: no public endpoints
+## Access
 
-No platform UI is exposed through a load balancer. The internet-facing ALBs in front of MLflow, Grafana and ArgoCD were removed in November 2026 (MLflow had no authentication and sat inside CVE-2026-64849). Access is by `kubectl port-forward` through the Makefile targets:
+No platform UI is exposed through a load balancer. The internet-facing ALBs were removed in November 2026. Access is by `kubectl port-forward` through the Makefile:
 
-| Service | Ingress Class | Access |
-|---------|--------------|--------|
-| ArgoCD | none | cluster-internal, `make port-forward-argocd` |
-| MLflow | none | cluster-internal, `make port-forward-mlflow` |
-
-### Port Forwarding (Development)
-
-For local development or when external access is not needed:
 ```bash
-make port-forward-mlflow   # MLflow at localhost:5000
-make port-forward-argocd   # ArgoCD at localhost:8080
-make port-forward-grafana  # Grafana at localhost:3000
+make port-forward-grafana     # localhost:3000
+make port-forward-argocd      # localhost:8080
+make port-forward-prometheus  # localhost:9090
 ```
 
-## Model Governance
-
-The platform enforces model governance through Kyverno policies that ensure:
-
-**Required Model Metadata:**
-- Model name, version, and owner labels
-- Model stage (staging/production/archived)
-- MLflow experiment and run ID for lineage tracking
-
-**Production Approval Workflow:**
-- Models must have approval annotations before production deployment
-- Approver identity and approval ticket required
-- Production models protected from accidental deletion
-
-**Semantic Versioning:**
-- All models validated against semver format (X.Y.Z)
-- Automatic audit log generation for deployments
-
-See [governance policies](../infrastructure/kubernetes/governance/) for implementation details.
-
-## Data Drift Monitoring (Descoped)
-
-Drift-triggered retraining was **descoped** — see
-[ADR-013](adr/013-descope-drift-triggered-retraining.md). The statistical
-core (Kolmogorov-Smirnov, PSI, Jensen-Shannon, chi-squared/Cramér's V)
-was kept as a standalone, property-tested library until the classic loop
-left `main`; it is at tag
-[`classic-loop-final`](https://github.com/judeoyovbaire/mlops-platform/tree/classic-loop-final/components/drift-detection)
-and was never deployed.
+The vLLM endpoint is reached the same way (`examples/llm-inference/README.md`).
 
 ## Component Versions
 
-Current versions deployed by the platform:
+Chart versions, from `infrastructure/terraform/helm-versions.auto.tfvars` and `environments/aws/dev/variables.tf`. Renovate bumps them, so those files are the source when this table lags.
 
-| Component | Version | Notes |
-|-----------|---------|-------|
-| Kubernetes | 1.37 | EKS (1.36 is the fallback) |
-| MLflow | 3.16.0 (chart 1.11.7) | Helm chart with S3 artifacts, RDS backend |
-| KServe | 0.21.0 | CNCF Incubating, Standard (formerly RawDeployment) mode |
-| Argo Workflows | 2.0.15 (chart) | ML pipeline execution engine (v4.1.6) |
-| Argo Rollouts | 2.43.8 (chart) | AnalysisRun engine only (ADR-016) |
-| Argo Events | 2.4.27 (chart) | Event bus |
-| Karpenter (AWS) | 1.15.1 | GPU autoscaling with SPOT support |
-| ArgoCD | 10.11.6 | Chart deploys Argo CD v3.5.6 |
-| AWS ALB Controller | 1.17.1 | Installed; no Ingress objects created |
-| cert-manager | 1.21.3 | TLS certificate management |
-| Prometheus Stack | 92.17.0 | Monitoring and alerting (Grafana 13) |
-| Loki | 6.55.0 | Log aggregation (hardened securityContext); last OSS chart in grafana/helm-charts |
-| Tempo | 2.4.0 | Distributed tracing, grafana-community chart (Tempo 2.10) |
-| OpenTelemetry Collector | 0.178.1 | Unified telemetry pipeline (hardened securityContext) |
-| External Secrets | 2.14.0 | Secrets Manager (`ClusterSecretStore aws-sm`) |
-| Kyverno | 3.9.2 (v1.19.2) | Policy engine; held below 1.20, which rejects new ClusterPolicy objects |
-| OpenCost | 2.5.33 (chart) | Cost metrics |
-| KEDA | 2.21.1 (chart) | Scales the vLLM predictor on in-flight requests (not yet run on a cluster; tested range ends at Kubernetes 1.36) |
-| DCGM Exporter | 4.9.0 (chart) | GPU metrics |
-| Alloy | 1.15.0 (chart) | Log shipper |
-| NVIDIA Device Plugin | 0.20.1 (chart) | Exposes `nvidia.com/gpu` |
-| vLLM | v0.32.0 | High-throughput LLM inference (examples/llm-inference) |
+| Component | Chart version | Notes |
+|-----------|---------------|-------|
+| Kubernetes | 1.37 | EKS (1.36 is the documented fallback, untested) |
+| KServe | v0.21.0 | `kserve-crd` and `kserve-resources`, Standard mode |
+| Karpenter | 1.15.1 | Required line for EKS 1.37 |
+| ArgoCD | 10.20.0 | |
+| AWS Load Balancer Controller | 1.17.1 | Installed; no Ingress objects |
+| cert-manager | v1.21.3 | Required by KServe |
+| kube-prometheus-stack | 92.22.0 | Prometheus, Alertmanager, Grafana |
+| Loki | 6.55.0 | Last OSS chart in grafana/helm-charts; held below 7 |
+| Tempo | 2.4.0 | grafana-community chart; held on 2.x |
+| OpenTelemetry Collector | 0.183.2 | |
+| Alloy | 1.16.0 | Log shipper |
+| External Secrets | 2.15.0 | `ClusterSecretStore aws-sm` |
+| Kyverno | 3.9.2 | Held below chart 3.10 (Kyverno 1.20 rejects new ClusterPolicy objects) |
+| OpenCost | 2.5.34 | |
+| KEDA | 2.21.1 | Not yet run on a cluster |
+| DCGM exporter | 4.9.0 | Defines the GPU metric names and units |
+| NVIDIA device plugin | 0.20.2 | |
+| vLLM | v0.32.0 | Image tag in `examples/llm-inference` |
 
-On Kubernetes 1.37 only External Secrets 2.14 is officially tested upstream. cert-manager 1.21 lists 1.33-1.36 and Kyverno 1.19 lists 1.33-1.35; no newer release exists (inside the Kyverno cap), so the first 1.37 session is their test. 1.36 is the fallback.
+Not every chart lists Kubernetes 1.37 as tested upstream (cert-manager 1.21 and Kyverno 1.19 did not when the cluster moved to 1.37). The sessions of 2026-11-21 and 2026-11-29 ran this stack on 1.37.
 
-## Design Decisions I'd Revisit
+## History
 
-Documented for transparency — these are decisions I'd evaluate differently in a greenfield build.
+Until 2026-11-29 this repository also held a classic MLOps loop: an Argo Workflows training pipeline, an MLflow registry on RDS, MLServer on KServe, a metric-gated rollback built on Argo Rollouts AnalysisRuns, Sloth SLO rules, a drift-detection library and a local Kind setup. It ran end to end on EKS in July 2026 ([retro](retros/aws-deploy-retro-2026-07.md), [evidence](evidence/)). All of it was removed from `main` ([ADR-017, addendum](adr/017-pivot-to-llm-inference-on-eks.md)) and is preserved at tag [`classic-loop-final`](https://github.com/judeoyovbaire/mlops-platform/tree/classic-loop-final). The earlier multi-cloud version is at tag [`v1-classic-mlops`](https://github.com/judeoyovbaire/mlops-platform/tree/v1-classic-mlops).
 
-### 1. Terragrunt for DRY Configuration
+## Open design points
 
-Resolved without Terragrunt: [ADR-015](adr/015-shared-aws-platform-module.md) moved the
-platform layer into one shared `aws-platform` module, superseding the Terragrunt evaluation
-in [ADR-012](adr/012-terragrunt-evaluation.md), and [ADR-017](adr/017-pivot-to-llm-inference-on-eks.md)
-removed the other clouds, so per-environment duplication is limited to thin root modules.
-
-### 2. Gateway API over Ingress
-
-There are no Ingress objects. The ALB controller is installed but unused, and UIs are reached
-by port-forward. Gateway API (Inference Extension) is the planned routing layer (roadmap item 5).
-
-### 3. KServe Transformer for Preprocessing
-
-The classic loop bundled a ColumnTransformer into an MLflow pyfunc model, and a
-separate KServe transformer was built, signed and run on the cluster on
-2026-11-29. Both left `main` with the classic loop (tag
-[`classic-loop-final`](https://github.com/judeoyovbaire/mlops-platform/tree/classic-loop-final)).
+- **Routing.** There are no Ingress objects; the ALB controller is installed and unused. Gateway API with the Inference Extension is the planned routing layer (roadmap).
+- **Terragrunt.** Not used: [ADR-015](adr/015-shared-aws-platform-module.md) moved the platform layer into one shared module, and [ADR-017](adr/017-pivot-to-llm-inference-on-eks.md) removed the other clouds.
+- **Unused pieces.** The ECR repository, the dormant g4dn node group and the `training-workloads` NodePool have no workload on `main`.

@@ -37,7 +37,6 @@ VLLM_PIN_FILE = "examples/llm-inference/kserve-vllm.yaml"
 SCANNED_DIRS = (
     "infrastructure/kubernetes",
     "infrastructure/helm",
-    "infrastructure/grafana",
     "examples/llm-inference",
 )
 SCANNED_SUFFIXES = {".yaml", ".yml", ".json"}

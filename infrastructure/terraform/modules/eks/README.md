@@ -1,6 +1,6 @@
 # EKS Module
 
-Provisions an AWS EKS cluster with VPC, managed node groups (general, training, GPU), S3 artifact storage, RDS PostgreSQL for MLflow metadata, IRSA roles, Karpenter support, ECR repository, VPC Flow Logs, and AWS Backup.
+Provisions an AWS EKS cluster with VPC, managed node groups (general, training, GPU), S3 buckets for Loki and Tempo, IRSA roles, Karpenter support, an ECR repository, and VPC Flow Logs.
 
 The GPU managed node group (g4dn) is dormant at desired size 0. GPU serving uses the Karpenter g5 pool defined in `modules/aws-platform/karpenter.tf`.
 
@@ -37,7 +37,7 @@ module "eks" {
 | cluster_endpoint_public_access | Enable public access to EKS API endpoint | `bool` | `false` | no |
 | cluster_endpoint_public_access_cidrs | List of CIDR blocks allowed to access the EKS public endpoint | `list(string)` | `[]` | no |
 | vpc_cidr | CIDR block for the VPC | `string` | `"10.0.0.0/16"` | no |
-| enable_kms_encryption | Enable customer-managed KMS encryption for S3, RDS, and SSM | `bool` | `true` | no |
+| enable_kms_encryption | Enable customer-managed KMS encryption for S3, ECR and CloudWatch Logs | `bool` | `true` | no |
 | private_subnets | Private subnet CIDR blocks | `list(string)` | `["10.0.1.0/24", "10.0.2.0/24", "10.0.3.0/24"]` | no |
 | public_subnets | Public subnet CIDR blocks | `list(string)` | `["10.0.101.0/24", "10.0.102.0/24", "10.0.103.0/24"]` | no |
 | single_nat_gateway | Use a single NAT gateway for cost savings | `bool` | `true` | no |
@@ -56,18 +56,8 @@ module "eks" {
 | gpu_min_size | Minimum size of GPU node group | `number` | `0` | no |
 | gpu_max_size | Maximum size of GPU node group | `number` | `4` | no |
 | gpu_desired_size | Desired size of GPU node group | `number` | `0` | no |
-| mlflow_db_instance_class | Instance class for MLflow RDS | `string` | `"db.t3.small"` | no |
-| mlflow_db_allocated_storage | Allocated storage for MLflow RDS in GB | `number` | `20` | no |
-| mlflow_db_max_allocated_storage | Maximum allocated storage for MLflow RDS autoscaling in GB | `number` | `100` | no |
-| mlflow_db_engine_version | PostgreSQL engine version for MLflow RDS | `string` | `"15"` | no |
-| mlflow_db_skip_final_snapshot | Skip final snapshot when destroying RDS | `bool` | `false` | no |
-| mlflow_db_backup_retention_period | Number of days to retain automated backups | `number` | `7` | no |
-| mlflow_db_deletion_protection | Enable deletion protection for RDS (dev passes `false`) | `bool` | `true` | no |
-| mlflow_db_multi_az | Enable Multi-AZ deployment for RDS high availability | `bool` | `false` | no |
 | cluster_admin_arns | List of IAM ARNs to grant cluster admin access | `list(string)` | `[]` | no |
 | enable_cluster_creator_admin_permissions | Enable cluster admin permissions for the cluster creator | `bool` | `true` | no |
-| enable_aws_backup | Enable AWS Backup for RDS and other resources | `bool` | `true` | no |
-| backup_retention_days | Number of days to retain backups in AWS Backup | `number` | `30` | no |
 | enable_vpc_flow_logs | Enable VPC Flow Logs for network troubleshooting | `bool` | `true` | no |
 | flow_logs_retention_days | Number of days to retain VPC Flow Logs in CloudWatch | `number` | `30` | no |
 | tags | Tags to apply to all resources | `map(string)` | `{ project = "mlops-platform", managed_by = "terraform" }` | no |
@@ -85,17 +75,11 @@ module "eks" {
 | vpc_id | ID of the VPC |
 | private_subnets | List of private subnet IDs |
 | public_subnets | List of public subnet IDs |
-| mlflow_s3_bucket | S3 bucket for MLflow artifacts |
-| argo_artifacts_s3_bucket | S3 bucket for Argo Workflows artifacts |
 | loki_s3_bucket | S3 bucket for Loki logs |
 | tempo_s3_bucket | S3 bucket for Tempo traces |
 | loki_irsa_role_arn | IAM role ARN for Loki IRSA |
 | tempo_irsa_role_arn | IAM role ARN for Tempo IRSA |
-| mlflow_irsa_role_arn | IAM role ARN for MLflow IRSA |
 | aws_lb_controller_irsa_role_arn | IAM role ARN for AWS Load Balancer Controller IRSA |
-| mlflow_db_endpoint | Endpoint for MLflow RDS database |
-| mlflow_db_name | Database name for MLflow |
-| mlflow_db_secret_arn | ARN of the Secrets Manager secret for MLflow database password |
 | configure_kubectl | Command to configure kubectl |
 | karpenter_irsa_role_arn | IAM role ARN for Karpenter IRSA |
 | karpenter_node_role_name | IAM role name for Karpenter nodes |

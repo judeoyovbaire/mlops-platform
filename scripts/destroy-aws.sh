@@ -207,43 +207,6 @@ pre_destroy_cleanup() {
     print_status "Kubernetes cleanup complete"
 }
 
-# Purge AWS Backup recovery points - vault deletion fails while any exist
-# (July teardown: terraform destroy errored with InvalidRequestException
-# "Backup vault cannot be deleted because it contains recovery points").
-purge_backup_recovery_points() {
-    echo ""
-    echo -e "${CYAN}Phase 1.5: Backup Recovery Point Purge${NC}"
-    echo "========================================"
-
-    VAULTS=$(aws backup list-backup-vaults --region "${AWS_REGION}" \
-        --query "BackupVaultList[?contains(BackupVaultName, '${CLUSTER_NAME}')].BackupVaultName" \
-        --output text 2>/dev/null)
-
-    for vault in $VAULTS; do
-        [[ -z "$vault" || "$vault" == "None" ]] && continue
-        print_info "Purging recovery points in vault: $vault"
-        for rp in $(aws backup list-recovery-points-by-backup-vault \
-            --backup-vault-name "$vault" --region "${AWS_REGION}" \
-            --query 'RecoveryPoints[].RecoveryPointArn' --output text 2>/dev/null); do
-            [[ -z "$rp" || "$rp" == "None" ]] && continue
-            aws backup delete-recovery-point --backup-vault-name "$vault" \
-                --recovery-point-arn "$rp" --region "${AWS_REGION}" 2>/dev/null || true
-        done
-        # Deletion is async - give the vault a moment to empty
-        for _ in $(seq 1 12); do
-            REMAINING=$(aws backup list-recovery-points-by-backup-vault \
-                --backup-vault-name "$vault" --region "${AWS_REGION}" \
-                --query 'length(RecoveryPoints)' --output text 2>/dev/null || echo 0)
-            [[ "$REMAINING" == "0" ]] && break
-            sleep 5
-        done
-        print_status "  Vault $vault emptied"
-    done
-
-    [[ -z "$VAULTS" ]] && print_info "No backup vaults found"
-    print_status "Backup recovery point purge complete"
-}
-
 # Unwedge namespaces stuck Terminating on orphaned finalizers before a
 # terraform retry - by then controllers are gone and nothing else will.
 clear_stuck_namespaces() {
@@ -372,7 +335,7 @@ post_destroy_cleanup() {
 
     # 5. Delete orphaned EBS volumes from PVCs (the CSI driver's volumes
     # survive cluster deletion when the cluster goes before the PVCs -
-    # July left three eventbus volumes billing quietly)
+    # July left three volumes billing quietly)
     print_info "Checking for orphaned EBS volumes..."
     VOLUMES=$(aws ec2 describe-volumes \
         --filters "Name=status,Values=available" \
@@ -512,17 +475,6 @@ verify_cleanup() {
         print_status "No cluster S3 buckets remain"
     fi
 
-    # Check for backup vaults with recovery points
-    REMAINING_VAULTS=$(aws backup list-backup-vaults --region "${AWS_REGION}" \
-        --query "BackupVaultList[?contains(BackupVaultName, '${CLUSTER_NAME}')].BackupVaultName" \
-        --output text 2>/dev/null)
-    if [[ -n "$REMAINING_VAULTS" && "$REMAINING_VAULTS" != "None" ]]; then
-        print_warning "Remaining backup vaults: $REMAINING_VAULTS"
-        issues=$((issues + 1))
-    else
-        print_status "No backup vaults remain"
-    fi
-
     # Check for orphaned EBS volumes
     REMAINING_VOLUMES=$(aws ec2 describe-volumes \
         --filters "Name=status,Values=available" \
@@ -576,8 +528,7 @@ main() {
 
     print_warning "This will delete ALL resources including:"
     echo "  - EKS cluster and all workloads"
-    echo "  - RDS database (data will be lost)"
-    echo "  - S3 bucket and artifacts"
+    echo "  - S3 buckets (Loki logs, Tempo traces)"
     echo "  - VPC and networking"
     echo "  - CloudWatch log groups"
     echo ""
@@ -620,7 +571,6 @@ main() {
     # Run all cleanup phases
     preflight_checks
     pre_destroy_cleanup
-    purge_backup_recovery_points
 
     # Run terraform destroy (retry once if it fails)
     if ! terraform_destroy; then
@@ -659,7 +609,6 @@ if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
     echo "  - Karpenter orphaned instance profiles"
     echo "  - CloudWatch log groups (cause reinstall errors)"
     echo "  - Orphaned EC2 instances, ENIs, and PVC-created EBS volumes"
-    echo "  - Backup vault recovery points (block vault deletion)"
     echo "  - KServe finalizers wedging namespace deletion"
     echo "  - Soft-deleted Secrets Manager entries"
     echo ""

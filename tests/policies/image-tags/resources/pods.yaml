@@ -5,7 +5,7 @@ apiVersion: v1
 kind: Pod
 metadata:
   name: sha-tagged-pod
-  namespace: argo
+  namespace: mlops
 spec:
   containers:
     - name: main
@@ -19,14 +19,14 @@ metadata:
   namespace: mlops
 spec:
   containers:
-    - name: mlserver
-      image: docker.io/seldonio/mlserver:1.7.1-mlflow
+    - name: vllm
+      image: docker.io/vllm/vllm-openai:v0.32.0
 ---
 apiVersion: v1
 kind: Pod
 metadata:
   name: main-tagged-pod
-  namespace: argo
+  namespace: mlops
 spec:
   containers:
     - name: main
@@ -54,4 +54,4 @@ spec:
       image: ghcr.io/judeoyovbaire/mlops-platform/llm-bench:main
   containers:
     - name: main
-      image: docker.io/seldonio/mlserver:1.7.1-mlflow
+      image: docker.io/vllm/vllm-openai:v0.32.0

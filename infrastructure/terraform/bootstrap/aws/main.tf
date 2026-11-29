@@ -448,7 +448,7 @@ resource "aws_iam_role_policy_attachment" "terraform_iam" {
   policy_arn = aws_iam_policy.terraform_iam.arn
 }
 
-# Policy 3: Storage and data services (S3, ECR, RDS)
+# Policy 3: Storage services (S3, ECR)
 resource "aws_iam_policy" "terraform_storage" {
   name = "${var.project_name}-gha-terraform-storage"
 
@@ -492,22 +492,6 @@ resource "aws_iam_policy" "terraform_storage" {
         Effect   = "Allow"
         Action   = "ecr:GetAuthorizationToken"
         Resource = "*"
-      },
-      {
-        Sid    = "RDSManagement"
-        Effect = "Allow"
-        Action = ["rds:*"]
-        Resource = [
-          "arn:aws:rds:${var.aws_region}:${data.aws_caller_identity.current.account_id}:db:${var.project_name}*",
-          "arn:aws:rds:${var.aws_region}:${data.aws_caller_identity.current.account_id}:subgrp:${var.project_name}*",
-          "arn:aws:rds:${var.aws_region}:${data.aws_caller_identity.current.account_id}:snapshot:${var.project_name}*"
-        ]
-      },
-      {
-        Sid      = "RDSDescribe"
-        Effect   = "Allow"
-        Action   = ["rds:Describe*"]
-        Resource = "*"
       }
     ]
   })
@@ -518,57 +502,7 @@ resource "aws_iam_role_policy_attachment" "terraform_storage" {
   policy_arn = aws_iam_policy.terraform_storage.arn
 }
 
-# Policy 4: Other services (KMS, CloudWatch, Backup, SSM)
-# Secrets Manager: RDS manage_master_user_password creates/rotates a secret
-# under the rds! prefix AS THE CALLER, and the platform layer manages its own
-# secrets under the project prefix. Discovered on first real deploy - the
-# scoped role's initial policy set predated RDS-managed master passwords.
-resource "aws_iam_policy" "secretsmanager_rds_managed" {
-  name = "${var.project_name}-gha-secretsmanager-rds-managed"
-
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [
-      {
-        Sid    = "RDSManagedMasterSecrets"
-        Effect = "Allow"
-        Action = [
-          "secretsmanager:CreateSecret",
-          "secretsmanager:DeleteSecret",
-          "secretsmanager:DescribeSecret",
-          "secretsmanager:GetSecretValue",
-          "secretsmanager:PutSecretValue",
-          "secretsmanager:TagResource",
-          "secretsmanager:UntagResource",
-          "secretsmanager:UpdateSecret",
-          "secretsmanager:RotateSecret"
-        ]
-        Resource = "arn:aws:secretsmanager:${var.aws_region}:${data.aws_caller_identity.current.account_id}:secret:rds!*"
-      },
-      {
-        Sid    = "PlatformSecrets"
-        Effect = "Allow"
-        Action = [
-          "secretsmanager:CreateSecret",
-          "secretsmanager:DeleteSecret",
-          "secretsmanager:DescribeSecret",
-          "secretsmanager:GetSecretValue",
-          "secretsmanager:PutSecretValue",
-          "secretsmanager:TagResource",
-          "secretsmanager:UntagResource",
-          "secretsmanager:UpdateSecret"
-        ]
-        Resource = "arn:aws:secretsmanager:${var.aws_region}:${data.aws_caller_identity.current.account_id}:secret:${var.project_name}-*"
-      }
-    ]
-  })
-}
-
-resource "aws_iam_role_policy_attachment" "secretsmanager_rds_managed" {
-  role       = aws_iam_role.github_actions.name
-  policy_arn = aws_iam_policy.secretsmanager_rds_managed.arn
-}
-
+# Policy 4: Other services (KMS, CloudWatch, SSM, SQS, EventBridge, Secrets Manager)
 resource "aws_iam_policy" "terraform_services" {
   name = "${var.project_name}-gha-terraform-services"
 
@@ -606,9 +540,7 @@ resource "aws_iam_policy" "terraform_services" {
           "kms:ListResourceTags", "kms:TagResource", "kms:UntagResource",
           "kms:EnableKeyRotation", "kms:CreateAlias", "kms:DeleteAlias",
           "kms:CreateGrant", "kms:ListGrants", "kms:RetireGrant",
-          "kms:ScheduleKeyDeletion", "kms:PutKeyPolicy",
-          # CreateBackupVault with a CMK needs these on the key (AWS Backup docs).
-          "kms:Decrypt", "kms:GenerateDataKey"
+          "kms:ScheduleKeyDeletion", "kms:PutKeyPolicy"
         ]
         Resource = "arn:aws:kms:${var.aws_region}:${data.aws_caller_identity.current.account_id}:key/*"
         Condition = {
@@ -631,13 +563,12 @@ resource "aws_iam_policy" "terraform_services" {
         Resource = "*"
       },
       {
-        # AWS-managed keys carry no Project tag, and aws/secretsmanager only
-        # allows DescribeKey through Secrets Manager itself, so a call made
-        # via RDS falls to IAM. RDS describes aws/secretsmanager as the caller
-        # for managed master passwords; the 2026-11-01 dry run failed with
-        # KMSKeyNotAccessibleFault without this. Metadata only. (Other uses of
-        # AWS-managed keys go through their service and are allowed by the
-        # keys' own policies, so no CreateGrant is added here.)
+        # Added for RDS, which described aws/secretsmanager as the caller for
+        # managed master passwords (the 2026-11-01 dry run failed with
+        # KMSKeyNotAccessibleFault without it). RDS is gone, and nothing left
+        # is known to need it, but every deploy so far has had it. Kept as a
+        # guard until one deploy has passed without RDS; then remove.
+        # Metadata only.
         Sid      = "KMSDescribeAnyKey"
         Effect   = "Allow"
         Action   = ["kms:DescribeKey"]
@@ -657,39 +588,6 @@ resource "aws_iam_policy" "terraform_services" {
         Sid      = "CloudWatchLogsDescribe"
         Effect   = "Allow"
         Action   = "logs:DescribeLogGroups"
-        Resource = "*"
-      },
-      # Backup: the actions Terraform needs for the vault, plan and selection
-      # in modules/eks/backup.tf. No restore, recovery-point deletion or
-      # vault-lock actions: teardown runs locally as an admin, never in CI.
-      {
-        Sid    = "BackupProjectVault"
-        Effect = "Allow"
-        Action = [
-          "backup:CreateBackupVault", "backup:DeleteBackupVault", "backup:DescribeBackupVault",
-          "backup:PutBackupVaultAccessPolicy", "backup:GetBackupVaultAccessPolicy",
-          "backup:DeleteBackupVaultAccessPolicy", "backup:ListRecoveryPointsByBackupVault"
-        ]
-        Resource = "arn:aws:backup:${var.aws_region}:${data.aws_caller_identity.current.account_id}:backup-vault:${var.project_name}*"
-      },
-      {
-        # Plan ARNs carry a generated id, not the name, so these stay on "*".
-        Sid    = "BackupPlansAndSelections"
-        Effect = "Allow"
-        Action = [
-          "backup:CreateBackupPlan", "backup:UpdateBackupPlan", "backup:DeleteBackupPlan",
-          "backup:GetBackupPlan", "backup:ListBackupPlans", "backup:ListBackupPlanVersions",
-          "backup:CreateBackupSelection", "backup:DeleteBackupSelection",
-          "backup:GetBackupSelection", "backup:ListBackupSelections",
-          "backup:ListBackupVaults", "backup:TagResource", "backup:UntagResource", "backup:ListTags"
-        ]
-        Resource = "*"
-      },
-      {
-        # Required by CreateBackupVault.
-        Sid      = "BackupStorageMount"
-        Effect   = "Allow"
-        Action   = "backup-storage:MountCapsule"
         Resource = "*"
       },
       {

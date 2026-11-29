@@ -1,24 +1,15 @@
 # Shared Helm Chart Versions
 # Single source of truth — symlinked into environments/aws/dev.
-# AWS-specific versions (AWS LB Controller, Karpenter, Argo Rollouts/Events, OpenCost, DCGM)
+# AWS-specific versions (AWS LB Controller, Karpenter, OpenCost, KEDA, DCGM)
 # remain in their respective environment variables.tf files.
 
 # renovate: datasource=helm depName=cert-manager registryUrl=https://charts.jetstack.io
 helm_cert_manager_version = "v1.21.3"
 # renovate: datasource=helm depName=argo-cd registryUrl=https://argoproj.github.io/argo-helm
 helm_argocd_version = "10.20.0"
-# One version for the kserve-crd, kserve-resources and kserve-runtime-configs
-# charts. It also sets the huggingfaceserver image in
-# pipelines/serving-runtime-contract.yaml (test_serving_runtime_contract.py).
+# One version for the kserve-crd and kserve-resources charts.
 # renovate: datasource=docker depName=ghcr.io/kserve/charts/kserve-resources
 helm_kserve_version = "v0.21.0"
-# Snapshot the MLflow RDS instance before bumping this version: with
-# backendStore.databaseMigration: true (mlflow-values.yaml) an init container
-# runs Alembic against RDS on first start, and those migrations are irreversible.
-# renovate: datasource=helm depName=mlflow registryUrl=https://community-charts.github.io/helm-charts
-helm_mlflow_version = "1.11.7"
-# renovate: datasource=helm depName=argo-workflows registryUrl=https://argoproj.github.io/argo-helm
-helm_argo_workflows_version = "2.0.18"
 # renovate: datasource=helm depName=kube-prometheus-stack registryUrl=https://prometheus-community.github.io/helm-charts
 helm_prometheus_stack_version = "92.22.0"
 # Capped below chart 3.10 in renovate.json: Kyverno 1.20 rejects create/update

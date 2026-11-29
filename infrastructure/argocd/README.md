@@ -10,15 +10,15 @@ actually reconciles:
 
 | Application | Path | Contents |
 |-------------|------|----------|
-| `platform-baseline` | `infrastructure/kubernetes/` | Kyverno governance (model-registry labels, image-signature verification), SLO rules, PodDisruptionBudgets, ResourceQuotas, progressive-delivery templates (Argo Rollouts analysis), Argo Events bus, monitoring rules, Grafana dashboards, NetworkPolicies (synced, not enforced: VPC CNI network policy agent off), Argo artifact repository and memoize RBAC |
+| `platform-baseline` | `infrastructure/kubernetes/` | Kyverno governance (model metadata and pinned-revision rules, image-signature verification, immutable image tags, default NetworkPolicy generation), PodDisruptionBudgets, ResourceQuotas and LimitRanges, scrape configs and alert rules, Grafana dashboards, NetworkPolicies (synced, not enforced: VPC CNI network policy agent off) |
 
 ## Bootstrap
 
 Terraform applies this Application (`modules/aws-platform/gitops-baseline.tf`)
 right after ArgoCD and the CRD-providing charts, then blocks until ArgoCD
-reports it Synced and Healthy; MLflow is only installed after
-that (the controllers that provide the baseline's CRDs necessarily come
-first). There is no manual step. The Application tracks `main`, so a fresh
+reports it Synced and Healthy (the controllers that provide the baseline's
+CRDs necessarily come first). No workload is part of the apply; the vLLM
+InferenceServices are applied afterwards. There is no manual step. The Application tracks `main`, so a fresh
 cluster syncs the current `main` baseline even when applying an older commit.
 Tear down with `scripts/destroy-aws.sh`, which detaches the Application first;
 a bare `terraform destroy` is not the supported path. ArgoCD is the only owner of `infrastructure/kubernetes/`

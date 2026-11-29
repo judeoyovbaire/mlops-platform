@@ -104,7 +104,7 @@ class IdleResourceScanner:
         """Scan for deployments with more replicas than needed."""
         print("Scanning for underutilized deployments...")
 
-        mlops_namespaces = ["mlops", "mlflow", "kserve", "argo"]
+        mlops_namespaces = ["mlops", "kserve"]
 
         for ns in mlops_namespaces:
             try:
@@ -171,7 +171,7 @@ class IdleResourceScanner:
         """Scan for services with no endpoints."""
         print("Scanning for idle services...")
 
-        mlops_namespaces = ["mlops", "mlflow", "kserve"]
+        mlops_namespaces = ["mlops", "kserve"]
 
         for ns in mlops_namespaces:
             try:
