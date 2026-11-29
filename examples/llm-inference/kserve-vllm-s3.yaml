@@ -1,0 +1,250 @@
+# vLLM serving weights staged in S3 and verified before start (JDH-401).
+#
+# The same model, vLLM settings and sidecar as llm-qwen-1p5b in
+# kserve-vllm.yaml; a test (tests/unit/test_staged_weights_example.py) holds
+# the two together. What differs:
+#
+# - An init container (this repository's signed weights-fetch image) copies
+#   one model revision from the weights bucket and checks every file against
+#   a manifest. The manifest's SHA-256 is pinned in this file, so being able
+#   to write the bucket is not enough to change what the GPU loads.
+# - vLLM loads from that directory, mounted read-only, with the Hub client
+#   switched to offline. It never resolves a model name against the Hub.
+# - The pod runs as the ServiceAccount vllm-weights, whose role can only
+#   read the bucket.
+#
+# NOT YET RUN. Open until a session has proven it: the weights-fetch image's
+# signature at admission, IRSA with automountServiceAccountToken false and
+# the skip-containers annotation, vLLM v0.32 starting from a local directory
+# with the offline switches, and the cold-start time against the Hub path.
+#
+# Before applying (README, "Serving from staged weights"):
+#   1. stage the revision:  scripts/weights/stage_weights.py
+#   2. put the printed manifest digest in the annotation and the init
+#      container argument below (both, same value), through a reviewed commit
+#   3. replace ACCOUNT_ID in the bucket name
+# Uses the ConfigMap vllm-route-allowlist from kserve-vllm.yaml
+# (-l mlops.io/bench-config=shared) and the Secret mlops/vllm-api-key.
+---
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: llm-qwen-1p5b-s3
+  namespace: mlops
+  labels:
+    app.kubernetes.io/part-of: mlops-platform
+    mlops.io/bench-config: 1p5b-s3
+    mlops.io/model-name: llm-qwen-1p5b-s3
+    mlops.io/model-version: "1"
+    mlops.io/model-owner: platform-team
+    mlops.io/model-stage: staging
+  annotations:
+    mlops.io/hf-revision: "989aa7980e4cf806f80c7fef2b1adb7bc71aa306"  # pragma: allowlist secret
+    # SHA-256 of models/qwen25-1.5b/<hf-revision>/manifest.json in the weights
+    # bucket. The same value is the init container's --manifest-sha256; a test
+    # keeps the two equal. All zeros until the revision has been staged once
+    # and the digest reviewed: zeros match no manifest, so the pod cannot
+    # start on unpinned weights.
+    mlops.io/weights-manifest-sha256: "0000000000000000000000000000000000000000000000000000000000000000"  # pragma: allowlist secret
+spec:
+  predictor:
+    # The only identity that can read the weights bucket, and it can only
+    # read (aws-platform/weights.tf). The pod needs no Kubernetes API token.
+    serviceAccountName: vllm-weights
+    automountServiceAccountToken: false
+    annotations:
+      # Only the init container gets the role's credentials. Without this the
+      # EKS webhook would also hand them to vLLM and the sidecar, which have
+      # no use for them.
+      eks.amazonaws.com/skip-containers: kserve-container,route-allowlist
+    # Replace, do not surge: a rolling update would need a second GPU node
+    # for the new pod, and with the pool at its limit it would wait forever.
+    deploymentStrategy:
+      type: Recreate
+    # Pod label the vllm-inference ScrapeConfig keys on
+    # (infrastructure/kubernetes/monitoring.yaml): /metrics on the API port.
+    labels:
+      mlops.io/serving-runtime: vllm
+    timeout: 1800
+    initContainers:
+      # Downloads the files of one model revision from S3 and checks each
+      # against the manifest whose digest is pinned above. On any difference
+      # it exits non-zero with the directory emptied, and vLLM never starts.
+      # The image is this repository's own: Kyverno verifies its signature.
+      # Pinned by digest as well as by tag, so the policy's rewrite to a
+      # digest changes nothing on the Deployment KServe reconciles.
+      - name: weights-fetch
+        image: ghcr.io/judeoyovbaire/mlops-platform/weights-fetch:730ba66@sha256:abf290efb78c960f1a67f3df3ace4baee5a03c02993c0ac0366d0a2fb42e11a3  # pragma: allowlist secret
+        args:
+          - --bucket=mlops-platform-dev-model-weights-ACCOUNT_ID
+          - --prefix=models/qwen25-1.5b/989aa7980e4cf806f80c7fef2b1adb7bc71aa306
+          - --manifest-sha256=0000000000000000000000000000000000000000000000000000000000000000
+          - --dest=/models/qwen25-1.5b
+        resources:
+          requests:
+            cpu: 500m
+            memory: 256Mi
+          limits:
+            cpu: "2"
+            memory: 1Gi
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          runAsNonRoot: true
+          runAsUser: 1000
+          runAsGroup: 1000
+          capabilities:
+            drop: ["ALL"]
+          seccompProfile:
+            type: RuntimeDefault
+        volumeMounts:
+          - name: weights
+            mountPath: /models
+    containers:
+      - name: kserve-container
+        image: vllm/vllm-openai:v0.32.0
+        args:
+          # A local directory, filled and verified by the init container.
+          # No --revision: there is nothing to resolve.
+          - --model=/models/qwen25-1.5b
+          - --dtype=bfloat16
+          - --max-model-len=8192
+          - --gpu-memory-utilization=0.90
+          # Loopback only: the route-allowlist sidecar on :8080 is the way in.
+          - --host=127.0.0.1
+          - --port=8000
+          - --served-model-name=qwen25-1.5b
+          # Cap concurrent sequences (vLLM production guidance); above the
+          # benchmark's top concurrency of 16, so it never throttles that
+          # run. The autoscaling run goes past it on purpose (autoscaling.yaml).
+          - --max-num-seqs=32
+        env:
+          # Bearer token for /v1/*. vLLM leaves many other routes open
+          # (docs/usage/security.md: "do not rely exclusively on --api-key");
+          # the sidecar does not forward them. Create the Secret first (README).
+          - name: VLLM_API_KEY
+            valueFrom:
+              secretKeyRef:
+                name: vllm-api-key
+                key: api-key
+          # The Hub client must not be asked for anything: with these set it
+          # raises instead of making a request. Blocking the egress itself is
+          # a NetworkPolicy matter and needs enforcement turned on (JDH-401).
+          - name: HF_HUB_OFFLINE
+            value: "1"
+          - name: TRANSFORMERS_OFFLINE
+            value: "1"
+        ports:
+          # The pod's serving port, which KServe points the Service at. The
+          # sidecar listens on it; this container is on 127.0.0.1:8000.
+          - containerPort: 8080
+            protocol: TCP
+        resources:
+          requests:
+            cpu: "3"
+            memory: 12Gi
+            nvidia.com/gpu: "1"
+          limits:
+            # Explicit cpu limit: without it the mlops LimitRange injects
+            # its default (1), making requests(3) > limits and the
+            # Deployment invalid. g5.xlarge has 4 vCPUs.
+            cpu: "4"
+            memory: 14Gi
+            nvidia.com/gpu: "1"
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: ["ALL"]
+        volumeMounts:
+          - name: shm
+            mountPath: /dev/shm
+          - name: hf-cache
+            mountPath: /root/.cache/huggingface
+          # Read-only here: after verification nothing in the pod can change
+          # the weights.
+          - name: weights
+            mountPath: /models
+            readOnly: true
+        # The server only listens once the engine is ready: weight load,
+        # torch.compile and CUDA graph capture (the download happened in the
+        # init container). The startup probe allows 15 min on a cold spot
+        # node, and holds off liveness, which would otherwise restart the
+        # container mid-load. (The verified weights survive a container
+        # restart; a rescheduled pod fetches and verifies again.) The probes go to :8080, so they pass through the
+        # sidecar (502 until vLLM is up).
+        startupProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 90
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          periodSeconds: 30
+          timeoutSeconds: 5
+          failureThreshold: 3
+      # The only listener on the pod IP (JDH-421): forwards /v1/, /health
+      # and /metrics to vLLM on loopback, 404 for everything else. The vLLM
+      # probes above pass through it, so if this container stayed down for
+      # 90 s the kubelet would restart vLLM too; accepted for a benchmark pod.
+      - name: route-allowlist
+        image: quay.io/nginx/nginx-unprivileged:1.31.7-alpine@sha256:bc2c6cf6c2ec2ca26ee495cb23e4599adc8a5d0b90abbd5621c4605abc59ddd5
+        resources:
+          # The mlops LimitRange minimum per container (50m / 64Mi).
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: 500m
+            memory: 128Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          runAsNonRoot: true
+          runAsUser: 101
+          capabilities:
+            drop: ["ALL"]
+        volumeMounts:
+          - name: route-allowlist
+            mountPath: /etc/nginx/conf.d
+            readOnly: true
+          - name: proxy-tmp
+            mountPath: /tmp
+    volumes:
+      - name: route-allowlist
+        configMap:
+          name: vllm-route-allowlist
+      - name: proxy-tmp
+        emptyDir:
+          sizeLimit: 64Mi
+      - name: shm
+        emptyDir:
+          medium: Memory
+          sizeLimit: 2Gi
+      # Left in place for whatever vLLM writes under the Hub cache path;
+      # the weights are not in it.
+      - name: hf-cache
+        emptyDir:
+          sizeLimit: 1Gi
+      # On the node's disk, one copy per pod: a second replica fetches and
+      # verifies its own. About 3.1 GB for this model.
+      - name: weights
+        emptyDir:
+          sizeLimit: 10Gi
+    nodeSelector:
+      node-type: gpu
+    tolerations:
+      - key: "nvidia.com/gpu"
+        operator: "Equal"
+        value: "true"
+        effect: "NoSchedule"

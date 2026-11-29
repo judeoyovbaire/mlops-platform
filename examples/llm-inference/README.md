@@ -23,6 +23,10 @@ pool allows two nodes at once, so a session applies the shared ConfigMap and
 two models by label (`mlops.io/bench-config`: `shared`, `bf16`, `awq`,
 `1p5b`); a third pod would stay Pending until a node frees up.
 
+`kserve-vllm-s3.yaml` is a fourth, `llm-qwen-1p5b-s3`: the 1.5B service
+loading weights that were staged in S3 and verified before start
+([below](#serving-from-staged-weights-prepared-not-yet-run)). It has not run.
+
 Each pod runs vLLM on `127.0.0.1:8000` behind an nginx sidecar on `:8080`.
 The sidecar forwards `/v1/` (vLLM checks the API key there), `GET /health`
 and `GET /metrics`, and answers 404 for everything else. vLLM serves
@@ -232,6 +236,101 @@ comes five minutes after load drops to the target or under. Requests in
 flight on the removed pod may be cut off (the pod gets the default 30
 seconds to stop); run 4's failure count shows whether they were.
 
+## Serving from staged weights (prepared, not yet run)
+
+`kserve-vllm-s3.yaml` is the 1.5B service with one change: the weights come
+from the platform's S3 bucket and are verified before vLLM starts, and vLLM
+never asks the Hub for anything. Nothing below has run on a cluster.
+
+How the check works:
+
+- `scripts/weights/stage_weights.py` copies one pinned Hub commit to
+  `models/<name>/<revision>/` with a `manifest.json` that lists the size and
+  SHA-256 of every file. It refuses a file that differs from what the Hub
+  publishes for that commit.
+- The manifest's own SHA-256 is written in `kserve-vllm-s3.yaml`. That digest
+  in git is what the pod trusts, not the bucket: someone who can write the
+  bucket can replace a file and the manifest, and still cannot make the pod
+  start.
+- The init container (`weights-fetch`, this repository's signed image)
+  compares the manifest with the pinned digest, downloads only the files it
+  lists, hashes each, and on any difference exits non-zero with the
+  directory emptied.
+
+The manifest has a fixed order and no timestamp, so the same commit always
+gives the same digest. Anyone can recompute it without AWS access and
+without downloading the weights:
+
+```bash
+# from the repository root
+uv run --with huggingface_hub python scripts/weights/stage_weights.py --manifest-only \
+  --repo Qwen/Qwen2.5-1.5B-Instruct \
+  --revision 989aa7980e4cf806f80c7fef2b1adb7bc71aa306 --name qwen25-1.5b
+```
+
+The digest in the file is all zeros until that has been done once and the
+value reviewed. Zeros match no manifest, so until then the pod fails closed.
+
+In a session (cluster up, Secret `vllm-api-key` and the shared ConfigMap
+applied as above), from `examples/llm-inference`:
+
+```bash
+# 1. Stage the revision (about 3.1 GB; needs the Hub and the mlops AWS profile).
+ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+: "${ACCOUNT_ID:?no account id - sign in again (aws sso login --profile mlops)}"
+BUCKET="mlops-platform-dev-model-weights-$ACCOUNT_ID"
+uv run --with huggingface_hub --with boto3 python ../../scripts/weights/stage_weights.py \
+  --repo Qwen/Qwen2.5-1.5B-Instruct \
+  --revision 989aa7980e4cf806f80c7fef2b1adb7bc71aa306 --name qwen25-1.5b --bucket "$BUCKET"
+# prints "manifest sha256: <digest>". It must equal the digest in
+# kserve-vllm-s3.yaml (annotation and --manifest-sha256). If the file still
+# has zeros, put the digest in both places and commit it after the session.
+
+# 2. Apply, with the account id filled in.
+sed "s/ACCOUNT_ID/$ACCOUNT_ID/" kserve-vllm-s3.yaml | kubectl apply -f -
+# The apply creates only the InferenceService. If Kyverno refuses the
+# weights-fetch signature, it refuses the Deployment KServe makes from it:
+# the apply succeeds and no pod appears. Look here:
+#   kubectl describe inferenceservice llm-qwen-1p5b-s3 -n mlops
+#   kubectl get events -n mlops --sort-by=.lastTimestamp | tail
+kubectl wait --for=condition=Ready inferenceservice/llm-qwen-1p5b-s3 -n mlops --timeout=900s
+
+# 3. Evidence.
+POD=$(kubectl get pod -n mlops -l serving.kserve.io/inferenceservice=llm-qwen-1p5b-s3 -o name | head -1)
+kubectl logs -n mlops "$POD" -c weights-fetch     # "verified <file>" per file, then the total and the seconds
+kubectl get "$POD" -n mlops -o jsonpath='{.spec.initContainers[0].image}'   # rewritten to a digest by Kyverno
+kubectl get "$POD" -n mlops -o jsonpath='{range .status.conditions[*]}{.type}={.lastTransitionTime}{"\n"}{end}'
+kubectl get "$POD" -n mlops -o jsonpath='{range .status.initContainerStatuses[*]}{.name} {.state.terminated.startedAt} {.state.terminated.finishedAt}{"\n"}{end}{range .status.containerStatuses[*]}{.name} {.state.running.startedAt}{"\n"}{end}'
+# Fetch and verify is the init container's startedAt to finishedAt. vLLM's
+# load is kserve-container's startedAt to the pod's Ready time. The pod
+# conditions alone mislead on a cold node: they include both image pulls.
+# Compare with llm-qwen-1p5b (Hub path) in results/README.md, "Cold start",
+# which was measured on a warm node.
+```
+
+The negative case, which is the point of the exercise:
+
+```bash
+# Wrong digest: the init container must fail and vLLM must never start.
+# The sed changes the init container's argument only; the annotation keeps
+# the real digest.
+OLD=$POD
+sed -e "s/ACCOUNT_ID/$ACCOUNT_ID/" -e 's/manifest-sha256=[0-9a-f]\{64\}/manifest-sha256='"$(printf '1%.0s' $(seq 64))"'/' \
+  kserve-vllm-s3.yaml | kubectl apply -f -
+kubectl get pods -n mlops -l serving.kserve.io/inferenceservice=llm-qwen-1p5b-s3   # Init:Error, then Init:CrashLoopBackOff
+kubectl wait --for=delete "$OLD" -n mlops --timeout=120s    # Recreate: the old pod goes first
+POD=$(kubectl get pod -n mlops -l serving.kserve.io/inferenceservice=llm-qwen-1p5b-s3 -o name | head -1)
+kubectl logs -n mlops "$POD" -c weights-fetch   # "weights verification failed: manifest digest is ..., the pinned digest is ..."
+```
+
+Benchmark it like the Hub-path service (same served model name,
+`qwen25-1.5b`): point `BASE_URL` at `llm-qwen-1p5b-s3-predictor`. It takes
+one of the two GPU slots.
+
+What this does not do yet: traffic to the Hub is refused by the client
+library's offline switches, not by the network. Blocking it at the network
+needs NetworkPolicy enforcement, which is off (JDH-401, next part).
+
 ## Session economics
 
 - g5.xlarge spot: 0.72 USD/hour on 2026-11-29 (0.719 to 0.726 across the three
@@ -249,6 +348,7 @@ seconds to stop); run 4's failure count shows whether they were.
 ```bash
 kubectl delete -f bench-job.yaml --ignore-not-found
 kubectl delete -f autoscaling.yaml --ignore-not-found   # before the InferenceService
+kubectl delete -f kserve-vllm-s3.yaml --ignore-not-found
 kubectl delete -f kserve-vllm.yaml
 kubectl delete secret vllm-api-key -n mlops
 # node consolidates away within ~1 minute of the last GPU pod terminating

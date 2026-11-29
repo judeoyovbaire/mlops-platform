@@ -23,6 +23,11 @@ What it does:
    what the pods trust, not the bucket.
 
 --dry-run stops before the upload and needs no AWS credentials.
+
+--manifest-only computes the same manifest digest in seconds, to pin it or
+to check a pin someone else proposed: it downloads the small files and takes
+the SHA-256 of the large ones from the Hub's metadata for that commit,
+without downloading them. It uploads nothing.
 """
 
 import argparse
@@ -65,7 +70,9 @@ def git_blob_sha1(path: Path) -> str:
     return digest.hexdigest()
 
 
-def build_entries(workdir: Path, published: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+def build_entries(
+    workdir: Path, published: dict[str, dict[str, Any]], *, metadata_for_missing: bool = False
+) -> list[dict[str, Any]]:
     """Path, size and SHA-256 of every downloaded file.
 
     published is what the Hub says about each file of the commit: its size,
@@ -76,6 +83,11 @@ def build_entries(workdir: Path, published: dict[str, dict[str, Any]]) -> list[d
 
     The SHA-1 comparison ties a small file to the commit; it is not what the
     pods rely on. They verify the SHA-256 computed here.
+
+    metadata_for_missing (--manifest-only): a large file that was not
+    downloaded is listed with the size and SHA-256 the Hub publishes. That
+    gives the same manifest as a full staging, because a full staging refuses
+    any large file that differs from those values.
     """
     entries = []
     for name in sorted(published):
@@ -86,6 +98,13 @@ def build_entries(workdir: Path, published: dict[str, dict[str, Any]]) -> list[d
             )
         path = workdir.joinpath(*relative.parts)
         expected = published[name]
+        if metadata_for_missing and not path.exists():
+            if not expected.get("sha256") or expected.get("size") is None:
+                raise VerificationError(
+                    f"{name} was not downloaded and the Hub publishes no sha256 and size for it"
+                )
+            entries.append({"path": name, "size": expected["size"], "sha256": expected["sha256"]})
+            continue
         size = path.stat().st_size
         if expected.get("size") is not None and expected["size"] != size:
             raise VerificationError(f"{name} is {size} bytes, the Hub publishes {expected['size']}")
@@ -147,9 +166,15 @@ def main() -> None:
         "--workdir", type=Path, help="where to download to (default: a new temporary directory)"
     )
     parser.add_argument("--dry-run", action="store_true", help="build the manifest, upload nothing")
+    parser.add_argument(
+        "--manifest-only",
+        action="store_true",
+        help="print the manifest digest without downloading the large files; uploads nothing",
+    )
     args = parser.parse_args()
-    if not args.dry_run and not args.bucket:
-        parser.error("--bucket is required unless --dry-run is given")
+    upload = not (args.dry_run or args.manifest_only)
+    if upload and not args.bucket:
+        parser.error("--bucket is required unless --dry-run or --manifest-only is given")
 
     from huggingface_hub import HfApi, hf_hub_download  # laptop only
 
@@ -166,6 +191,8 @@ def main() -> None:
     siblings = [s for s in info.siblings or [] if s.rfilename not in SKIPPED]
     published = {s.rfilename: published_metadata(s) for s in siblings}
     for sibling in siblings:
+        if args.manifest_only and published[sibling.rfilename].get("sha256"):
+            continue  # a large file: its digest comes from the Hub's metadata
         print(f"downloading {sibling.rfilename}", flush=True)
         hf_hub_download(
             args.repo,
@@ -176,7 +203,7 @@ def main() -> None:
         )
 
     try:
-        entries = build_entries(workdir, published)
+        entries = build_entries(workdir, published, metadata_for_missing=args.manifest_only)
     except VerificationError as error:
         sys.exit(f"staging refused: {error}")
     manifest = canonical_manifest(args.repo, args.revision, entries)
@@ -187,8 +214,8 @@ def main() -> None:
     print(f"{len(entries)} files, {total} bytes, each checked against what the Hub publishes")
     print(f"downloaded to {workdir}")
 
-    if args.dry_run:
-        print("dry run: nothing uploaded")
+    if not upload:
+        print("nothing uploaded")
     else:
         import boto3
 

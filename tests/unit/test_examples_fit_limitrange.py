@@ -49,7 +49,9 @@ def example_containers() -> list[tuple[str, str, dict]]:
             namespace = doc["metadata"].get("namespace", "default")
             for component in ("predictor", "transformer"):
                 spec = doc["spec"].get(component) or {}
-                for container in spec.get("containers") or []:
+                for container in (spec.get("initContainers") or []) + (
+                    spec.get("containers") or []
+                ):
                     name = f"{path.name}:{doc['metadata']['name']}:{container['name']}"
                     found.append((name, namespace, container))
     return found
