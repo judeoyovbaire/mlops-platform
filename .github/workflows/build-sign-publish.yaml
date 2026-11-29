@@ -9,6 +9,9 @@ on:
     paths:
       - "pipelines/**"
       - "components/**"
+      # Any of these paths rebuilds and re-tags all four images with the
+      # commit's SHA; unchanged images simply gain a tag.
+      - "scripts/benchmark/**"
   workflow_dispatch:
 
 env:
@@ -32,7 +35,7 @@ jobs:
     timeout-minutes: 30
     strategy:
       # Each image reports its own result: with the default fail-fast, one
-      # failed leg cancels the other two, possibly after their push but
+      # failed leg cancels the others, possibly after their push but
       # before sign and verify, leaving unsigned or missing tags and no
       # result for those images (JDH-432).
       fail-fast: false
@@ -47,6 +50,9 @@ jobs:
           - image_name: kserve-transformer
             dockerfile: ./components/kserve-transformer/Dockerfile
             context: ./components/kserve-transformer
+          - image_name: llm-bench
+            dockerfile: ./scripts/benchmark/Dockerfile
+            context: ./scripts/benchmark
     steps:
       - name: Checkout code
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -81,6 +87,9 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          # llm-bench is rebuilt from scratch so its apt-get upgrade layer is
+          # never a cached one (see the CVE gate in ci-cd.yaml).
+          no-cache: ${{ matrix.image_name == 'llm-bench' }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
           provenance: true

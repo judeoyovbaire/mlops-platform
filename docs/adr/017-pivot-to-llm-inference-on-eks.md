@@ -5,6 +5,7 @@
 Accepted (2026-11-01). Supersedes [ADR-004](004-multi-cloud-infrastructure-strategy.md)
 and the "freeze, don't delete" guidance in [ADR-014](014-aws-first-verification.md).
 The repository rename is a separate decision (see "Out of scope").
+Amended 2026-11-29: see the addendum on the removal of the classic loop.
 
 ## Context
 
@@ -208,6 +209,59 @@ one real advantage, ordering, by having the deploy script wait on ArgoCD health.
 - MLflow, MinIO and the sklearn loop are removed later, when JDH-376 lands
   (decision 5), not now.
 - Repository name: `gpu-inference-platform-eks` (rename tracked in JDH-411).
+
+## Addendum, 2026-11-29: the classic loop leaves
+
+Decision 5 kept the classic serving loop until JDH-376 committed benchmark
+results. It did on 2026-11-29
+([results](../../examples/llm-inference/results/README.md),
+[session evidence](../evidence/session-2026-11-29/README.md)), so the removal
+is due. Three things were decided before starting it.
+
+1. **The whole loop goes, not MLflow alone.** MLflow, its RDS instance and
+   backup plan, the artifact bucket and IRSA roles, the sklearn training and
+   Hugging Face pretrained pipelines, the KServe transformer, the MLServer
+   runtime contract, the deploy-model workflow, and their examples, tests and
+   images. Keeping the pipelines without the registry would mean re-engineering
+   and re-verifying a loop that is leaving.
+2. **Argo Workflows, Argo Events and Argo Rollouts go with it,** together with
+   the analysis templates and the SLO rules built on MLServer metrics. Nothing
+   left on `main` would use them, and decision 4 says every manifest on `main`
+   is installed by something and exercised by something. The training side of
+   the LLM path is planned on Kueue (JDH-377).
+3. **The signing pipeline keeps a subject.** Cosign signing in CI and Kyverno
+   verification on the cluster only ever covered the three classic images.
+   The benchmark harness becomes a fourth image
+   (`ghcr.io/judeoyovbaire/mlops-platform/llm-bench`, built from
+   `scripts/benchmark/`), signed by the same workflow and admitted by the same
+   policy, and it stays when the other three go. It also lets the benchmark run
+   inside the cluster instead of through a port-forward.
+
+What stays: EKS and Karpenter, KServe, Kyverno with the image-signature and
+image-registry policies, ArgoCD and the baseline it owns, the observability
+stack, OpenCost, and the vLLM path with its results.
+
+Decided in the infrastructure step, by the same test as item 2: External
+Secrets (its three ExternalSecrets are all off by default, and the one for the
+Hugging Face token serves a pipeline that leaves), and the model-registry
+policies that require MLflow lineage annotations on every InferenceService,
+which the vLLM manifests satisfy with a placeholder today.
+
+What is given up: the July rollback demonstration is no longer reproducible
+from `main`. Its evidence stays under `docs/evidence/` and the tree that
+produced it stays reachable at a tag taken immediately before the removal
+(`classic-loop-final`; `v1-classic-mlops` includes the 2026-11-01 security
+fixes of decision 1 but predates the EKS 1.37 upgrade and the fixes from the
+sessions of 2026-11-21 and 2026-11-29). ADR-006, ADR-009 and ADR-016 describe
+Argo Rollouts and its analysis templates; their status changes to superseded
+in the change that removes them. JDH-410, JDH-423, JDH-428 and JDH-430 close
+with the removal.
+
+The removal lands as a short series of changes (this replaces "in one change"
+in decision 5), each leaving CI green: the
+harness image first, then the application layer (pipelines, components,
+examples, workflows, tests), then the infrastructure (Helm releases, RDS,
+buckets, roles, manifests, dashboards, rules).
 
 ## References
 
