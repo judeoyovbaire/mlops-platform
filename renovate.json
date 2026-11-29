@@ -73,6 +73,17 @@
         "image:\\s*(?<depName>vllm/vllm-openai):(?<currentValue>v\\d+\\.\\d+\\.\\d+)\\s"
       ],
       "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "nginx sidecar (route allowlist) in the LLM inference examples. Alpine tags, pinned by digest.",
+      "managerFilePatterns": [
+        "/^examples/llm-inference/[^/]+\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "image:\\s*(?<depName>nginxinc/nginx-unprivileged):(?<currentValue>\\d+\\.\\d+\\.\\d+-alpine)@(?<currentDigest>sha256:[a-f0-9]{64})\\s"
+      ],
+      "datasourceTemplate": "docker"
     }
   ],
   "packageRules": [
@@ -265,6 +276,17 @@
       "description": "vLLM 0.x minors are breaking (v0.32 changed CORS, max_tokens and the transformers pin) and CI never runs vLLM. Never automerge; validate on a GPU session first.",
       "matchPackageNames": [
         "vllm/vllm-openai"
+      ],
+      "automerge": false,
+      "labels": [
+        "dependencies",
+        "gpu-session-required"
+      ]
+    },
+    {
+      "description": "The nginx sidecar is the only thing between a client and vLLM's unauthenticated routes, and CI never runs it. Never automerge; re-run the allowlist checks in docs/runbooks/burst-session.md on a GPU session.",
+      "matchPackageNames": [
+        "nginxinc/nginx-unprivileged"
       ],
       "automerge": false,
       "labels": [
