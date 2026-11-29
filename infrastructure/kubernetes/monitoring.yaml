@@ -2,34 +2,10 @@
 # Requires prometheus-operator to be installed
 
 ---
-# ServiceMonitor for MLflow
-apiVersion: monitoring.coreos.com/v1
-kind: ServiceMonitor
-metadata:
-  name: mlflow
-  namespace: mlflow
-  labels:
-    app: mlflow
-    release: prometheus
-spec:
-  selector:
-    matchLabels:
-      app: mlflow
-  endpoints:
-    - port: http
-      path: /metrics
-      interval: 30s
-      # Scrape through the Service name, not the pod IP: MLflow 3 validates
-      # the Host header against --allowed-hosts (mlflow-values.yaml), which
-      # lists the Service DNS names, and answered 403 to every pod-IP scrape
-      # (session 2, 2026-11-21, JDH-430). One replica, so nothing is lost.
-      relabelings:
-        - action: replace
-          targetLabel: __address__
-          replacement: mlflow.mlflow.svc.cluster.local:5000
-  namespaceSelector:
-    matchNames:
-      - mlflow
+# No ServiceMonitor for MLflow: the server has no /metrics endpoint (it runs
+# without --expose-prometheus; GET /metrics answered 404 on 2026-11-29,
+# JDH-430). MLflowDown below reads the Deployment's availability from
+# kube-state-metrics instead.
 
 ---
 # ScrapeConfig for KServe InferenceServices (ADR-016).
@@ -266,16 +242,22 @@ spec:
             summary: "Multiple restarts for {{ $labels.pod }}"
             description: "Pod {{ $labels.pod }} has restarted {{ $value }} times in the last hour"
 
-        # MLflow tracking server down
+        # MLflow tracking server down. Availability of the Deployment, not a
+        # scrape of MLflow: there is nothing to scrape (JDH-430), and
+        # up{job="mlflow"} == 0 fired while MLflow was healthy. absent()
+        # covers a Deployment that does not exist (failed release, renamed);
+        # on a fresh cluster that can fire until the MLflow release is in.
         - alert: MLflowDown
           expr: |
-            up{job="mlflow", namespace="mlflow"} == 0
+            kube_deployment_status_replicas_available{namespace="mlflow", deployment="mlflow"} < 1
+            or
+            absent(kube_deployment_status_replicas_available{namespace="mlflow", deployment="mlflow"})
           for: 2m
           labels:
             severity: critical
           annotations:
             summary: "MLflow tracking server is down"
-            description: "MLflow tracking server has been down for more than 2 minutes"
+            description: "The mlflow Deployment has had no available replica, or has not existed, for more than 2 minutes"
 
         # Argo Workflow failure rate. argo_workflows_total_count counts
         # workflows entering each phase (Argo v4 docs/metrics.md); the
@@ -392,6 +374,12 @@ spec:
         # Kyverno 1.19 (session 2, 2026-11-21): kyverno_policy_results_total
         # carries rule_result on kyverno-svc-metrics. Scraped since the
         # chart's ServiceMonitors were enabled (modules/aws-platform/kyverno.tf).
+        # The description says what failed and how: on 2026-11-29 this fired
+        # with 23 alerts and the policy name alone did not tell a denied
+        # Deployment from a finding on a running pod (JDH-434). Only enforce
+        # mode with cause admission_request is a blocked request; the Enforce
+        # policies also scan in the background, and a background_scan failure
+        # is an existing resource that violates, with nothing blocked.
         - alert: KyvernoPolicyViolations
           expr: |
             increase(kyverno_policy_results_total{rule_result="fail"}[1h]) > 0
@@ -399,8 +387,8 @@ spec:
           labels:
             severity: info
           annotations:
-            summary: "Kyverno policy violation detected"
-            description: "Policy {{ $labels.policy_name }} has been violated. Check resources for compliance."
+            summary: "Kyverno policy {{ $labels.policy_name }} failed ({{ $labels.policy_validation_mode }})"
+            description: "Rule {{ $labels.rule_name }} of policy {{ $labels.policy_name }} ({{ $labels.policy_validation_mode }} mode, cause {{ $labels.rule_execution_cause }}) failed for a {{ $labels.resource_kind }} in namespace {{ $labels.resource_namespace }} in the last hour."
 
         # -------------------------------------------------------------------------
         # Aspirational alerts: The metrics below (model_prediction_latency_seconds,

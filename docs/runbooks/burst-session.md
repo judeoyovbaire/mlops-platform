@@ -124,6 +124,12 @@ Your IAM Identity Center admin role has a cluster-admin access entry
 4. **Nodes.** `kubectl get nodeclaims`. A Karpenter node that nobody asked for
    is a sizing problem; on 2026-11-01 the Loki chunks cache (9830Mi request)
    pulled in an on-demand r6a.large (JDH-418).
+5. **Kyverno failures.** If `KyvernoPolicyViolations` is firing, save the
+   breakdown before teardown (JDH-434). In Prometheus:
+   `sum by (policy_name, rule_name, policy_validation_mode, rule_execution_cause, resource_kind, resource_namespace) (kyverno_policy_results_total{rule_result="fail"})`.
+   Only `enforce` with cause `admission_request` is a request Kyverno
+   blocked. `background_scan` rows are existing resources that violate, and
+   `audit` rows are findings on resources that were admitted.
 
 ### Session 2 plan: CPU-only verification (planned for 2026-11-24 or later)
 
@@ -156,9 +162,8 @@ for the evidence PR as you go.
      prints 473 for every pod.
    - Prometheus targets: port-forward `svc/prometheus-operated 9090`, then
      `/targets`. `argo-workflows-workflow-controller` must be UP (JDH-419);
-     list anything DOWN. There is no Kyverno target: nothing in the repo
-     creates a ServiceMonitor for it, so `KyvernoPolicyViolations` cannot
-     fire today (JDH-417).
+     list anything DOWN. (No Kyverno target existed at the time; the chart's
+     ServiceMonitors were enabled afterwards, JDH-417.)
    - Kyverno metric: `kubectl -n kyverno port-forward svc/kyverno-svc-metrics 8000`,
      then `curl -s localhost:8000/metrics | grep kyverno_policy_results_total`.
      If the metric and the labels the alert uses are there, the fix is a
@@ -335,7 +340,9 @@ Lessons from the 2026-11-29 session:
 Commit results on a branch and open a PR before teardown (`main` rejects
 direct pushes): benchmark output under `examples/llm-inference/results/`, plus
 startup times, kernel lines and the session's cost. Screenshots and
-AnalysisRun YAML go under `docs/evidence/`.
+AnalysisRun YAML go under `docs/evidence/`. Whatever is read live and
+matters goes into a file at the time: the Kyverno failure breakdown (check 5
+above), Karpenter log lines, the Prometheus target list with the workloads up.
 
 ## Teardown
 
