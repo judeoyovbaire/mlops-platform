@@ -2,7 +2,7 @@
 resource "aws_kms_key" "mlops" {
   count = var.enable_kms_encryption ? 1 : 0
 
-  description             = "KMS key for MLOps platform encryption (S3, ECR, CloudWatch Logs)"
+  description             = "KMS key for MLOps platform encryption (S3, CloudWatch Logs)"
   deletion_window_in_days = 7
   enable_key_rotation     = true
 

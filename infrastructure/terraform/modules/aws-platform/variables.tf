@@ -35,7 +35,7 @@ variable "cluster_name" {
 }
 
 variable "ami_release" {
-  description = "amazon-eks-ami release tag (vYYYYMMDD) for the Karpenter EC2NodeClass al2023@ alias; the same tag pins the managed node groups in modules/eks."
+  description = "amazon-eks-ami release tag (vYYYYMMDD) for the Karpenter EC2NodeClass al2023@ alias; the same tag pins the managed node group in modules/eks."
   type        = string
 
   validation {

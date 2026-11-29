@@ -76,7 +76,7 @@ What the run does, after the validation jobs it waits on:
 | Step | What happens | First dry run |
 |---|---|---|
 | Terraform Plan (AWS) | Plans only `module.eks` while no cluster exists | about 1 min |
-| Stage 1 (EKS) | VPC, NAT, EKS 1.37, managed node groups, S3, KMS, IRSA, access entries | VPC and EKS 12 min; RDS, since removed, 8 min more (the first attempt stopped at RDS) |
+| Stage 1 (EKS) | VPC, NAT, EKS 1.37, the managed node group, S3, KMS, IRSA, access entries | VPC and EKS 12 min; RDS, since removed, 8 min more (the first attempt stopped at RDS) |
 | Stage 2 (Kubernetes) | Controllers via Helm, then the ArgoCD `platform-baseline` Application and its gate (Synced and Healthy, capped at about 21 minutes) | 17 min, about 11 of them the gate waiting on an OOMKilled ArgoCD controller; expect 6 to 8 min with #122 |
 
 The clean cycle took 33 minutes from dispatch: about 13 for queueing and the
@@ -135,7 +135,10 @@ Your IAM Identity Center admin role has a cluster-admin access entry
 
 *Record of a past session. Its steps use the deploy-model workflow and files
 under `pipelines/` and `examples/kserve/`, which left `main` on 2026-11-29;
-they are at tag `classic-loop-final`.*
+they are at tag `classic-loop-final`. Step 6 uses the `training-workloads`
+NodePool, which was removed later; to repeat the AMI and interruption checks,
+use a spot node (the `gpu-workloads` pool, or a `general-workloads` node with
+`karpenter.sh/capacity-type: spot`).*
 
 Twelve tickets left live checks behind after the 2026-11-01 cycle. This
 session closes them on the CPU platform, at about 0.5 USD per cluster-hour,

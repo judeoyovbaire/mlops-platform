@@ -1,5 +1,5 @@
 # EKS Cluster Module
-# Creates an EKS cluster with managed node groups for MLOps workloads
+# Creates an EKS cluster with one managed node group for the platform controllers
 
 terraform {
   required_version = ">= 1.8"
@@ -62,8 +62,8 @@ module "vpc" {
 
 # Node AMI release. The upstream module defaults use_latest_ami_release_version
 # to true: it reads .../recommended/release_version on EVERY plan and sets it
-# on the node groups, so an apply after AWS moved "recommended" rolled all
-# three node groups mid-session, while Karpenter's EC2NodeClass pins
+# on the node groups, so an apply after AWS moved "recommended" rolled the
+# nodes mid-session, while Karpenter's EC2NodeClass pins
 # al2023@<release>. AWS publishes one SSM parameter per AMI name; resolving
 # release_version through it keeps a single pin (var.ami_release, bumped by
 # Renovate) for every node. A tag that AWS has not published for this
@@ -81,6 +81,11 @@ data "aws_ssm_parameter" "al2023_standard_release" {
   name = "${local.ami_ssm_prefix}/standard/amazon-eks-node-al2023-x86_64-standard-${var.cluster_version}-${var.ami_release}/release_version"
 }
 
+# No managed node group uses the NVIDIA image: GPU nodes come from Karpenter's
+# gpu EC2NodeClass, which resolves al2023@<release> itself when a node
+# launches. Reading the parameter here keeps the failure at plan, not in the
+# middle of a session, if AWS has not published the NVIDIA variant for the
+# pinned release. The output below is what references it.
 data "aws_ssm_parameter" "al2023_nvidia_release" {
   name = "${local.ami_ssm_prefix}/nvidia/amazon-eks-node-al2023-x86_64-nvidia-${var.cluster_version}-${var.ami_release}/release_version"
 }
@@ -183,58 +188,6 @@ module "eks" {
 
       labels = {
         role = "general"
-      }
-
-      tags = var.tags
-    }
-
-    # CPU nodes for training workloads
-    training = {
-      name           = "training"
-      instance_types = var.training_instance_types
-      capacity_type  = var.training_capacity_type
-
-      use_latest_ami_release_version = false
-      ami_release_version            = data.aws_ssm_parameter.al2023_standard_release.insecure_value
-
-      min_size     = var.training_min_size
-      max_size     = var.training_max_size
-      desired_size = var.training_desired_size
-
-      labels = {
-        role = "training"
-      }
-
-      taints = var.training_taints
-
-      tags = var.tags
-    }
-
-    # GPU nodes for ML workloads (optional)
-    gpu = {
-      name           = "gpu"
-      instance_types = var.gpu_instance_types
-      capacity_type  = var.gpu_capacity_type
-      ami_type       = "AL2023_x86_64_NVIDIA" # AL2 AMIs stop at EKS 1.32; AL2023 is the only option here
-
-      use_latest_ami_release_version = false
-      ami_release_version            = data.aws_ssm_parameter.al2023_nvidia_release.insecure_value
-
-      min_size     = var.gpu_min_size
-      max_size     = var.gpu_max_size
-      desired_size = var.gpu_desired_size
-
-      labels = {
-        role                     = "gpu"
-        "nvidia.com/gpu.present" = "true"
-      }
-
-      taints = {
-        gpu = {
-          key    = "nvidia.com/gpu"
-          value  = "true"
-          effect = "NO_SCHEDULE"
-        }
       }
 
       tags = var.tags

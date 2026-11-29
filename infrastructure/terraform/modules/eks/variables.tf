@@ -52,7 +52,7 @@ variable "vpc_cidr" {
 }
 
 variable "enable_kms_encryption" {
-  description = "Enable customer-managed KMS encryption for S3, ECR and CloudWatch Logs"
+  description = "Enable customer-managed KMS encryption for S3 and CloudWatch Logs"
   type        = bool
   default     = true
 }
@@ -100,92 +100,14 @@ variable "general_desired_size" {
   default     = 2
 }
 
-# Training node group
-variable "training_instance_types" {
-  description = "Instance types for training node group"
-  type        = list(string)
-  default     = ["c5.2xlarge"]
-}
-
-variable "training_capacity_type" {
-  description = "Capacity type for training nodes (ON_DEMAND or SPOT)"
-  type        = string
-  default     = "SPOT"
-}
-
-variable "training_min_size" {
-  description = "Minimum size of training node group"
-  type        = number
-  default     = 0
-}
-
-variable "training_max_size" {
-  description = "Maximum size of training node group"
-  type        = number
-  default     = 10
-}
-
-variable "training_desired_size" {
-  description = "Desired size of training node group"
-  type        = number
-  default     = 0
-}
-
-variable "training_taints" {
-  description = "Taints for training node group"
-  type = map(object({
-    key    = string
-    value  = optional(string)
-    effect = string
-  }))
-  default = {
-    training = {
-      key    = "workload"
-      value  = "training"
-      effect = "NO_SCHEDULE"
-    }
-  }
-}
-
 variable "ami_release" {
-  description = "amazon-eks-ami release tag (vYYYYMMDD) for every managed node group. Resolved to the AMI release_version through the per-image SSM parameters, so the node groups boot the same release as Karpenter's al2023@ alias."
+  description = "amazon-eks-ami release tag (vYYYYMMDD) for the managed node group. Resolved to the AMI release_version through the per-image SSM parameters, so it boots the same release as Karpenter's al2023@ alias."
   type        = string
 
   validation {
     condition     = can(regex("^v[0-9]{8}$", var.ami_release))
     error_message = "Must be an amazon-eks-ami release tag such as v20261031."
   }
-}
-
-# GPU node group
-variable "gpu_instance_types" {
-  description = "Instance types for GPU node group"
-  type        = list(string)
-  default     = ["g4dn.xlarge"]
-}
-
-variable "gpu_capacity_type" {
-  description = "Capacity type for GPU nodes (ON_DEMAND or SPOT)"
-  type        = string
-  default     = "SPOT"
-}
-
-variable "gpu_min_size" {
-  description = "Minimum size of GPU node group"
-  type        = number
-  default     = 0
-}
-
-variable "gpu_max_size" {
-  description = "Maximum size of GPU node group"
-  type        = number
-  default     = 4
-}
-
-variable "gpu_desired_size" {
-  description = "Desired size of GPU node group"
-  type        = number
-  default     = 0
 }
 
 # Cluster access

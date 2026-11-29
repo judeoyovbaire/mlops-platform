@@ -20,11 +20,6 @@ output "vpc_id" {
   value       = module.eks.vpc_id
 }
 
-output "ecr_repository_url" {
-  description = "ECR repository URL for ML model images"
-  value       = module.eks.ecr_repository_url
-}
-
 output "karpenter_irsa_role_arn" {
   description = "IAM role ARN for Karpenter controller"
   value       = module.eks.karpenter_irsa_role_arn

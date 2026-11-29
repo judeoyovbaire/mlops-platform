@@ -11,7 +11,7 @@ This runbook helps diagnose and resolve issues when Karpenter fails to provision
 ## Symptoms
 
 - Pods stuck in `Pending` state for more than 5 minutes
-- GPU/training workloads not starting
+- GPU workloads not starting
 - Karpenter logs showing provisioning errors
 
 ## Diagnostic Steps

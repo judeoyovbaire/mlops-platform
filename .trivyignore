@@ -9,7 +9,6 @@
 # AWS/EKS:
 # - AVD-AWS-0104: EKS public endpoint disabled by default, CIDR restrictions when enabled
 # - AVD-AWS-0057: VPC Flow Logs enabled via enable_vpc_flow_logs variable
-# - AVD-AWS-0031: ECR image tags set to IMMUTABLE
 # - AVD-AWS-0088: S3 state bucket now uses KMS CMK encryption
 
 # =============================================================================

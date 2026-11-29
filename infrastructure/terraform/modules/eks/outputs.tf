@@ -85,6 +85,11 @@ output "karpenter_irsa_role_arn" {
   value       = module.karpenter_irsa.arn
 }
 
+output "nvidia_ami_release_version" {
+  description = "Release version of the NVIDIA AL2023 node image for the pinned ami_release. Read at plan so a release without an NVIDIA variant fails before any GPU node is needed."
+  value       = data.aws_ssm_parameter.al2023_nvidia_release.insecure_value
+}
+
 output "karpenter_node_role_name" {
   description = "IAM role name for Karpenter nodes"
   value       = aws_iam_role.karpenter_node.name
@@ -98,17 +103,6 @@ output "karpenter_node_instance_profile_name" {
 output "karpenter_interruption_queue_name" {
   description = "SQS queue Karpenter drains for spot interruption, rebalance and health events (settings.interruptionQueue)"
   value       = aws_sqs_queue.karpenter_interruption.name
-}
-
-# ECR outputs
-output "ecr_repository_url" {
-  description = "URL of the ECR repository for ML model images"
-  value       = aws_ecr_repository.models.repository_url
-}
-
-output "ecr_repository_arn" {
-  description = "ARN of the ECR repository for ML model images"
-  value       = aws_ecr_repository.models.arn
 }
 
 # Access Information
@@ -129,7 +123,5 @@ output "access_info" {
     Service URLs (after port-forwarding):
       ArgoCD:         http://localhost:8080
       Grafana:        http://localhost:3000
-
-    ECR Repository: ${aws_ecr_repository.models.repository_url}
   EOT
 }

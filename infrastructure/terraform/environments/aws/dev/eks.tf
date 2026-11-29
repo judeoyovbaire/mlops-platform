@@ -28,18 +28,6 @@ module "eks" {
   general_max_size       = 4
   general_desired_size   = 3
 
-  training_instance_types = ["c5.2xlarge"]
-  training_capacity_type  = "SPOT"
-  training_min_size       = 0
-  training_max_size       = 5
-  training_desired_size   = 0
-
-  gpu_instance_types = ["g4dn.xlarge"]
-  gpu_capacity_type  = "SPOT"
-  gpu_min_size       = 0
-  gpu_max_size       = 2
-  gpu_desired_size   = 0
-
   # Cluster admins: the GitHub Actions deploy role plus var.human_admin_role_arns
   # (the IAM Identity Center role used for local kubectl and the EKS console).
   # An access entry for ":root" only covers the root user, so it is not listed.
