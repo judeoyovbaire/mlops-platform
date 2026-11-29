@@ -113,8 +113,9 @@ Known gaps, tracked openly:
 - NetworkPolicies are written but not enforced: the VPC CNI network policy agent
   is not enabled yet.
 - The signed-image path has one subject, the benchmark harness image
-  (`llm-bench`), and no manifest on `main` runs it in the cluster yet; the
-  in-cluster benchmark Job is the next change.
+  (`llm-bench`). The Jobs that run it in the cluster
+  (`examples/llm-inference/bench-job.yaml`) have not run yet, so Kyverno has
+  not verified that signature at admission.
 
 ## Run a session
 

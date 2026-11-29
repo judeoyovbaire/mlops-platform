@@ -305,22 +305,30 @@ cluster runs 1.37). Deploy only the 1.5B model, then
    After applying it: `kubectl get scaledobject -n mlops` is READY True with
    no FALLBACK, and `keda-hpa-llm-qwen-1p5b` reports a number, not
    `<unknown>`, against a target of 24 (avg).
-3. Run the load from inside the cluster against the predictor Service, never
-   through `kubectl port-forward` (to a pod or to the Service it pins to one
-   pod). The three runs and their request counts are in
-   `examples/llm-inference/README.md`, "Autoscaling". Run 1, 16 clients for
-   about five minutes: stays at one replica. Run 2, 48 clients until the
-   second replica is Ready: note the times of (a) load start, (b) the HPA
+3. Run the load from inside the cluster with the Jobs in
+   `examples/llm-inference/bench-job.yaml` (README there, "Autoscaling"),
+   never through `kubectl port-forward` (to a pod or to the Service it pins
+   to one pod). The first Job is also the first admission of the signed
+   `llm-bench` image. Kyverno verifies it when the Job is created, so a
+   failure is an error from `kubectl apply`. Record, as the evidence:
+   `kubectl get clusterpolicy verify-image-signatures` is Ready, and
+   `kubectl get job -n mlops llm-bench-below-target -o
+   jsonpath='{.spec.template.spec.containers[0].image}'` shows the tag
+   rewritten to a digest. Run 1, 16 clients for about five minutes: stays at
+   one replica. Run 2, 48 clients across the scale-out: note the times of
+   (a) load start (`kubectl logs --timestamps`), (b) the HPA
    event `New size: 2`, (c) the second NodeClaim, (d) the second pod Ready.
    (b) minus (a) is the decision time, (d) minus (b) the time to capacity.
    The ScaledObject may show FALLBACK True while no pod is Ready; that is the
    empty-result setting, not a fault.
 4. TTFT p50 and p95, one harness run each: one replica at 16 clients (run 1),
-   one replica at 48 (run 2, queueing), two replicas at 48 (run 3, started
-   once both are Ready). "Requests waiting" on the board returns to 0 and both
-   pods show requests running.
-5. Stop the load: the HPA goes back to 1 five minutes later, the second node
-   leaves within about a minute, and the harness's failure count shows what
+   48 clients across the scale-out (run 2: one figure for both phases, so
+   read the queueing phase off the board's TTFT panel), two replicas at 48
+   (run 3, started once both are Ready). "Requests waiting" on the board
+   returns to 0 and both pods show requests running.
+5. Scale-in: start run 4 (16 clients) right after run 3. The HPA goes back
+   to 1 about five minutes later while run 4 is still sending, the second
+   node leaves within about a minute, and run 4's failure count shows what
    was cut off on the removed pod. Cost: one more g5.xlarge at the spot price
    for the minutes the second replica existed.
 6. Failure path, under load at two replicas: point the trigger at a dead
