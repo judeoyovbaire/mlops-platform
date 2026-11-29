@@ -95,6 +95,7 @@ variable "helm_cert_manager_version" { type = string }
 variable "helm_dcgm_exporter_version" { type = string }
 variable "helm_external_secrets_version" { type = string }
 variable "helm_karpenter_version" { type = string }
+variable "helm_keda_version" { type = string }
 variable "helm_kserve_version" { type = string }
 variable "helm_kyverno_version" { type = string }
 variable "helm_loki_version" { type = string }

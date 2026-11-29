@@ -147,6 +147,69 @@ benchmark run: queue depth and KV-cache use explain the latency numbers the
 harness reports. Do not pass `--disable-log-stats`; it removes the `vllm:`
 series.
 
+## Autoscaling (prepared, not yet run)
+
+`autoscaling.yaml` scales `llm-qwen-1p5b` from one replica to two with KEDA
+(installed by the platform, `aws-platform/autoscaling.tf`). It has been
+checked against the manifests in unit tests, against the KEDA 2.21.1 CRD and
+against the chart with `helm template`; it has not run on a cluster.
+Everything below is what the next GPU session is expected to show, not a
+result.
+
+The signal is requests in flight (`vllm:num_requests_running` plus
+`vllm:num_requests_waiting`) per replica, with a target of 24, three quarters
+of `--max-num-seqs`. Queue depth alone would not hold a decision: the queue
+empties when the second replica takes traffic, the replica is removed, and
+the queue returns. KServe's own `keda` autoscaler class was not used because
+at v0.21 it has no fallback, no scale-down policy and no way to treat an
+empty query result as an error; the InferenceService is marked
+`serving.kserve.io/autoscalerClass: external` and the ScaledObject is written
+by hand.
+
+```bash
+# The 1.5B model alone: its second replica takes the pool's second node.
+kubectl apply -f kserve-vllm.yaml -l 'mlops.io/bench-config in (shared, 1p5b)'
+kubectl wait --for=condition=Ready inferenceservice/llm-qwen-1p5b -n mlops --timeout=900s
+kubectl apply -f autoscaling.yaml
+kubectl get scaledobject,hpa -n mlops   # READY True; keda-hpa-llm-qwen-1p5b, min 1, max 2
+```
+
+**The load has to come from inside the cluster.** `kubectl port-forward`,
+to a pod or to the Service, pins to one pod: all the clients would stay on
+the first replica and the second would start and serve nothing. Through the
+ClusterIP the harness is balanced, because it opens a new connection for
+every request. The in-cluster Job that runs the harness arrives with the
+benchmark image (`scripts/benchmark/Dockerfile`, a separate change); until it
+exists this procedure cannot be run as written. Its three runs, each with
+its own `--output-json`:
+
+```bash
+BASE=http://llm-qwen-1p5b-predictor.mlops.svc.cluster.local
+# 1. Below the target, about 5 minutes: stays at one replica.
+llm_bench.py --base-url $BASE --model qwen25-1.5b --shapes 512:256 \
+  --concurrency 16 --requests-per-level 1760
+# 2. Above it, until the second replica is Ready: 32 run and 16 wait on the
+#    first replica. Sized for at least 15 minutes; stop it once both serve.
+llm_bench.py --base-url $BASE --model qwen25-1.5b --shapes 512:256 \
+  --concurrency 48 --requests-per-level 12000
+# 3. The same load on two replicas, about 5 minutes.
+llm_bench.py --base-url $BASE --model qwen25-1.5b --shapes 512:256 \
+  --concurrency 48 --requests-per-level 2880
+```
+
+The request counts come from the one measured rate there is: 5.7 requests
+per second at 512:256 and 16 clients on 2026-11-29. The rate at 48 clients
+is not measured, and the harness has no duration option, so check the wall
+clock rather than trust the counts.
+
+What to expect: the scale-out decision within about 30 seconds of the load
+rising (15 s scrape, 15 s autoscaler sync), then about ten minutes before
+the second replica serves (on 2026-11-29 a cold start took that long, half
+of it the image pull), during which requests wait on the first. Scale-in
+comes five minutes after load drops to the target or under. Requests in
+flight on the removed pod may be cut off (the pod gets the default 30
+seconds to stop); the harness's failure count shows whether they were.
+
 ## Session economics
 
 - g5.xlarge spot: 0.72 USD/hour on 2026-11-29 (0.719 to 0.726 across the three
@@ -162,6 +225,7 @@ series.
 ## Cleanup
 
 ```bash
+kubectl delete -f autoscaling.yaml --ignore-not-found   # before the InferenceService
 kubectl delete -f kserve-vllm.yaml
 kubectl delete secret vllm-api-key -n mlops
 # node consolidates away within ~1 minute of the last GPU pod terminating

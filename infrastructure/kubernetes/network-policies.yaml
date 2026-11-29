@@ -584,6 +584,10 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: karpenter
+        # KEDA operator metrics (chart ServiceMonitor, JDH-400)
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: keda
     # HTTPS egress for cloud APIs (remote write, alerts, etc.)
     - ports:
         - protocol: TCP
@@ -613,6 +617,10 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: mlops
+        # The KEDA operator runs the ScaledObject's query (JDH-400)
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: keda
       ports:
         - protocol: TCP
           port: 9090

@@ -28,6 +28,7 @@ module "platform" {
   helm_dcgm_exporter_version        = var.helm_dcgm_exporter_version
   helm_external_secrets_version     = var.helm_external_secrets_version
   helm_karpenter_version            = var.helm_karpenter_version
+  helm_keda_version                 = var.helm_keda_version
   helm_kserve_version               = var.helm_kserve_version
   helm_kyverno_version              = var.helm_kyverno_version
   helm_nvidia_device_plugin_version = var.helm_nvidia_device_plugin_version

@@ -431,6 +431,50 @@ def build() -> dict[str, Any]:
         ),
     )
 
+    board.row("Autoscaling", 55)
+    board.timeseries(
+        "Predictor replicas",
+        [
+            (
+                'kube_deployment_spec_replicas{namespace="mlops", deployment=~"($isvc)-predictor"}',
+                "{{ deployment }} wanted",
+            ),
+            (
+                'kube_deployment_status_replicas_available{namespace="mlops", '
+                'deployment=~"($isvc)-predictor"}',
+                "{{ deployment }} ready",
+            ),
+        ],
+        "short",
+        0,
+        56,
+        description=(
+            "Wanted is what the autoscaler asked for; ready is what serves. The gap "
+            "between the two lines is the time a new replica takes to start."
+        ),
+    )
+    board.timeseries(
+        "Requests in flight per ready replica",
+        [
+            (
+                f"(sum by (inference_service) (vllm:num_requests_running{SERVICE}) "
+                f"+ sum by (inference_service) (vllm:num_requests_waiting{SERVICE})) "
+                f"/ count by (inference_service) (vllm:num_requests_running{SERVICE})",
+                "{{ inference_service }}",
+            ),
+            ("vector(24)", "scale-out target"),
+        ],
+        "short",
+        12,
+        56,
+        description=(
+            "Running plus waiting requests over the replicas that serve. The "
+            "autoscaler divides by all replicas, ready or not, so while a new one "
+            "starts this line sits above the target and the autoscaler is already "
+            "satisfied (examples/llm-inference/autoscaling.yaml)."
+        ),
+    )
+
     return {
         "annotations": {"list": []},
         "editable": True,
@@ -462,7 +506,7 @@ def build() -> dict[str, Any]:
         "time": {"from": "now-1h", "to": "now"},
         "title": "LLM Serving on GPU",
         "uid": "gpu-monitoring",
-        "version": 3,
+        "version": 4,
     }
 
 

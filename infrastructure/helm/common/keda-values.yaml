@@ -1,0 +1,60 @@
+# KEDA Helm values (JDH-400)
+# Scales the vLLM predictor on its own queue: the ScaledObject lives with the
+# example (examples/llm-inference/autoscaling.yaml), this release only
+# provides the operator, the external-metrics API server and the admission
+# webhook.
+#
+# KEDA 2.21 lists Kubernetes 1.34 to 1.36 as tested; this cluster runs 1.37.
+# The first session with it installed is the test (runbook, "JDH-400 checks").
+
+# The chart default is Always; the images are pinned by the chart version.
+image:
+  pullPolicy: IfNotPresent
+
+# One ScaledObject and one trigger: far below the chart's defaults
+# (100m / 100Mi requests and 1 CPU / 1000Mi limits for each of the three pods).
+resources:
+  operator:
+    requests:
+      cpu: 50m
+      memory: 96Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+  metricServer:
+    requests:
+      cpu: 50m
+      memory: 96Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+  webhooks:
+    requests:
+      cpu: 20m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+
+# Operator metrics only: keda_scaler_detail_errors_total and
+# keda_scaler_metrics_value say whether the Prometheus query works and what it
+# returned, which is what a scaling decision is checked against.
+prometheus:
+  operator:
+    enabled: true
+    serviceMonitor:
+      enabled: true
+      additionalLabels:
+        release: prometheus
+
+# The chart's own policies: ingress on the gRPC, webhook and aggregated-API
+# ports, egress to DNS and to any pod in the cluster (which covers the
+# operator's query to Prometheus). The Kyverno-generated default-deny-ingress
+# in this namespace is additive with these. Like every NetworkPolicy here, not
+# enforced until the VPC CNI network policy agent is enabled (README, known
+# gaps). When it is: the chart allows the API server through a namespace
+# selector, which matches pods, and the EKS control-plane endpoints are not
+# pods, so that rule needs checking first.
+networkPolicy:
+  enabled: true
+  flavor: kubernetes

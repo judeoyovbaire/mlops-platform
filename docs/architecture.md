@@ -315,6 +315,7 @@ The platform deploys these components:
 | Argo Rollouts (AnalysisRuns) | argo/argo-rollouts                       |
 | Argo Events                  | argo/argo-events                         |
 | OpenCost                     | opencost/opencost                        |
+| KEDA                         | kedacore/keda                            |
 | DCGM Exporter                | dcgm-exporter/dcgm-exporter              |
 | Alloy                        | grafana/alloy                            |
 | NVIDIA Device Plugin         | nvidia/nvidia-device-plugin              |
@@ -666,6 +667,7 @@ Current versions deployed by the platform:
 | External Secrets | 2.14.0 | Secrets Manager (`ClusterSecretStore aws-sm`) |
 | Kyverno | 3.9.2 (v1.19.2) | Policy engine; held below 1.20, which rejects new ClusterPolicy objects |
 | OpenCost | 2.5.33 (chart) | Cost metrics |
+| KEDA | 2.21.1 (chart) | Scales the vLLM predictor on in-flight requests (not yet run on a cluster; tested range ends at Kubernetes 1.36) |
 | DCGM Exporter | 4.9.0 (chart) | GPU metrics |
 | Alloy | 1.15.0 (chart) | Log shipper |
 | NVIDIA Device Plugin | 0.20.1 (chart) | Exposes `nvidia.com/gpu` |

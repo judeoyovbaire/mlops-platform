@@ -428,6 +428,10 @@ metadata:
     mlops.io/mlflow-run-id: "external-pretrained"
     mlops.io/mlflow-experiment-id: "external-pretrained"
     mlops.io/hf-revision: "989aa7980e4cf806f80c7fef2b1adb7bc71aa306"  # pragma: allowlist secret
+    # No KServe-made HorizontalPodAutoscaler (it would be CPU 80%, 1 to 1) and
+    # no replica count set by KServe: autoscaling.yaml scales this one on its
+    # in-flight requests (JDH-400). Without that file it stays at one replica.
+    serving.kserve.io/autoscalerClass: external
 spec:
   predictor:
     # Replace, do not surge: a rolling update would need a second GPU node
@@ -453,7 +457,8 @@ spec:
           - --port=8000
           - --served-model-name=qwen25-1.5b
           # Cap concurrent sequences (vLLM production guidance); above the
-          # benchmark's top concurrency of 16, so it never throttles the run.
+          # benchmark's top concurrency of 16, so it never throttles that
+          # run. The autoscaling run goes past it on purpose (autoscaling.yaml).
           - --max-num-seqs=32
         env:
           # Bearer token for /v1/*. vLLM leaves many other routes open

@@ -296,6 +296,18 @@ variable "helm_opencost_version" {
   }
 }
 
+variable "helm_keda_version" {
+  description = "KEDA Helm chart version"
+  type        = string
+  # renovate: datasource=helm depName=keda registryUrl=https://kedacore.github.io/charts
+  default = "2.21.1"
+
+  validation {
+    condition     = can(regex("^v?[0-9]+\\.[0-9]+\\.[0-9]+$", var.helm_keda_version))
+    error_message = "Must be a valid semver version, optionally v-prefixed (e.g., 1.2.3 or v1.2.3)."
+  }
+}
+
 variable "helm_dcgm_exporter_version" {
   description = "NVIDIA DCGM Exporter Helm chart version"
   type        = string
