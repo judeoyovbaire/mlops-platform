@@ -7,48 +7,6 @@
 # only one replica exists.
 
 ---
-# MLflow Tracking Server
-# Maintains experiment tracking availability during updates
-apiVersion: policy/v1
-kind: PodDisruptionBudget
-metadata:
-  name: mlflow-pdb
-  namespace: mlflow
-spec:
-  maxUnavailable: 1
-  selector:
-    matchLabels:
-      app: mlflow
-
----
-# Argo Workflows Controller
-# Ensures workflow orchestration remains available
-apiVersion: policy/v1
-kind: PodDisruptionBudget
-metadata:
-  name: argo-workflow-controller-pdb
-  namespace: argo
-spec:
-  maxUnavailable: 1
-  selector:
-    matchLabels:
-      app: workflow-controller
-
----
-# Argo Server (UI)
-# Keeps workflow UI accessible during maintenance
-apiVersion: policy/v1
-kind: PodDisruptionBudget
-metadata:
-  name: argo-server-pdb
-  namespace: argo
-spec:
-  maxUnavailable: 1
-  selector:
-    matchLabels:
-      app: argo-server
-
----
 # KServe Controller
 # Manages InferenceService deployments
 apiVersion: policy/v1

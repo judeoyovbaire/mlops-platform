@@ -6,7 +6,7 @@
 # deploy role is an admin through an EKS access policy, which the check does
 # not see.
 #
-# mlops, mlflow, argo, monitoring and argocd are excluded because
+# mlops, monitoring and argocd are excluded because
 # network-policies.yaml already defines default-deny-ingress there; generating
 # an object of the same name would give it two owners (Kyverno synchronize and
 # ArgoCD self-heal).
@@ -46,8 +46,6 @@ spec:
                 - kyverno
                 - cert-manager
                 - mlops
-                - mlflow
-                - argo
                 - monitoring
                 - argocd
       generate:

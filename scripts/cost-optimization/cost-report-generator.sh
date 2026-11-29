@@ -92,7 +92,6 @@ generate_aws_report() {
             "Or": [
                 {"Dimensions": {"Key": "SERVICE", "Values": ["Amazon Elastic Kubernetes Service"]}},
                 {"Dimensions": {"Key": "SERVICE", "Values": ["Amazon Elastic Compute Cloud - Compute"]}},
-                {"Dimensions": {"Key": "SERVICE", "Values": ["Amazon Relational Database Service"]}},
                 {"Dimensions": {"Key": "SERVICE", "Values": ["Amazon Simple Storage Service"]}}
             ]
         }' \
@@ -181,11 +180,6 @@ generate_recommendations() {
 - Scale down unused inference services
 - Use autoscaling based on traffic patterns
 - Consider serverless inference for low-traffic models
-
-### 5. Database Optimization
-- Right-size RDS/Cloud SQL instances
-- Enable auto-pause for development databases
-- Use reserved instances for production (up to 60% savings)
 
 ## AWS-Specific Recommendations
 

@@ -1,9 +1,8 @@
 # Secret Generation via AWS Secrets Manager. The random_password values below
 # are also stored in Terraform state.
 #
-# The MLflow database password is not here: RDS manages it
-# (manage_master_user_password, modules/eks/database.tf). The ArgoCD login is
-# the chart's argocd-initial-admin-secret. See docs/secrets-management.md.
+# The ArgoCD login is not here: it is the chart's
+# argocd-initial-admin-secret. See docs/secrets-management.md.
 
 # Grafana admin password: generated once, stored in SSM
 # (modules/aws-platform/monitoring.tf) and in Terraform state.

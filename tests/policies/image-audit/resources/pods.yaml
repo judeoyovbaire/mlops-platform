@@ -3,8 +3,8 @@
 apiVersion: v1
 kind: Pod
 metadata:
-  name: ghcr-pipeline-pod
-  namespace: argo
+  name: ghcr-bench-pod
+  namespace: mlops
 spec:
   containers:
     - name: main

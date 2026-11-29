@@ -104,7 +104,7 @@ repos:
           - -schema-location
           - "https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"
           - -skip
-          - AnalysisTemplate,ClusterPolicy,Rollout,EventBus,EventSource,Sensor,InferenceService,ServiceMonitor,PodMonitor,PrometheusRule
+          - ClusterPolicy,InferenceService,ServiceMonitor,PodMonitor,PrometheusRule
 
       # Run unit tests on commit
       - id: pytest-check

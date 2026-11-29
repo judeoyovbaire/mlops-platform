@@ -9,10 +9,7 @@ built as a signed image), the dashboard generator, and operational checks.
 |--------|---------|
 | `deploy-aws.sh` | Deploy MLOps platform to AWS EKS (`deploy`, `status`, `secrets`, `destroy`) |
 | `destroy-aws.sh` | Tear down AWS infrastructure |
-| `deploy-local.sh` | Deploy the stack to a local Kind cluster |
-| `render-slos.sh` | Render the Sloth SLO sources to PrometheusRules (CI diffs the output) |
 | `test-policies.sh` | Run the Kyverno policy tests in `tests/policies/` |
-| `backup/verify-backups.sh` | Verify RDS and AWS Backup recovery points |
 | `benchmark/llm_bench.py` | LLM serving benchmark against an OpenAI-compatible endpoint |
 | `dashboards/llm_serving_board.py` | Writes the "LLM Serving on GPU" Grafana ConfigMap; `--check` compares it with the committed file |
 | `cost-optimization/` | Cost report generator and idle-resource scanner |

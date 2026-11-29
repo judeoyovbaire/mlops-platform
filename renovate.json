@@ -123,16 +123,6 @@
       "automergeType": "pr"
     },
     {
-      "description": "Group Argo ecosystem Helm charts (argo-cd, argo-workflows, argo-events, argo-rollouts)",
-      "matchManagers": [
-        "custom.regex"
-      ],
-      "matchPackageNames": [
-        "/^argo-/"
-      ],
-      "groupName": "argo-ecosystem"
-    },
-    {
       "description": "Group observability Helm charts (kube-prometheus-stack, loki, tempo, alloy, otel collector, dcgm-exporter)",
       "matchManagers": [
         "custom.regex"

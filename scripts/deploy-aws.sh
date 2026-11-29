@@ -14,7 +14,7 @@ DEFAULT_AWS_REGION="eu-west-1"
 
 print_header "MLOps Platform - AWS EKS Deployment"
 echo -e "${CYAN}Features:${NC}"
-echo "  • Auto-generated secrets (Secrets Manager, RDS-managed for MLflow, SSM for Grafana)"
+echo "  • Auto-generated Grafana password (SSM)"
 echo "  • External Secrets Operator for K8s sync"
 echo "  • No manual password configuration required"
 echo ""
@@ -71,7 +71,7 @@ setup_tfvars() {
 
         cat > "${TF_DIR}/terraform.tfvars" <<EOF
 # MLOps Platform - Terraform Variables
-# All secrets are AUTO-GENERATED (Secrets Manager, RDS-managed, SSM for Grafana)
+# The Grafana password is AUTO-GENERATED (stored in SSM)
 # No manual password configuration required!
 
 cluster_name = "${CLUSTER_NAME}"
@@ -93,7 +93,7 @@ EOF
 deploy() {
     echo ""
     echo -e "${BLUE}Deploying AWS infrastructure...${NC}"
-    print_warning "This will take approximately 15-20 minutes"
+    print_warning "The previous stack took about 33 minutes; this one has not been timed yet"
     echo ""
 
     cd "${TF_DIR}"
@@ -159,11 +159,11 @@ status() {
 
     echo ""
     echo -e "${BLUE}Access (no public endpoints):${NC}"
-    echo "  make port-forward-mlflow | make port-forward-grafana | make port-forward-argocd"
+    echo "  make port-forward-grafana | make port-forward-argocd | make port-forward-prometheus"
 
     echo ""
     echo -e "${BLUE}Credentials:${NC}"
-    echo "  make secrets-aws   (Grafana: SSM, MLflow DB: RDS-managed, ArgoCD: initial admin secret)"
+    echo "  make secrets-aws   (Grafana: SSM, ArgoCD: initial admin secret)"
 }
 
 # Print platform logins from where each one actually lives
@@ -189,7 +189,7 @@ secrets() {
     trap 'rm -f "${KUBECONFIG}"' EXIT
     aws eks update-kubeconfig --region "${AWS_REGION}" --name "${CLUSTER_NAME}" \
         --kubeconfig "${KUBECONFIG}" >/dev/null 2>&1 \
-        || print_warning "Could not fetch kubeconfig for ${CLUSTER_NAME}; the ArgoCD and MLflow entries will fail"
+        || print_warning "Could not fetch kubeconfig for ${CLUSTER_NAME}; the ArgoCD entry will fail"
 
     echo ""
     echo -e "${CYAN}Grafana admin password (SSM):${NC}"
@@ -199,11 +199,6 @@ secrets() {
     echo ""
     echo -e "${CYAN}ArgoCD admin password (user: admin):${NC}"
     kubectl -n argocd get secret argocd-initial-admin-secret \
-        -o jsonpath='{.data.password}' 2>/dev/null | base64 --decode 2>/dev/null && echo "" || print_error "Not found"
-
-    echo ""
-    echo -e "${CYAN}MLflow DB password (RDS-managed, copied to mlflow/mlflow-postgres):${NC}"
-    kubectl -n mlflow get secret mlflow-postgres \
         -o jsonpath='{.data.password}' 2>/dev/null | base64 --decode 2>/dev/null && echo "" || print_error "Not found"
 
     echo ""

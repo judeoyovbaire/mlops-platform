@@ -52,7 +52,7 @@ variable "vpc_cidr" {
 }
 
 variable "enable_kms_encryption" {
-  description = "Enable customer-managed KMS encryption for S3, RDS, and SSM"
+  description = "Enable customer-managed KMS encryption for S3, ECR and CloudWatch Logs"
   type        = bool
   default     = true
 }
@@ -188,65 +188,6 @@ variable "gpu_desired_size" {
   default     = 0
 }
 
-# MLflow database
-variable "mlflow_db_instance_class" {
-  description = "Instance class for MLflow RDS"
-  type        = string
-  default     = "db.t3.small"
-
-  validation {
-    condition     = can(regex("^db\\.[a-z0-9]+\\.[a-z0-9]+$", var.mlflow_db_instance_class))
-    error_message = "Must be a valid RDS instance class (e.g., db.t3.small, db.r5.large)."
-  }
-}
-
-variable "mlflow_db_allocated_storage" {
-  description = "Allocated storage for MLflow RDS in GB"
-  type        = number
-  default     = 20
-}
-
-variable "mlflow_db_max_allocated_storage" {
-  description = "Maximum allocated storage for MLflow RDS autoscaling in GB"
-  type        = number
-  default     = 100
-}
-
-variable "mlflow_db_engine_version" {
-  description = "PostgreSQL engine version for MLflow RDS"
-  type        = string
-  default     = "15"
-}
-
-variable "mlflow_db_skip_final_snapshot" {
-  description = "Skip final snapshot when destroying RDS (set to true only for dev)"
-  type        = bool
-  default     = false
-}
-
-variable "mlflow_db_backup_retention_period" {
-  description = "Number of days to retain automated backups (0 to disable, 7+ recommended for production)"
-  type        = number
-  default     = 7
-
-  validation {
-    condition     = var.mlflow_db_backup_retention_period >= 0 && var.mlflow_db_backup_retention_period <= 35
-    error_message = "Backup retention period must be between 0 and 35 days."
-  }
-}
-
-variable "mlflow_db_deletion_protection" {
-  description = "Enable deletion protection for RDS (recommended for production)"
-  type        = bool
-  default     = true
-}
-
-variable "mlflow_db_multi_az" {
-  description = "Enable Multi-AZ deployment for RDS high availability"
-  type        = bool
-  default     = false
-}
-
 # Cluster access
 variable "cluster_admin_arns" {
   description = "List of IAM ARNs to grant cluster admin access"
@@ -258,24 +199,6 @@ variable "enable_cluster_creator_admin_permissions" {
   description = "Enable cluster admin permissions for the identity that creates the cluster"
   type        = bool
   default     = true
-}
-
-# AWS Backup
-variable "enable_aws_backup" {
-  description = "Enable AWS Backup for RDS and other resources"
-  type        = bool
-  default     = true
-}
-
-variable "backup_retention_days" {
-  description = "Number of days to retain backups in AWS Backup"
-  type        = number
-  default     = 30
-
-  validation {
-    condition     = var.backup_retention_days >= 1 && var.backup_retention_days <= 365
-    error_message = "Backup retention days must be between 1 and 365."
-  }
 }
 
 # VPC Flow Logs

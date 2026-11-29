@@ -263,6 +263,16 @@ harness image first, then the application layer (pipelines, components,
 examples, workflows, tests), then the infrastructure (Helm releases, RDS,
 buckets, roles, manifests, dashboards, rules).
 
+Decided in the infrastructure step. External Secrets stays: the Slack and
+Grafana Cloud secrets remain its optional consumers, and only the Hugging
+Face token ExternalSecret left, with the pipeline it served. The rule that
+required MLflow lineage annotations became a rule that requires a pinned
+model revision (`mlops.io/hf-revision`, a full commit SHA). The SLO rules
+and the local Kind setup left too, and so did the KServe
+ClusterServingRuntimes release: the vLLM InferenceServices bring their own
+container and select no runtime. ADR-013 is marked superseded with the
+three records named above, since the drift library it kept is gone as well.
+
 ## References
 
 - Review notes, October 2026: synthesis and recommendation (section 4), codebase

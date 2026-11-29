@@ -1,8 +1,8 @@
 # ArgoCD Application: the platform's Kubernetes baseline.
 #
 # Manages everything under infrastructure/kubernetes/ (governance policies,
-# SLOs, PDBs, quotas, progressive-delivery templates, Argo Events,
-# monitoring rules, dashboards) as a GitOps-synced unit, and is their only
+# network policies, PDBs, quotas, scrape configs, alert rules, dashboards)
+# as a GitOps-synced unit, and is their only
 # owner (ADR-017 decision 6). Terraform applies this Application and waits
 # for Synced/Healthy (modules/aws-platform/gitops-baseline.tf); from then on
 # the platform surface is continuously reconciled from Git.

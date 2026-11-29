@@ -6,19 +6,13 @@
         validate lint format test test-unit test-cov clean deps \
         terraform-init terraform-plan terraform-apply terraform-destroy \
         terraform-init-aws terraform-plan-aws terraform-apply-aws terraform-destroy-aws \
-        port-forward-mlflow port-forward-argocd port-forward-grafana port-forward-prometheus \
-        port-forward-argo-wf port-forward-argo-rollouts \
-        deploy-local destroy-local status-local
+        port-forward-argocd port-forward-grafana port-forward-prometheus \
+        logs-argocd
 
 # Default target
 help:
 	@echo "MLOps Platform - Commands"
 	@echo "========================="
-	@echo ""
-	@echo "Local Development:"
-	@echo "  make deploy-local       - Deploy to local Kind cluster (core services only, no monitoring)"
-	@echo "  make status-local       - Check local cluster status"
-	@echo "  make destroy-local      - Destroy local Kind cluster"
 	@echo ""
 	@echo "Quick Deployment (AWS default):"
 	@echo "  make deploy             - Deploy to AWS EKS (default)"
@@ -43,10 +37,9 @@ help:
 	@echo "  make test               - Run tests"
 	@echo ""
 	@echo "Development (after deployment):"
-	@echo "  make port-forward-mlflow    - Forward MLflow to localhost:5000"
-	@echo "  make port-forward-argocd    - Forward ArgoCD to localhost:8080"
-	@echo "  make port-forward-grafana   - Forward Grafana to localhost:3000"
-	@echo "  make port-forward-argo-wf   - Forward Argo Workflows to localhost:2746"
+	@echo "  make port-forward-argocd     - Forward ArgoCD to localhost:8080"
+	@echo "  make port-forward-grafana    - Forward Grafana to localhost:3000"
+	@echo "  make port-forward-prometheus - Forward Prometheus to localhost:9090"
 	@echo ""
 	@echo "Utilities:"
 	@echo "  make clean              - Clean generated files"
@@ -159,21 +152,11 @@ test-cov:
 
 # Development (post-deployment)
 
-port-forward-mlflow:
-	@echo "Forwarding MLflow to localhost:5000..."
-	@echo "Access MLflow at http://localhost:5000"
-	$(KUBECTL) port-forward svc/mlflow 5000:5000 -n mlflow
-
 port-forward-argocd:
 	@echo "Forwarding ArgoCD to localhost:8080..."
 	@echo "Access ArgoCD at https://localhost:8080"
 	@echo "Password: $$($(KUBECTL) -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 --decode 2>/dev/null || echo 'Check secrets')"
 	$(KUBECTL) port-forward svc/argocd-server 8080:443 -n argocd
-
-port-forward-argo-wf:
-	@echo "Forwarding Argo Workflows to localhost:2746..."
-	@echo "Access Argo Workflows at http://localhost:2746"
-	$(KUBECTL) port-forward svc/argo-workflows-server 2746:2746 -n argo
 
 port-forward-grafana:
 	@echo "Forwarding Grafana to localhost:3000..."
@@ -186,11 +169,6 @@ port-forward-prometheus:
 	@echo "Forwarding Prometheus to localhost:9090..."
 	@echo "Access Prometheus at http://localhost:9090"
 	$(KUBECTL) port-forward svc/prometheus-kube-prometheus-prometheus 9090:9090 -n monitoring
-
-port-forward-argo-rollouts:
-	@echo "Forwarding Argo Rollouts Dashboard to localhost:3100..."
-	@echo "Access Argo Rollouts Dashboard at http://localhost:3100"
-	$(KUBECTL) port-forward svc/argo-rollouts-dashboard 3100:3100 -n argo-rollouts
 
 # Utilities
 
@@ -205,22 +183,5 @@ clean:
 	rm -f $(TERRAFORM_DIR_AWS)/tfplan
 	@echo "Clean complete"
 
-logs-mlflow:
-	$(KUBECTL) logs -f deployment/mlflow -n mlflow
-
 logs-argocd:
 	$(KUBECTL) logs -f deployment/argocd-server -n argocd
-
-# Local Development (Kind cluster)
-
-deploy-local:
-	@echo "Deploying MLOps Platform to local Kind cluster..."
-	./scripts/deploy-local.sh deploy
-
-status-local:
-	@echo "Checking local Kind cluster status..."
-	./scripts/deploy-local.sh status
-
-destroy-local:
-	@echo "Destroying local Kind cluster..."
-	./scripts/deploy-local.sh destroy

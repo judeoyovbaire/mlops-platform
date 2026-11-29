@@ -47,17 +47,7 @@ output "public_subnets" {
   value       = module.vpc.public_subnets
 }
 
-# MLflow outputs
-output "mlflow_s3_bucket" {
-  description = "S3 bucket for MLflow artifacts"
-  value       = aws_s3_bucket.mlflow_artifacts.id
-}
-
-output "argo_artifacts_s3_bucket" {
-  description = "S3 bucket for Argo Workflows artifacts"
-  value       = aws_s3_bucket.argo_artifacts.id
-}
-
+# Observability storage outputs
 output "loki_s3_bucket" {
   description = "S3 bucket for Loki logs"
   value       = aws_s3_bucket.loki_logs.id
@@ -78,29 +68,9 @@ output "tempo_irsa_role_arn" {
   value       = module.tempo_irsa.arn
 }
 
-output "mlflow_irsa_role_arn" {
-  description = "IAM role ARN for MLflow IRSA"
-  value       = module.mlflow_irsa.arn
-}
-
 output "aws_lb_controller_irsa_role_arn" {
   description = "IAM role ARN for AWS Load Balancer Controller IRSA"
   value       = module.aws_lb_controller_irsa.arn
-}
-
-output "mlflow_db_endpoint" {
-  description = "Endpoint for MLflow RDS database"
-  value       = aws_db_instance.mlflow.endpoint
-}
-
-output "mlflow_db_name" {
-  description = "Database name for MLflow"
-  value       = aws_db_instance.mlflow.db_name
-}
-
-output "mlflow_db_secret_arn" {
-  description = "ARN of the Secrets Manager secret for MLflow database password (auto-managed by RDS)"
-  value       = aws_db_instance.mlflow.master_user_secret[0].secret_arn
 }
 
 # Kubeconfig command
@@ -157,10 +127,8 @@ output "access_info" {
       aws eks update-kubeconfig --region ${data.aws_region.current.region} --name ${module.eks.cluster_name}
 
     Service URLs (after port-forwarding):
-      MLflow:         http://localhost:5000
       ArgoCD:         http://localhost:8080
       Grafana:        http://localhost:3000
-      Argo Workflows: http://localhost:2746
 
     ECR Repository: ${aws_ecr_repository.models.repository_url}
   EOT

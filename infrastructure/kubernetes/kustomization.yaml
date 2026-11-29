@@ -3,7 +3,6 @@ kind: Kustomization
 
 resources:
   - monitoring.yaml
-  - argo-memoize-rbac.yaml
   - network-policies.yaml
   - pod-disruption-budgets.yaml
   - resource-quotas.yaml
@@ -11,12 +10,5 @@ resources:
   - governance/image-signature-policy.yaml
   - governance/immutable-image-tags-policy.yaml
   - governance/default-networkpolicy.yaml
-  # Pre-rendered Sloth SLOs (ADR-016) - sources in slo/, rendered rules ship
-  - slo/
-  - dashboards/mlops-overview-dashboard.yaml
   - dashboards/cloud-cost-dashboard.yaml
-  - dashboards/progressive-delivery-dashboard.yaml
   - dashboards/gpu-dashboard.yaml
-  - dashboards/ml-pipeline-dashboard.yaml
-  - progressive-delivery/
-  - argo-events/

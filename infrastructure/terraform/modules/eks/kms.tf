@@ -2,7 +2,7 @@
 resource "aws_kms_key" "mlops" {
   count = var.enable_kms_encryption ? 1 : 0
 
-  description             = "KMS key for MLOps platform encryption (S3, RDS, SSM)"
+  description             = "KMS key for MLOps platform encryption (S3, ECR, CloudWatch Logs)"
   deletion_window_in_days = 7
   enable_key_rotation     = true
 
@@ -16,21 +16,6 @@ resource "aws_kms_key" "mlops" {
           AWS = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:root"
         }
         Action   = "kms:*"
-        Resource = "*"
-      },
-      {
-        Sid    = "Allow RDS Service"
-        Effect = "Allow"
-        Principal = {
-          Service = "rds.amazonaws.com"
-        }
-        Action = [
-          "kms:Encrypt",
-          "kms:Decrypt",
-          "kms:ReEncrypt*",
-          "kms:GenerateDataKey*",
-          "kms:DescribeKey"
-        ]
         Resource = "*"
       },
       {

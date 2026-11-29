@@ -56,14 +56,13 @@ a degraded version automatically. That loop is reproducible from tag
 The vLLM path got its first evidence on 2026-11-29
 ([session notes](docs/evidence/session-2026-11-29/README.md)): the benchmark above,
 GPU and request telemetry from a live spot node, and a route allowlist in front of
-vLLM checked from another namespace. The classic loop (sklearn pipeline, MLflow
-registry, MLServer) is being removed
-([ADR-017, addendum](docs/adr/017-pivot-to-llm-inference-on-eks.md)): its
-pipelines, transformer, examples and tests left `main` on 2026-11-29 and are
+vLLM checked from another namespace. The whole classic loop (sklearn pipeline,
+MLflow registry and its database, MLServer, Argo Workflows, Events and
+Rollouts) left `main` on 2026-11-29
+([ADR-017, addendum](docs/adr/017-pivot-to-llm-inference-on-eks.md)) and is
 preserved at tag
-[`classic-loop-final`](https://github.com/judeoyovbaire/mlops-platform/tree/classic-loop-final);
-MLflow, its database and the Argo controllers are still installed and leave
-next. The earlier multi-cloud version is preserved at tag
+[`classic-loop-final`](https://github.com/judeoyovbaire/mlops-platform/tree/classic-loop-final).
+The earlier multi-cloud version is preserved at tag
 [`v1-classic-mlops`](https://github.com/judeoyovbaire/mlops-platform/tree/v1-classic-mlops).
 
 ## Architecture
@@ -73,9 +72,9 @@ graph LR
     CI[GitHub Actions<br/>OIDC, no static keys] -->|terraform apply| TF[Terraform]
     CI -->|build, sign, attest| GHCR[(GHCR images)]
     TF --> EKS[EKS cluster]
-    TF --> HELM[Controllers via Helm<br/>Karpenter, KServe, Kyverno,<br/>ArgoCD, Prometheus, Argo]
+    TF --> HELM[Controllers via Helm<br/>Karpenter, KServe, Kyverno,<br/>ArgoCD, Prometheus, KEDA]
     TF -->|applies and waits for health| ARGO[ArgoCD platform-baseline]
-    ARGO -->|owns infrastructure/kubernetes| POL[Policies, quotas,<br/>SLO rules, dashboards]
+    ARGO -->|owns infrastructure/kubernetes| POL[Policies, quotas,<br/>alert rules, dashboards]
     EKS --> KARP[Karpenter GPU pool<br/>g5 / A10G spot]
     KARP --> VLLM[vLLM on KServe]
     GHCR -->|signature verified by Kyverno| PIPE[Benchmark harness<br/>image llm-bench]
@@ -85,9 +84,9 @@ graph LR
 
 | Layer | What runs | Where it is defined |
 |---|---|---|
-| Cluster | EKS, VPC, RDS, S3, KMS, IRSA roles | `infrastructure/terraform/modules/eks` |
+| Cluster | EKS, VPC, S3, KMS, IRSA roles | `infrastructure/terraform/modules/eks` |
 | Platform | Helm releases, namespaces, Karpenter pools, Kyverno policies | `infrastructure/terraform/modules/aws-platform` |
-| Baseline | Governance and network policies, quotas, PDBs, SLO rules, dashboards | `infrastructure/kubernetes`, synced by ArgoCD |
+| Baseline | Governance and network policies, quotas, PDBs, alert rules, dashboards | `infrastructure/kubernetes`, synced by ArgoCD |
 | Serving | vLLM InferenceServices, benchmark harness | `examples/llm-inference`, `scripts/benchmark` |
 | Supply chain | Build, keyless signing, provenance, scanners | `.github/workflows` |
 
@@ -95,7 +94,7 @@ graph LR
 
 What is enforced:
 
-- In the `mlops` and `argo` namespaces, images under
+- In the `mlops` namespace, images under
   `ghcr.io/judeoyovbaire/mlops-platform/*` must carry a keyless Cosign signature
   from this repository's build workflow on `main`
   ([ADR-008](docs/adr/008-supply-chain-security.md)). Builds attach SLSA v1
@@ -113,7 +112,6 @@ Known gaps, tracked openly:
 
 - NetworkPolicies are written but not enforced: the VPC CNI network policy agent
   is not enabled yet.
-- In-cluster access to MLflow is unauthenticated until MLflow is removed.
 - The signed-image path has one subject, the benchmark harness image
   (`llm-bench`), and no manifest on `main` runs it in the cluster yet; the
   in-cluster benchmark Job is the next change.

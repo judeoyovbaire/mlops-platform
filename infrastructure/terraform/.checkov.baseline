@@ -64,39 +64,11 @@
             ]
         },
         {
-            "file": "/modules/eks/database.tf",
-            "findings": [
-                {
-                    "resource": "module.eks.aws_db_instance.mlflow",
-                    "check_ids": [
-                        "CKV2_AWS_30",
-                        "CKV2_AWS_60",
-                        "CKV_AWS_118",
-                        "CKV_AWS_129",
-                        "CKV_AWS_157",
-                        "CKV_AWS_161",
-                        "CKV_AWS_226",
-                        "CKV_AWS_293",
-                        "CKV_AWS_354"
-                    ]
-                }
-            ]
-        },
-        {
             "file": "/modules/eks/storage.tf",
             "findings": [
                 {
                     "resource": "module.eks.aws_s3_bucket.loki_logs",
                     "check_ids": [
-                        "CKV2_AWS_62",
-                        "CKV_AWS_144",
-                        "CKV_AWS_18"
-                    ]
-                },
-                {
-                    "resource": "module.eks.aws_s3_bucket.mlflow_artifacts",
-                    "check_ids": [
-                        "CKV2_AWS_61",
                         "CKV2_AWS_62",
                         "CKV_AWS_144",
                         "CKV_AWS_18"
@@ -120,14 +92,6 @@
                     "resource": "module.eks.aws_s3_bucket_lifecycle_configuration.tempo_traces",
                     "check_ids": [
                         "CKV_AWS_300"
-                    ]
-                },
-                {
-                    "resource": "module.eks.aws_s3_bucket.argo_artifacts",
-                    "check_ids": [
-                        "CKV2_AWS_62",
-                        "CKV_AWS_144",
-                        "CKV_AWS_18"
                     ]
                 }
             ]

@@ -124,31 +124,11 @@ variable "helm_argocd_version" {
 }
 
 variable "helm_kserve_version" {
-  description = "KServe Helm chart version (kserve-crd, kserve-resources, kserve-runtime-configs)"
+  description = "KServe Helm chart version (kserve-crd, kserve-resources)"
   type        = string
 
   validation {
     condition     = can(regex("^v?[0-9]+\\.[0-9]+\\.[0-9]+$", var.helm_kserve_version))
-    error_message = "Must be a valid semver version, optionally v-prefixed (e.g., 1.2.3 or v1.2.3)."
-  }
-}
-
-variable "helm_mlflow_version" {
-  description = "MLflow Helm chart version"
-  type        = string
-
-  validation {
-    condition     = can(regex("^v?[0-9]+\\.[0-9]+\\.[0-9]+$", var.helm_mlflow_version))
-    error_message = "Must be a valid semver version, optionally v-prefixed (e.g., 1.2.3 or v1.2.3)."
-  }
-}
-
-variable "helm_argo_workflows_version" {
-  description = "Argo Workflows Helm chart version"
-  type        = string
-
-  validation {
-    condition     = can(regex("^v?[0-9]+\\.[0-9]+\\.[0-9]+$", var.helm_argo_workflows_version))
     error_message = "Must be a valid semver version, optionally v-prefixed (e.g., 1.2.3 or v1.2.3)."
   }
 }
@@ -259,30 +239,6 @@ variable "cluster_endpoint_public_access_cidrs" {
 }
 
 # Slack Notifications
-
-variable "helm_argo_rollouts_version" {
-  description = "Argo Rollouts Helm chart version"
-  type        = string
-  # renovate: datasource=helm depName=argo-rollouts registryUrl=https://argoproj.github.io/argo-helm
-  default = "2.43.12"
-
-  validation {
-    condition     = can(regex("^v?[0-9]+\\.[0-9]+\\.[0-9]+$", var.helm_argo_rollouts_version))
-    error_message = "Must be a valid semver version, optionally v-prefixed (e.g., 1.2.3 or v1.2.3)."
-  }
-}
-
-variable "helm_argo_events_version" {
-  description = "Argo Events Helm chart version"
-  type        = string
-  # renovate: datasource=helm depName=argo-events registryUrl=https://argoproj.github.io/argo-helm
-  default = "2.4.28"
-
-  validation {
-    condition     = can(regex("^v?[0-9]+\\.[0-9]+\\.[0-9]+$", var.helm_argo_events_version))
-    error_message = "Must be a valid semver version, optionally v-prefixed (e.g., 1.2.3 or v1.2.3)."
-  }
-}
 
 variable "helm_opencost_version" {
   description = "OpenCost Helm chart version"

@@ -6,9 +6,10 @@ procedure on the project's own account (183590992229, eu-west-1). It was
 written from the first dry run on 2026-11-01 and confirmed by a clean cycle the
 same evening; both are recorded at the end.
 
-**Requires** PRs #121, #122 and #123 on `main` (the dry-run fixes; #123 moves
-Argo artifacts to S3 and fixes MLflow memory). Without them the deploy fails as
-described in the last section.
+The dry-run fixes (PRs #121, #122 and #123) are on `main`. The dry run and
+the sessions up to 2026-11-29 also deployed RDS, MLflow and the Argo
+controllers, which have since left `main`; the dated records below mention
+them as they were.
 
 ## Guardrails that are always on
 
@@ -75,12 +76,13 @@ What the run does, after the validation jobs it waits on:
 | Step | What happens | First dry run |
 |---|---|---|
 | Terraform Plan (AWS) | Plans only `module.eks` while no cluster exists | about 1 min |
-| Stage 1 (EKS) | VPC, NAT, EKS 1.37, managed node groups, RDS, S3, KMS, IRSA, access entries | VPC and EKS 12 min; RDS 8 min more (the first attempt stopped at RDS) |
-| Stage 2 (Kubernetes) | Controllers via Helm, then the ArgoCD `platform-baseline` Application and its gate (Synced and Healthy, capped at about 21 minutes), then MLflow | 17 min, about 11 of them the gate waiting on an OOMKilled ArgoCD controller; expect 6 to 8 min with #122 |
+| Stage 1 (EKS) | VPC, NAT, EKS 1.37, managed node groups, S3, KMS, IRSA, access entries | VPC and EKS 12 min; RDS, since removed, 8 min more (the first attempt stopped at RDS) |
+| Stage 2 (Kubernetes) | Controllers via Helm, then the ArgoCD `platform-baseline` Application and its gate (Synced and Healthy, capped at about 21 minutes) | 17 min, about 11 of them the gate waiting on an OOMKilled ArgoCD controller; expect 6 to 8 min with #122 |
 
 The clean cycle took 33 minutes from dispatch: about 13 for queueing and the
-validation jobs, 11 for Stage 1 and 7.5 for Stage 2. Allow 45 minutes; a wait
-behind a push run comes on top.
+validation jobs, 11 for Stage 1 and 7.5 for Stage 2. Those timings include
+RDS, MLflow and the Argo controllers; a deploy without them has not been
+timed yet. Allow 45 minutes; a wait behind a push run comes on top.
 
 ### Cancel or recover
 
@@ -119,12 +121,10 @@ Your IAM Identity Center admin role has a cluster-admin access entry
    ```
    For any crash loop, check `lastState.terminated.reason` first; two of the
    first session's failures were `OOMKilled`.
-3. **Event bus.** `kubectl -n argo-events get pods` shows the three
-   `eventbus-default-stan-*` pods Running, not just the EventBus `Healthy`.
-4. **Nodes.** `kubectl get nodeclaims`. A Karpenter node that nobody asked for
+3. **Nodes.** `kubectl get nodeclaims`. A Karpenter node that nobody asked for
    is a sizing problem; on 2026-11-01 the Loki chunks cache (9830Mi request)
    pulled in an on-demand r6a.large (JDH-418).
-5. **Kyverno failures.** If `KyvernoPolicyViolations` is firing, save the
+4. **Kyverno failures.** If `KyvernoPolicyViolations` is firing, save the
    breakdown before teardown (JDH-434). In Prometheus:
    `sum by (policy_name, rule_name, policy_validation_mode, rule_execution_cause, resource_kind, resource_namespace) (kyverno_policy_results_total{rule_result="fail"})`.
    Only `enforce` with cause `admission_request` is a request Kyverno
@@ -147,8 +147,7 @@ dispatch (rule 6 above). Before dispatching, `gh pr list` must show no open PR
 that can still automerge.
 
 **The session ran on 2026-11-21.** Results and captured output:
-`docs/evidence/session-2026-11-21/README.md`. The steps below stay as the
-template for the next CPU session.
+`docs/evidence/session-2026-11-21/README.md`.
 
 Working order, with the ticket each step closes. Capture the command output
 for the evidence PR as you go.
@@ -159,7 +158,7 @@ for the evidence PR as you go.
    apply and 404 after it (the lock leaves a delete marker and a noncurrent
    version behind, which the phase 2 lifecycle rule will expire). JDH-422
    phase 2, first half.
-2. **Platform** (the four checks above), then:
+2. **Platform** (the checks above, which then included an event-bus check), then:
    - Nothing Pending in `monitoring`; `loki` Running without a cache pod and
      without an unrequested node (JDH-418). `kubectl -n monitoring get pods
      -l app.kubernetes.io/name=alloy -o jsonpath='{.items[*].spec.securityContext.runAsUser}'`
@@ -275,9 +274,8 @@ applied and `llm_bench.py` running:
    CPU requests next to the vLLM pod's 3.05.
 2. Prometheus targets: `serviceMonitor/monitoring/dcgm-exporter`,
    `scrapeConfig/monitoring/vllm-inference` and
-   `serviceMonitor/monitoring/karpenter` are UP; `kserve-inference` has no
-   target for the vLLM pods (the `mlops.io/serving-runtime` label reached the
-   pod).
+   `serviceMonitor/monitoring/karpenter` are UP (the vLLM target exists
+   only if the `mlops.io/serving-runtime` label reached the pod).
 3. Series exist, with the labels the rules use:
    `DCGM_FI_DEV_GPU_UTIL_RATIO` (`hostname`, `gpu`, and `pod`/`namespace` of
    the vLLM pod, not of the exporter), `DCGM_FI_DEV_FB_CAPACITY_BYTES`,
@@ -389,9 +387,9 @@ Lessons from the 2026-11-29 session:
 
 Commit results on a branch and open a PR before teardown (`main` rejects
 direct pushes): benchmark output under `examples/llm-inference/results/`, plus
-startup times, kernel lines and the session's cost. Screenshots and
-AnalysisRun YAML go under `docs/evidence/`. Whatever is read live and
-matters goes into a file at the time: the Kyverno failure breakdown (check 5
+startup times, kernel lines and the session's cost. Screenshots go under
+`docs/evidence/`. Whatever is read live and
+matters goes into a file at the time: the Kyverno failure breakdown (check 4
 above), Karpenter log lines, the Prometheus target list with the workloads up.
 
 ## Teardown
@@ -446,7 +444,6 @@ aws ec2 describe-addresses --query 'length(Addresses)'
 aws elbv2 describe-load-balancers --query 'length(LoadBalancers)'
 aws ec2 describe-volumes --query 'length(Volumes)'
 aws ec2 describe-network-interfaces --query 'length(NetworkInterfaces)'
-aws rds describe-db-instances --query 'length(DBInstances)'
 aws eks list-clusters --query 'length(clusters)'
 aws ec2 describe-vpcs --filters Name=is-default,Values=false --query 'length(Vpcs)'
 aws secretsmanager list-secrets --query 'length(SecretList)'

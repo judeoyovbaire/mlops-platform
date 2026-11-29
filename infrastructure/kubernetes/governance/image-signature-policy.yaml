@@ -1,5 +1,5 @@
 # Kyverno ClusterPolicy: Enforce Cosign image signature verification
-# Requires all container images in mlops/argo namespaces to be signed
+# Requires this repository's container images in the mlops namespace to be signed
 # via Sigstore keyless signing (GitHub Actions OIDC)
 ---
 apiVersion: kyverno.io/v1
@@ -12,8 +12,8 @@ metadata:
     policies.kyverno.io/severity: high
     policies.kyverno.io/subject: Pod
     policies.kyverno.io/description: >-
-      Verifies that all container images in the mlops and argo namespaces
-      are signed using Cosign keyless signing via Sigstore. Images must be
+      Verifies that this repository's container images in the mlops
+      namespace are signed using Cosign keyless signing via Sigstore. Images must be
       signed by judeoyovbaire/mlops-platform's build-sign-publish workflow on main (GitHub OIDC).
 spec:
   validationFailureAction: Enforce
@@ -34,7 +34,6 @@ spec:
                 - Pod
               namespaces:
                 - mlops
-                - argo
       verifyImages:
         # Trust root pinned to THIS repo's signing workflow on main. The old
         # values (ghcr.io/*/mlops-platform/* + a .* subject regex) admitted an
@@ -84,7 +83,6 @@ spec:
                 - Pod
               namespaces:
                 - mlops
-                - argo
       validate:
         message: >-
           Container image {{ request.object.spec.containers[].image }} is not from

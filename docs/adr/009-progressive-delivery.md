@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted; superseded in part by [ADR-016](016-rawdeployment-canary-and-observability.md): the Rollout was deleted, Argo Rollouts runs only AnalysisRuns, and RawDeployment has no traffic shifting. The rest of this record is kept as history.
+Superseded by [ADR-017](017-pivot-to-llm-inference-on-eks.md) (addendum 2026-11-29): removed from `main`, preserved at tag `classic-loop-final`. Previously: Accepted; superseded in part by [ADR-016](016-rawdeployment-canary-and-observability.md): the Rollout was deleted, Argo Rollouts runs only AnalysisRuns, and RawDeployment has no traffic shifting. The rest of this record is kept as history.
 
 ## Context
 

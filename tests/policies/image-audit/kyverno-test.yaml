@@ -18,7 +18,7 @@ results:
   - policy: audit-unsigned-images
     rule: audit-external-images
     kind: Pod
-    resources: [ghcr-pipeline-pod]
+    resources: [ghcr-bench-pod]
     result: pass
   - policy: audit-unsigned-images
     rule: audit-external-images
