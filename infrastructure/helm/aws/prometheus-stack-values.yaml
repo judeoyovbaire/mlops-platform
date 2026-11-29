@@ -208,44 +208,20 @@ prometheus:
     retention: 15d
     retentionSize: "45GB"
 
-    # Scrape configs for MLOps components
-    additionalScrapeConfigs:
-      # MLflow metrics
-      - job_name: 'mlflow'
-        kubernetes_sd_configs:
-          - role: pod
-            namespaces:
-              names:
-                - mlflow
-        relabel_configs:
-          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
-            action: keep
-            regex: true
-          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_path]
-            action: replace
-            target_label: __metrics_path__
-            regex: (.+)
-          - source_labels: [__address__, __meta_kubernetes_pod_annotation_prometheus_io_port]
-            action: replace
-            regex: ([^:]+)(?::\d+)?;(\d+)
-            replacement: $1:$2
-            target_label: __address__
-
-      # KServe predictors are scraped by the kserve-inference (MLServer,
-      # :8082) and vllm-inference (:8080) ScrapeConfigs in
-      # infrastructure/kubernetes/monitoring.yaml. The pod job that was here
-      # scraped :8080/metrics on any predictor with that port declared: on
-      # 2026-11-29 it produced a second copy of every vllm: series without
-      # the inference_service label, which doubled the token rates on the
-      # LLM serving board. Transformer pods (KServe SDK, /metrics on 8080)
-      # are scraped by nothing now; add a ScrapeConfig if their metrics are
-      # wanted.
-
-      # Argo Workflows controller metrics come from the ServiceMonitor in
-      # infrastructure/kubernetes/monitoring.yaml (Service
-      # argo-workflows-workflow-controller, port metrics). The chart's pods
-      # carry no prometheus.io/scrape annotation, so an annotation-based pod
-      # job here matched nothing.
+    # No additionalScrapeConfigs: every scrape is a ServiceMonitor or
+    # ScrapeConfig (infrastructure/kubernetes/monitoring.yaml, chart values).
+    # Two pod jobs lived here until 2026-11-29. The annotation-based mlflow
+    # job matched nothing, and MLflow has no /metrics endpoint anyway
+    # (JDH-430). The kserve job scraped :8080/metrics on any predictor with
+    # that port declared and produced a second copy of every vllm: series
+    # without the inference_service label, which doubled the token rates on
+    # the LLM serving board. Transformer pods (KServe SDK, /metrics on 8080)
+    # are scraped by nothing now; add a ScrapeConfig if their metrics are
+    # wanted.
+    #
+    # Argo Workflows controller metrics come from the ServiceMonitor in
+    # infrastructure/kubernetes/monitoring.yaml (Service
+    # argo-workflows-workflow-controller, port metrics).
 
     # Storage configuration
     storageSpec:
@@ -353,15 +329,8 @@ additionalPrometheusRulesMap:
 
       - name: mlops.mlflow
         rules:
-          - alert: MLflowDown
-            expr: up{job="mlflow"} == 0
-            for: 2m
-            labels:
-              severity: critical
-            annotations:
-              summary: "MLflow tracking server is down"
-              description: "MLflow has been unreachable for 2 minutes"
-
+          # MLflowDown lives in infrastructure/kubernetes/monitoring.yaml
+          # (one definition, on the Deployment's availability; JDH-430).
           - alert: MLflowHighMemory
             expr: container_memory_usage_bytes{namespace="mlflow"} / container_spec_memory_limit_bytes{namespace="mlflow"} > 0.9
             for: 5m

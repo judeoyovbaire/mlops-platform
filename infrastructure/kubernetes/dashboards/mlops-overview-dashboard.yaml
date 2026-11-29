@@ -479,7 +479,7 @@ data:
           "pluginVersion": "10.0.0",
           "targets": [
             {
-              "expr": "up{job=\"mlflow\"}",
+              "expr": "kube_deployment_status_replicas_available{namespace=\"mlflow\", deployment=\"mlflow\"} > bool 0 or vector(0)",
               "legendFormat": "MLflow",
               "refId": "A"
             },
@@ -489,12 +489,12 @@ data:
               "refId": "B"
             },
             {
-              "expr": "up{job=\"argocd-server\"}",
+              "expr": "kube_deployment_status_replicas_available{namespace=\"argocd\", deployment=\"argocd-server\"} > bool 0 or vector(0)",
               "legendFormat": "ArgoCD",
               "refId": "C"
             },
             {
-              "expr": "up{job=\"argo-workflows\"}",
+              "expr": "up{job=\"argo-workflows-workflow-controller\"}",
               "legendFormat": "Argo Workflows",
               "refId": "D"
             }

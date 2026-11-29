@@ -499,7 +499,6 @@ The platform includes scrape configuration for metrics collection:
 
 ```yaml
 # infrastructure/kubernetes/monitoring.yaml
-- ServiceMonitor: mlflow                     # MLflow tracking server
 - ScrapeConfig: kserve-inference             # MLServer metrics on :8082
 - ScrapeConfig: vllm-inference               # vLLM /metrics via the pod sidecar
 - ServiceMonitor: karpenter                  # g5 spot price estimates

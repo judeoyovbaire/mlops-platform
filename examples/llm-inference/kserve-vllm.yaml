@@ -19,7 +19,8 @@
 # quay.io because the mlops registry policy (restrict-image-registries,
 # modules/aws-platform/kyverno.tf) does not admit docker.io/nginxinc.
 #
-# Fixes to the never-launched original:
+# First launched on 2026-11-29 (docs/evidence/session-2026-11-29). What
+# changed from the original, which had never run:
 # - nodeSelector matches the Karpenter GPU pool's ACTUAL label
 #   (node-type: gpu; the old role: gpu matched nothing)
 # - no Knative autoscaling annotations - meaningless in RawDeployment

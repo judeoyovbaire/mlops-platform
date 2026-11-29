@@ -1,5 +1,7 @@
 # LLM serving on GPU (JDH-399): vLLM latency, queue and KV cache next to the
 # DCGM series of the GPU underneath and the spot price Karpenter reports.
+# Written by scripts/dashboards/llm_serving_board.py: edit that script, not
+# this file (tests/unit/test_llm_serving_board.py compares the two).
 # Metric names are those of dcgm-exporter 4.9 (ratio and byte units) and vLLM
 # v0.32; tests/unit/test_gpu_metric_names.py fails on any series those
 # versions do not expose, including in comments and panel descriptions.
@@ -31,10 +33,10 @@ data:
             "x": 0,
             "y": 0
           },
-          "id": 1,
           "panels": [],
           "title": "Serving (vLLM)",
-          "type": "row"
+          "type": "row",
+          "id": 1
         },
         {
           "datasource": {
@@ -66,7 +68,6 @@ data:
             "x": 0,
             "y": 1
           },
-          "id": 2,
           "options": {
             "colorMode": "value",
             "graphMode": "area",
@@ -85,7 +86,8 @@ data:
             }
           ],
           "title": "TTFT p50",
-          "type": "stat"
+          "type": "stat",
+          "id": 2
         },
         {
           "datasource": {
@@ -117,7 +119,6 @@ data:
             "x": 4,
             "y": 1
           },
-          "id": 3,
           "options": {
             "colorMode": "value",
             "graphMode": "area",
@@ -136,7 +137,8 @@ data:
             }
           ],
           "title": "TTFT p95",
-          "type": "stat"
+          "type": "stat",
+          "id": 3
         },
         {
           "datasource": {
@@ -175,7 +177,6 @@ data:
             "x": 8,
             "y": 1
           },
-          "id": 4,
           "options": {
             "colorMode": "value",
             "graphMode": "area",
@@ -194,7 +195,8 @@ data:
             }
           ],
           "title": "Requests waiting",
-          "type": "stat"
+          "type": "stat",
+          "id": 4
         },
         {
           "datasource": {
@@ -233,7 +235,6 @@ data:
             "x": 12,
             "y": 1
           },
-          "id": 5,
           "options": {
             "colorMode": "value",
             "graphMode": "area",
@@ -252,7 +253,8 @@ data:
             }
           ],
           "title": "KV cache usage",
-          "type": "stat"
+          "type": "stat",
+          "id": 5
         },
         {
           "datasource": {
@@ -284,7 +286,6 @@ data:
             "x": 16,
             "y": 1
           },
-          "id": 6,
           "options": {
             "colorMode": "value",
             "graphMode": "area",
@@ -303,7 +304,8 @@ data:
             }
           ],
           "title": "Output tokens/s",
-          "type": "stat"
+          "type": "stat",
+          "id": 6
         },
         {
           "datasource": {
@@ -335,10 +337,9 @@ data:
             "x": 20,
             "y": 1
           },
-          "id": 7,
           "options": {
             "colorMode": "value",
-            "graphMode": "area",
+            "graphMode": "none",
             "reduceOptions": {
               "calcs": [
                 "lastNotNull"
@@ -349,13 +350,15 @@ data:
           },
           "targets": [
             {
-              "expr": "sum(max by (instance_type, capacity_type, zone) (karpenter_cloudprovider_instance_type_offering_price_estimate) * on (instance_type, capacity_type, zone) group_right() label_replace(label_replace(label_replace(kube_node_labels{job=\"kube-state-metrics\", label_node_type=\"gpu\"}, \"instance_type\", \"$1\", \"label_node_kubernetes_io_instance_type\", \"(.+)\"), \"zone\", \"$1\", \"label_topology_kubernetes_io_zone\", \"(.+)\"), \"capacity_type\", \"$1\", \"label_karpenter_sh_capacity_type\", \"(.+)\") and on (node) vllm:num_requests_running{inference_service=~\"$isvc\"}) / (((sum(rate(vllm:prompt_tokens_total{inference_service=~\"$isvc\"}[5m])) + sum(rate(vllm:generation_tokens_total{inference_service=~\"$isvc\"}[5m]))) > 0) * 3600) * 1e6",
-              "refId": "A"
+              "expr": "sum(max by (instance_type, capacity_type, zone) (karpenter_cloudprovider_instance_type_offering_price_estimate) * on (instance_type, capacity_type, zone) group_right() label_replace(label_replace(label_replace(kube_node_labels{job=\"kube-state-metrics\", label_node_type=\"gpu\"}, \"instance_type\", \"$1\", \"label_node_kubernetes_io_instance_type\", \"(.+)\"), \"zone\", \"$1\", \"label_topology_kubernetes_io_zone\", \"(.+)\"), \"capacity_type\", \"$1\", \"label_karpenter_sh_capacity_type\", \"(.+)\") and on (node) vllm:num_requests_running{inference_service=~\"$isvc\"}) / (((sum(rate(vllm:prompt_tokens_total{inference_service=~\"$isvc\"}[5m])) + sum(rate(vllm:generation_tokens_total{inference_service=~\"$isvc\"}[5m]))) > 1) * 3600) * 1e6",
+              "refId": "A",
+              "instant": true
             }
           ],
           "title": "Cost per Mtok (prompt + generation)",
           "type": "stat",
-          "description": "Spot price of the GPU nodes running the selected services, divided by their prompt plus generation tokens over 5 minutes. Empty while no tokens flow."
+          "id": 7,
+          "description": "Spot price of the GPU nodes running the selected services, divided by their prompt plus generation tokens over 5 minutes. No data below one token per second."
         },
         {
           "datasource": {
@@ -383,7 +386,6 @@ data:
             "x": 0,
             "y": 5
           },
-          "id": 8,
           "options": {
             "legend": {
               "calcs": [
@@ -411,7 +413,8 @@ data:
             }
           ],
           "title": "Time to first token",
-          "type": "timeseries"
+          "type": "timeseries",
+          "id": 8
         },
         {
           "datasource": {
@@ -439,7 +442,6 @@ data:
             "x": 12,
             "y": 5
           },
-          "id": 9,
           "options": {
             "legend": {
               "calcs": [
@@ -467,7 +469,9 @@ data:
             }
           ],
           "title": "Inter-token latency",
-          "type": "timeseries"
+          "type": "timeseries",
+          "id": 9,
+          "description": "From histogram buckets, so coarser than a client-side measurement: the lowest edges are 10, 25 and 50 ms, and a value under 10 ms is interpolated inside the first bucket."
         },
         {
           "datasource": {
@@ -495,7 +499,6 @@ data:
             "x": 0,
             "y": 13
           },
-          "id": 10,
           "options": {
             "legend": {
               "calcs": [
@@ -523,7 +526,8 @@ data:
             }
           ],
           "title": "Queue depth",
-          "type": "timeseries"
+          "type": "timeseries",
+          "id": 10
         },
         {
           "datasource": {
@@ -553,7 +557,6 @@ data:
             "x": 12,
             "y": 13
           },
-          "id": 11,
           "options": {
             "legend": {
               "calcs": [
@@ -576,7 +579,8 @@ data:
             }
           ],
           "title": "KV cache usage",
-          "type": "timeseries"
+          "type": "timeseries",
+          "id": 11
         },
         {
           "datasource": {
@@ -604,7 +608,6 @@ data:
             "x": 0,
             "y": 21
           },
-          "id": 12,
           "options": {
             "legend": {
               "calcs": [
@@ -633,6 +636,7 @@ data:
           ],
           "title": "Token throughput",
           "type": "timeseries",
+          "id": 12,
           "description": "Tokens per second."
         },
         {
@@ -661,7 +665,6 @@ data:
             "x": 12,
             "y": 21
           },
-          "id": 13,
           "options": {
             "legend": {
               "calcs": [
@@ -685,6 +688,7 @@ data:
           ],
           "title": "Finished requests by reason",
           "type": "timeseries",
+          "id": 13,
           "description": "The success counter covers every finished request, including abort and error."
         },
         {
@@ -695,10 +699,10 @@ data:
             "x": 0,
             "y": 29
           },
-          "id": 14,
           "panels": [],
           "title": "GPU (DCGM)",
-          "type": "row"
+          "type": "row",
+          "id": 14
         },
         {
           "datasource": {
@@ -728,7 +732,6 @@ data:
             "x": 0,
             "y": 30
           },
-          "id": 15,
           "options": {
             "legend": {
               "calcs": [
@@ -752,6 +755,7 @@ data:
           ],
           "title": "GPU utilisation",
           "type": "timeseries",
+          "id": 15,
           "description": "One line per physical GPU. Per-pod series add up per-process use and can exceed 1, so the value is capped."
         },
         {
@@ -780,7 +784,6 @@ data:
             "x": 12,
             "y": 30
           },
-          "id": 16,
           "options": {
             "legend": {
               "calcs": [
@@ -808,7 +811,8 @@ data:
             }
           ],
           "title": "GPU memory",
-          "type": "timeseries"
+          "type": "timeseries",
+          "id": 16
         },
         {
           "datasource": {
@@ -836,7 +840,6 @@ data:
             "x": 0,
             "y": 38
           },
-          "id": 17,
           "options": {
             "legend": {
               "calcs": [
@@ -859,7 +862,8 @@ data:
             }
           ],
           "title": "GPU temperature",
-          "type": "timeseries"
+          "type": "timeseries",
+          "id": 17
         },
         {
           "datasource": {
@@ -887,7 +891,6 @@ data:
             "x": 12,
             "y": 38
           },
-          "id": 18,
           "options": {
             "legend": {
               "calcs": [
@@ -910,7 +913,8 @@ data:
             }
           ],
           "title": "GPU power draw",
-          "type": "timeseries"
+          "type": "timeseries",
+          "id": 18
         },
         {
           "collapsed": false,
@@ -920,10 +924,10 @@ data:
             "x": 0,
             "y": 46
           },
-          "id": 19,
           "panels": [],
           "title": "Cost (Karpenter spot price)",
-          "type": "row"
+          "type": "row",
+          "id": 19
         },
         {
           "datasource": {
@@ -951,7 +955,6 @@ data:
             "x": 0,
             "y": 47
           },
-          "id": 20,
           "options": {
             "legend": {
               "calcs": [
@@ -975,6 +978,7 @@ data:
           ],
           "title": "GPU nodes, cost per hour",
           "type": "timeseries",
+          "id": 20,
           "description": "Karpenter's price estimate for each running node labelled node-type=gpu, matched on instance type, capacity type and zone. Node labels are read from kube-state-metrics only: OpenCost publishes a second kube_node_labels."
         },
         {
@@ -1003,7 +1007,6 @@ data:
             "x": 8,
             "y": 47
           },
-          "id": 21,
           "options": {
             "legend": {
               "calcs": [
@@ -1027,6 +1030,7 @@ data:
           ],
           "title": "g5.xlarge spot price by zone",
           "type": "timeseries",
+          "id": 21,
           "description": "The size the GPU pool launches. Pass the zone's price to llm_bench.py as --gpu-hourly-usd."
         },
         {
@@ -1043,7 +1047,11 @@ data:
                 "drawStyle": "line",
                 "fillOpacity": 10,
                 "lineWidth": 2,
-                "showPoints": "never"
+                "showPoints": "never",
+                "scaleDistribution": {
+                  "type": "log",
+                  "log": 10
+                }
               },
               "unit": "currencyUSD"
             },
@@ -1055,7 +1063,6 @@ data:
             "x": 16,
             "y": 47
           },
-          "id": 22,
           "options": {
             "legend": {
               "calcs": [
@@ -1072,14 +1079,15 @@ data:
           },
           "targets": [
             {
-              "expr": "sum(max by (instance_type, capacity_type, zone) (karpenter_cloudprovider_instance_type_offering_price_estimate) * on (instance_type, capacity_type, zone) group_right() label_replace(label_replace(label_replace(kube_node_labels{job=\"kube-state-metrics\", label_node_type=\"gpu\"}, \"instance_type\", \"$1\", \"label_node_kubernetes_io_instance_type\", \"(.+)\"), \"zone\", \"$1\", \"label_topology_kubernetes_io_zone\", \"(.+)\"), \"capacity_type\", \"$1\", \"label_karpenter_sh_capacity_type\", \"(.+)\") and on (node) vllm:num_requests_running{inference_service=~\"$isvc\"}) / (((sum(rate(vllm:prompt_tokens_total{inference_service=~\"$isvc\"}[5m])) + sum(rate(vllm:generation_tokens_total{inference_service=~\"$isvc\"}[5m]))) > 0) * 3600) * 1e6",
+              "expr": "sum(max by (instance_type, capacity_type, zone) (karpenter_cloudprovider_instance_type_offering_price_estimate) * on (instance_type, capacity_type, zone) group_right() label_replace(label_replace(label_replace(kube_node_labels{job=\"kube-state-metrics\", label_node_type=\"gpu\"}, \"instance_type\", \"$1\", \"label_node_kubernetes_io_instance_type\", \"(.+)\"), \"zone\", \"$1\", \"label_topology_kubernetes_io_zone\", \"(.+)\"), \"capacity_type\", \"$1\", \"label_karpenter_sh_capacity_type\", \"(.+)\") and on (node) vllm:num_requests_running{inference_service=~\"$isvc\"}) / (((sum(rate(vllm:prompt_tokens_total{inference_service=~\"$isvc\"}[5m])) + sum(rate(vllm:generation_tokens_total{inference_service=~\"$isvc\"}[5m]))) > 1) * 3600) * 1e6",
               "legendFormat": "USD per Mtok",
               "refId": "A"
             }
           ],
           "title": "Cost per million tokens (prompt + generation)",
           "type": "timeseries",
-          "description": "GPU nodes running the selected services only."
+          "id": 22,
+          "description": "GPU nodes running the selected services only. Log scale: the first minutes of a run are orders of magnitude above the steady state."
         }
       ],
       "refresh": "30s",
@@ -1120,5 +1128,5 @@ data:
       },
       "title": "LLM Serving on GPU",
       "uid": "gpu-monitoring",
-      "version": 2
+      "version": 3
     }
