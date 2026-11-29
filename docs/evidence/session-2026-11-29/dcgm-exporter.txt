@@ -1,0 +1,29 @@
+# 2026-11-29T05:05:01Z JDH-399 step 1: DCGM exporter on the GPU pool
+NAME            DESIRED   CURRENT   READY   UP-TO-DATE   AVAILABLE   NODE SELECTOR   AGE   CONTAINERS   IMAGES                                   SELECTOR
+dcgm-exporter   2         2         2       2            2           node-type=gpu   21m   exporter     nvcr.io/nvidia/k8s/dcgm-exporter:4.9.0   app.kubernetes.io/component=dcgm-exporter,app.kubernetes.io/instance=dcgm-exporter,app.kubernetes.io/name=dcgm-exporter
+NAME                  READY   STATUS    RESTARTS   AGE   IP           NODE                                       NOMINATED NODE   READINESS GATES
+dcgm-exporter-ct7tj   1/1     Running   0          75s   10.0.3.177   ip-10-0-3-234.eu-west-1.compute.internal   <none>           <none>
+dcgm-exporter-jbksg   1/1     Running   0          79s   10.0.1.129   ip-10-0-1-100.eu-west-1.compute.internal   <none>           <none>
+## GPU nodes
+NAME                                       STATUS   ROLES    AGE   VERSION               INSTANCE-TYPE   CAPACITY-TYPE   ZONE
+ip-10-0-1-100.eu-west-1.compute.internal   Ready    <none>   89s   v1.37.1-eks-9adbfea   g5.xlarge       spot            eu-west-1a
+ip-10-0-3-234.eu-west-1.compute.internal   Ready    <none>   87s   v1.37.1-eks-9adbfea   g5.xlarge       spot            eu-west-1c
+NAME                                       GPU   CPU     MEM          KERNEL
+ip-10-0-1-100.eu-west-1.compute.internal   1     3920m   15149380Ki   6.18.62-127.179.amzn2023.x86_64
+ip-10-0-3-234.eu-west-1.compute.internal   1     3920m   15149380Ki   6.18.62-127.179.amzn2023.x86_64
+## exporter log (first pod)
+Found 2 pods, using pod/dcgm-exporter-jbksg
+time=2026-11-29T05:03:49.591Z level=INFO msg="Starting dcgm-exporter" Version=4.9.0
+time=2026-11-29T05:03:49.591Z level=INFO msg="Attempting to initialize DCGM."
+time=2026-11-29T05:03:49.649Z level=INFO msg="Initialized DCGM Fields module."
+time=2026-11-29T05:03:49.649Z level=INFO msg="DCGM successfully initialized!"
+time=2026-11-29T05:03:49.649Z level=INFO msg="Attempting to initialize NVML library."
+time=2026-11-29T05:03:49.650Z level=INFO msg="NVML provider successfully initialized"
+time=2026-11-29T05:03:50.125Z level=INFO msg="Successfully queried DCGM profiling metric groups" reload_id=0 count=6 gpu_model="NVIDIA A10G"
+time=2026-11-29T05:03:50.125Z level=INFO msg="Building registry for current GPU topology"
+time=2026-11-29T05:03:50.125Z level=INFO msg="Using metric file '/etc/dcgm-exporter/chart/metrics/default-counters.csv'"
+time=2026-11-29T05:03:50.126Z level=INFO msg="Initializing system entities of type 'GPU'"
+time=2026-11-29T05:03:50.233Z level=INFO msg="Kubernetes metrics collection enabled!"
+time=2026-11-29T05:03:50.233Z level=INFO msg="Watching for changes in file" file=/etc/dcgm-exporter/chart/metrics/default-counters.csv debounce=200ms
+time=2026-11-29T05:03:50.233Z level=INFO msg="Starting webserver"
+time=2026-11-29T05:03:50.234Z level=INFO msg="Listening on" address=[::]:9400

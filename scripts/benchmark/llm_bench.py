@@ -542,8 +542,6 @@ def to_markdown(run: dict) -> str:
         lines.append(
             f"- goodput target: TTFT <= {slo['ttft_ms']:g} ms and TPOT <= {slo['tpot_ms']:g} ms"
         )
-    lines = [line + "  " if line.startswith("- ") else line for line in lines]
-    lines[-1] = lines[-1].rstrip()
 
     header = ["conc", "ok/err", "TTFT p50", "TTFT p95", "TPOT p50", "TPOT p95", "e2e p50"]
     header += ["e2e p95", "tok/s per-req", "tok/s out", "tok/s in", "req/s"]
@@ -731,6 +729,7 @@ def main() -> None:
         if args.output_json:
             with open(args.output_json, "w") as f:
                 json.dump(run, f, indent=2)
+                f.write("\n")
         if args.output_md:
             with open(args.output_md, "w") as f:
                 f.write(to_markdown(run))

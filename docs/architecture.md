@@ -2,7 +2,7 @@
 
 ## Overview
 
-An LLM inference platform on **AWS EKS** (ADR-017): Karpenter GPU spot pools, vLLM on KServe, and GPU cost observability. The classic sklearn/MLflow serving loop remains until the vLLM benchmark results are committed.
+An LLM inference platform on **AWS EKS** (ADR-017): Karpenter GPU spot pools, vLLM on KServe, and GPU cost observability. The first vLLM benchmark results are in `examples/llm-inference/results/` (2026-11-29); the classic sklearn/MLflow serving loop is next to leave.
 
 ## System Architecture
 
@@ -229,7 +229,7 @@ Karpenter provides just-in-time node provisioning for GPU and training workloads
 
 | NodePool | Instance Types | Capacity | Taints |
 |----------|---------------|----------|--------|
-| gpu-workloads | g5 only (expireAfter 4h, limit 2 GPUs) | SPOT only | `nvidia.com/gpu=true:NoSchedule` |
+| gpu-workloads | g5.xlarge only (expireAfter 4h, limit 2 GPUs) | SPOT only | `nvidia.com/gpu=true:NoSchedule` |
 | training-workloads | c, m, r (xlarge-4xlarge) | SPOT only | `workload=training:NoSchedule` |
 | general-workloads | m, c, r (large-2xlarge) | on-demand + SPOT | none |
 

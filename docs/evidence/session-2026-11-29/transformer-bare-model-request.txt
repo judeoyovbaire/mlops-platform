@@ -1,0 +1,10 @@
+# 2026-11-29T05:04:27Z JDH-425: transformer + bare model, run 8efabfa69d3243829f680993a44250f9
+## request (POST /v2/models/sklearn-iris-with-transformer/infer)
+{"parameters": {"content_type": "np"}, "inputs": [{"name": "input-0", "shape": [2, 4], "datatype": "FP64", "data": [5.1, 3.5, 1.4, 0.2, 6.7, 3.0, 5.2, 2.3]}]}
+## response
+{"model_name":"sklearn-iris-with-transformer","model_version":null,"id":"69b74607-a101-4fa2-9be3-58dff22d7759","parameters":{"content_type":"np"},"outputs":[{"name":"output-1","shape":[2,1],"datatype":"BYTES","parameters":{"content_type":"np"},"data":["setosa","virginica"]}]}
+HTTP 200
+## pods
+NAME                                                         READY   IMAGE
+sklearn-iris-with-transformer-predictor-7bccf954cd-dtr4c     true    docker.io/seldonio/mlserver:1.7.1-mlflow
+sklearn-iris-with-transformer-transformer-7fc97dccb7-xwkv9   true    ghcr.io/judeoyovbaire/mlops-platform/kserve-transformer:d9b2189@sha256:05aa6e025dc7e3e693641a38758ed159be91ed8257ccf52587b77ea0511fb5ab

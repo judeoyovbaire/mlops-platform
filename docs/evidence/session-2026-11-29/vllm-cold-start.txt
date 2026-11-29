@@ -1,0 +1,104 @@
+# vLLM v0.32.0 cold start on g5.xlarge spot (AMI v20261119), session 2026-11-29
+apply at 2026-11-29T04:49:05Z
+re-apply at 2026-11-29T04:50:09Z
+nodepool patched, deleting g5.2xlarge nodeclaim at 2026-11-29T04:51:36Z
+g5.xlarge nodeclaims created ~05:03Z
+
+## llm-qwen-bf16 (pod/llm-qwen-bf16-predictor-5b768c798d-gdh2s)
+node=ip-10-0-1-100.eu-west-1.compute.internal
+PodReadyToStartContainers=True at 2026-11-29T05:03:54Z
+Initialized=True at 2026-11-29T05:03:54Z
+Ready=True at 2026-11-29T05:14:14Z
+ContainersReady=True at 2026-11-29T05:14:14Z
+PodScheduled=True at 2026-11-29T05:03:54Z
+kserve-container started=2026-11-29T05:08:50Z restarts=0
+route-allowlist started=2026-11-29T05:08:53Z restarts=0
+gpu-workloads-465sc created=2026-11-29T05:03:09Z node=ip-10-0-3-234.eu-west-1.compute.internal
+gpu-workloads-qghz9 created=2026-11-29T05:03:09Z node=ip-10-0-1-100.eu-west-1.compute.internal
+### image pull
+Normal   Pulled                     5m48s                 kubelet            spec.containers{kserve-container}: Successfully pulled image "vllm/vllm-openai:v0.32.0" in 4m50.425s (4m50.425s including w
+Normal   Pulled                     5m40s                 kubelet            spec.containers{route-allowlist}: Successfully pulled image "quay.io/nginx/nginx-unprivileged:1.31.7-alpine@sha256:bc2c6cf6
+### vLLM log: versions, driver, kernels, load times
+(EngineCore pid=95) INFO 11-29 05:09:52 [core.py:133] Initializing a V1 LLM engine (v0.32.0) with config: model='Qwen/Qwen2.5-7B-Instruct', speculative_config=None, tokenizer='Qwen/Qwen2.5-7B-Instruct', skip_tokenizer_init=False, tokenizer_mode=auto, revision=
+(EngineCore pid=95) INFO 11-29 05:09:59 [cuda.py:506] Using FLASH_ATTN attention backend out of potential backends: ['FLASH_ATTN', 'FLASHINFER', 'TRITON_ATTN', 'FLEX_ATTENTION'].
+(EngineCore pid=95) INFO 11-29 05:13:33 [default_loader.py:501] Loading weights took 107.03 seconds
+(EngineCore pid=95) INFO 11-29 05:13:34 [model_runner.py:424] Model loading took 14.29 GiB memory and 218.731709 seconds
+(EngineCore pid=95) INFO 11-29 05:13:34 [topk_topp_sampler.py:124] Using FlashInfer for top-p & top-k sampling.
+(EngineCore pid=95) INFO 11-29 05:13:43 [backends.py:1104] [backbone] Using cache directory: /root/.cache/vllm/torch_compile_cache/739d7cc299/rank_0_0/backbone for vLLM's torch.compile
+
+Capturing CUDA graphs (PIECEWISE):   0%|          | 0/11 [00:00<?, ?it/s]
+Capturing CUDA graphs (PIECEWISE):   9%|▉         | 1/11 [00:00<00:01,  8.67it/s]
+Capturing CUDA graphs
+
+Capturing CUDA graphs (FULL):   0%|          | 0/2 [00:00<?, ?it/s]
+(EngineCore pid=95) INFO 11-29 05:14:01 [model_runner.py:1127] Graph capturing finished in 2 secs, took 0.10 GiB
+(EngineCore pid=95) INFO 11-29 05:14:01 [gpu_worker.py:774] CUDA graph memory profiling is enabled (default since v0.21.0). The current --gpu-memory-utilization=0.9000 is equivalent to --gpu-memory-utilization=0.8951 without CUDA graph memory profiling. To mai
+(EngineCore pid=95) INFO 11-29 05:14:01 [kv_cache_utils.py:2327] GPU KV cache size: 84,752 tokens, Maximum concurrency for 8,192 tokens per request: 10.35x
+
+Capturing CUDA graphs (PIECEWISE):   0%|          | 0/11 [00:00<?, ?it/s]
+Capturing CUDA graphs
+
+Capturing CUDA graphs (FULL):   0%|          | 0/7 [00:00<?, ?it/s]
+(EngineCore pid=95) INFO 11-29 05:14:06 [model_runner.py:1127] Graph capturing finished in 2 secs, took 0.06 GiB
+(EngineCore pid=95) INFO 11-29 05:14:06 [gpu_worker.py:971] CUDA graph pool memory: 0.06 GiB (actual), 0.11 GiB (estimated), difference: 0.04 GiB (69.7%).
+(EngineCore pid=95) INFO 11-29 05:14:06 [gpu_worker.py:1034] Free memory on device (22.05/22.3 GiB) on startup. Desired GPU memory utilization is (0.9, 20.07 GiB). Actual usage is 14.4 GiB for consumed memory (weights + non-torch), 1.14 GiB for peak activation
+(EngineCore pid=95) INFO 11-29 05:14:08 [core.py:395] init engine (profile, create kv cache, warmup model) took 33.40 s (compilation: 18.21 s)
+INFO:     Application startup complete.
+
+## llm-qwen-awq (pod/llm-qwen-awq-predictor-546587dd6c-6cnpw)
+node=ip-10-0-3-234.eu-west-1.compute.internal
+PodReadyToStartContainers=True at 2026-11-29T05:03:56Z
+Initialized=True at 2026-11-29T05:03:56Z
+Ready=True at 2026-11-29T05:11:46Z
+ContainersReady=True at 2026-11-29T05:11:46Z
+PodScheduled=True at 2026-11-29T05:03:56Z
+kserve-container started=2026-11-29T05:08:51Z restarts=0
+route-allowlist started=2026-11-29T05:08:55Z restarts=0
+gpu-workloads-465sc created=2026-11-29T05:03:09Z node=ip-10-0-3-234.eu-west-1.compute.internal
+gpu-workloads-qghz9 created=2026-11-29T05:03:09Z node=ip-10-0-1-100.eu-west-1.compute.internal
+### image pull
+Normal   Pulled                     5m52s                kubelet            spec.containers{kserve-container}: Successfully pulled image "vllm/vllm-openai:v0.32.0" in 4m47.57s (4m47.57s including wait
+Normal   Pulled                     5m42s                kubelet            spec.containers{route-allowlist}: Successfully pulled image "quay.io/nginx/nginx-unprivileged:1.31.7-alpine@sha256:bc2c6cf6c
+### vLLM log: versions, driver, kernels, load times
+(EngineCore pid=112) INFO 11-29 05:09:52 [core.py:133] Initializing a V1 LLM engine (v0.32.0) with config: model='Qwen/Qwen2.5-7B-Instruct-AWQ', speculative_config=None, tokenizer='Qwen/Qwen2.5-7B-Instruct-AWQ', skip_tokenizer_init=False, tokenizer_mode=auto,
+(EngineCore pid=112) INFO 11-29 05:09:53 [__init__.py:923] Using MarlinLinearKernel for mixed-precision linear
+(EngineCore pid=112) INFO 11-29 05:09:53 [auto_awq.py:451] Using MarlinLinearKernel for AutoAWQMarlinLinearMethod
+(EngineCore pid=112) INFO 11-29 05:09:56 [cuda.py:506] Using FLASH_ATTN attention backend out of potential backends: ['FLASH_ATTN', 'FLASHINFER', 'TRITON_ATTN', 'FLEX_ATTENTION'].
+(EngineCore pid=112) INFO 11-29 05:10:29 [weight_utils.py:532] Time spent downloading weights for Qwen/Qwen2.5-7B-Instruct-AWQ: 31.873822 seconds
+(EngineCore pid=112) INFO 11-29 05:11:00 [default_loader.py:501] Loading weights took 31.09 seconds
+(EngineCore pid=112) INFO 11-29 05:11:03 [model_runner.py:424] Model loading took 5.29 GiB memory and 69.685344 seconds
+(EngineCore pid=112) INFO 11-29 05:11:03 [topk_topp_sampler.py:124] Using FlashInfer for top-p & top-k sampling.
+(EngineCore pid=112) INFO 11-29 05:11:18 [backends.py:1104] [backbone] Using cache directory: /root/.cache/vllm/torch_compile_cache/9916c6fbe8/rank_0_0/backbone for vLLM's torch.compile
+
+Capturing CUDA graphs (PIECEWISE):   0%|          | 0/11 [00:00<?, ?it/s]
+Capturing CUDA graphs
+
+Capturing CUDA graphs (FULL):   0%|          | 0/2 [00:00<?, ?it/s]
+(EngineCore pid=112) INFO 11-29 05:11:37 [model_runner.py:1127] Graph capturing finished in 1 secs, took 0.08 GiB
+(EngineCore pid=112) INFO 11-29 05:11:37 [gpu_worker.py:774] CUDA graph memory profiling is enabled (default since v0.21.0). The current --gpu-memory-utilization=0.9000 is equivalent to --gpu-memory-utilization=0.8954 without CUDA graph memory profiling. To ma
+(EngineCore pid=112) INFO 11-29 05:11:37 [kv_cache_utils.py:2327] GPU KV cache size: 251,952 tokens, Maximum concurrency for 8,192 tokens per request: 30.76x
+
+Capturing CUDA graphs (PIECEWISE):   0%|          | 0/11 [00:00<?, ?it/s]
+Capturing CUDA graphs
+
+Capturing CUDA graphs (FULL):   0%|          | 0/7 [00:00<?, ?it/s]
+(EngineCore pid=112) INFO 11-29 05:11:42 [model_runner.py:1127] Graph capturing finished in 2 secs, took 0.04 GiB
+(EngineCore pid=112) INFO 11-29 05:11:42 [gpu_worker.py:971] CUDA graph pool memory: 0.04 GiB (actual), 0.1 GiB (estimated), difference: 0.06 GiB (126.1%).
+(EngineCore pid=112) INFO 11-29 05:11:42 [gpu_worker.py:1034] Free memory on device (22.05/22.3 GiB) on startup. Desired GPU memory utilization is (0.9, 20.07 GiB). Actual usage is 5.48 GiB for consumed memory (weights + non-torch), 1.14 GiB for peak activatio
+(EngineCore pid=112) INFO 11-29 05:11:44 [core.py:395] init engine (profile, create kv cache, warmup model) took 40.94 s (compilation: 22.52 s)
+INFO:     Application startup complete.
+
+## llm-qwen-1p5b (pod/llm-qwen-1p5b-predictor-74b74bb76c-6vt92): warm node, image already pulled
+applied 2026-11-29T05:22:11Z
+node=ip-10-0-3-234.eu-west-1.compute.internal
+PodReadyToStartContainers=True at 2026-11-29T05:22:14Z
+Initialized=True at 2026-11-29T05:22:14Z
+Ready=True at 2026-11-29T05:23:44Z
+ContainersReady=True at 2026-11-29T05:23:44Z
+PodScheduled=True at 2026-11-29T05:22:14Z
+(EngineCore pid=95) INFO 11-29 05:23:06 [weight_utils.py:532] Time spent downloading weights for Qwen/Qwen2.5-1.5B-Instruct: 13.315745 seconds
+(EngineCore pid=95) INFO 11-29 05:23:12 [default_loader.py:501] Loading weights took 6.13 seconds
+(EngineCore pid=95) INFO 11-29 05:23:13 [model_runner.py:424] Model loading took 2.98 GiB memory and 24.184603 seconds
+(EngineCore pid=95) INFO 11-29 05:23:35 [kv_cache_utils.py:2327] GPU KV cache size: 612,960 tokens, Maximum concurrency for 8,192 tokens per request: 74.82x
+(EngineCore pid=95) INFO 11-29 05:23:40 [core.py:395] init engine (profile, create kv cache, warmup model) took 26.65 s (compilation: 16.32 s)
+INFO:     Application startup complete.

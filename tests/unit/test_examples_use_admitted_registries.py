@@ -1,0 +1,72 @@
+"""Example workloads must use images the registry policy admits.
+
+`restrict-image-registries` (Kyverno, Enforce, namespaces mlops and kserve)
+lives in Terraform, not under infrastructure/kubernetes/governance, so the
+Kyverno CLI tests never apply it. On 2026-11-29 it rejected the vLLM pods on
+the live cluster because their sidecar came from docker.io/nginxinc; the
+InferenceService applied cleanly and only its Deployment was denied.
+"""
+
+import fnmatch
+import re
+from pathlib import Path
+
+import pytest
+import yaml
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+POLICY_FILE = REPO_ROOT / "infrastructure/terraform/modules/aws-platform/kyverno.tf"
+POLICY_NAMESPACES = {"mlops", "kserve"}
+EXAMPLES = sorted((REPO_ROOT / "examples").rglob("*.yaml"))
+
+
+def allowed_patterns() -> list[str]:
+    """The `a | b | c` image pattern of the restrict-image-registries policy."""
+    text = POLICY_FILE.read_text()
+    policy = text[text.index("name: restrict-image-registries") :]
+    match = re.search(r'- image: "([^"]+)"', policy)
+    assert match, "image pattern of restrict-image-registries not found"
+    return [pattern.strip() for pattern in match.group(1).split("|")]
+
+
+def example_images() -> list[tuple[str, str]]:
+    """(id, image) for every container of an InferenceService in a policy namespace."""
+    found = []
+    for path in EXAMPLES:
+        for doc in yaml.safe_load_all(path.read_text()):
+            if not doc or doc.get("kind") != "InferenceService":
+                continue
+            if doc["metadata"].get("namespace", "default") not in POLICY_NAMESPACES:
+                continue
+            for component in ("predictor", "transformer"):
+                spec = doc["spec"].get(component) or {}
+                for container in spec.get("containers") or []:
+                    name = f"{path.name}:{doc['metadata']['name']}:{container['name']}"
+                    found.append((name, container["image"]))
+    return found
+
+
+IMAGES = example_images()
+
+
+def admitted(image: str, patterns: list[str]) -> bool:
+    return any(fnmatch.fnmatchcase(image, pattern) for pattern in patterns)
+
+
+def test_the_policy_pattern_is_read() -> None:
+    patterns = allowed_patterns()
+    assert "ghcr.io/*" in patterns and "quay.io/*" in patterns
+    assert admitted("vllm/vllm-openai:v0.32.0", patterns)
+    assert not admitted("nginxinc/nginx-unprivileged:1.31.7-alpine", patterns)
+    assert not admitted("docker.io/library/nginx:1.31", patterns)
+
+
+def test_the_scan_finds_the_vllm_pods() -> None:
+    assert any(name.endswith(":route-allowlist") for name, _ in IMAGES), IMAGES
+
+
+@pytest.mark.parametrize("image", [pytest.param(image, id=name) for name, image in IMAGES])
+def test_example_image_comes_from_an_admitted_registry(image: str) -> None:
+    assert admitted(image, allowed_patterns()), (
+        f"{image} matches none of the registries restrict-image-registries allows"
+    )

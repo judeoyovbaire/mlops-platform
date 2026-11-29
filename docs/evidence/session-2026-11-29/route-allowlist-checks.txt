@@ -1,0 +1,35 @@
+# 2026-11-29T05:14:57Z JDH-421: route allowlist, from a curl pod in namespace default
+# target: llm-qwen-awq (vLLM v0.32.0 on 127.0.0.1:8000, sidecar quay.io/nginx/nginx-unprivileged:1.31.7-alpine on :8080)
+## through the Service (port 80 -> sidecar :8080)
+POST http://llm-qwen-awq-predictor.mlops.svc.cluster.local/invocations  404  <html><head><title>404 Not Found</title></head><body><center><h1>404 Not Found</h1></center><hr><cente
+POST http://llm-qwen-awq-predictor.mlops.svc.cluster.local/pause  404  <html><head><title>404 Not Found</title></head><body><center><h1>404 Not Found</h1></center><hr><cente
+POST http://llm-qwen-awq-predictor.mlops.svc.cluster.local/tokenize  404  <html><head><title>404 Not Found</title></head><body><center><h1>404 Not Found</h1></center><hr><cente
+POST http://llm-qwen-awq-predictor.mlops.svc.cluster.local/abort_requests  404  <html><head><title>404 Not Found</title></head><body><center><h1>404 Not Found</h1></center><hr><cente
+GET http://llm-qwen-awq-predictor.mlops.svc.cluster.local/version  404  <html><head><title>404 Not Found</title></head><body><center><h1>404 Not Found</h1></center><hr><cente
+POST http://llm-qwen-awq-predictor.mlops.svc.cluster.local/v1/chat/completions (no token) 401  {"error":"Unauthorized"}
+POST http://llm-qwen-awq-predictor.mlops.svc.cluster.local/v1/chat/completions (with token) 200  {"id":"chatcmpl-89bf82b7716247c1","object":"chat.completion","created":1795929301,"model":"qwen25-7b-awq","cho
+GET http://llm-qwen-awq-predictor.mlops.svc.cluster.local/v1/models (with token) 200  {"object":"list","data":[{"id":"qwen25-7b-awq","object":"model","created":1795929301,"owned_by":"vllm","root":
+GET http://llm-qwen-awq-predictor.mlops.svc.cluster.local/health  200
+GET http://llm-qwen-awq-predictor.mlops.svc.cluster.local/metrics  200  # HELP python_gc_objects_collected_total Objects collected during gc# TYPE python_gc_objects_collected_total
+POST http://llm-qwen-awq-predictor.mlops.svc.cluster.local/v1/../invocations (with token) 400  <html><head><title>400 Bad Request</title></head><body><center><h1>400 Bad Request</h1></center><hr><c
+## against the pod IP 10.0.3.180
+POST http://10.0.3.180:8080/pause                          404  <html><head><title>404 Not Found</title></head><body><center><h1>404 Not Found</h1></center><hr><cente
+GET http://10.0.3.180:8080/health                          200
+GET http://10.0.3.180:8000/health                          000  curl exit 7
+
+## pod
+NAME                                      READY       RESTARTS
+llm-qwen-awq-predictor-546587dd6c-6cnpw   true,true   0,0
+## sidecar log (last lines)
+10.0.2.115 - - [29/Nov/2026:05:15:01 +0000] "POST /tokenize HTTP/1.1" 404 146 "-" "curl/8.11.1" "-"
+10.0.2.115 - - [29/Nov/2026:05:15:01 +0000] "POST /abort_requests HTTP/1.1" 404 146 "-" "curl/8.11.1" "-"
+10.0.2.115 - - [29/Nov/2026:05:15:01 +0000] "GET /version HTTP/1.1" 404 146 "-" "curl/8.11.1" "-"
+10.0.2.115 - - [29/Nov/2026:05:15:01 +0000] "POST /v1/chat/completions HTTP/1.1" 401 24 "-" "curl/8.11.1" "-"
+10.0.2.115 - - [29/Nov/2026:05:15:01 +0000] "POST /v1/chat/completions HTTP/1.1" 200 703 "-" "curl/8.11.1" "-"
+10.0.2.115 - - [29/Nov/2026:05:15:01 +0000] "GET /v1/models HTTP/1.1" 200 475 "-" "curl/8.11.1" "-"
+10.0.2.115 - - [29/Nov/2026:05:15:01 +0000] "GET /health HTTP/1.1" 200 0 "-" "curl/8.11.1" "-"
+10.0.2.115 - - [29/Nov/2026:05:15:01 +0000] "GET /metrics HTTP/1.1" 200 55580 "-" "curl/8.11.1" "-"
+10.0.2.115 - - [29/Nov/2026:05:15:01 +0000] "POST /v1/../invocations HTTP/1.1" 400 150 "-" "curl/8.11.1" "-"
+10.0.2.115 - - [29/Nov/2026:05:15:01 +0000] "POST /pause HTTP/1.1" 404 146 "-" "curl/8.11.1" "-"
+10.0.2.115 - - [29/Nov/2026:05:15:01 +0000] "GET /health HTTP/1.1" 200 0 "-" "curl/8.11.1" "-"
+10.0.2.132 - - [29/Nov/2026:05:15:02 +0000] "GET /metrics HTTP/1.1" 200 55580 "-" "Prometheus/3.16.0" "-"

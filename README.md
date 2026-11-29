@@ -9,14 +9,33 @@ short burst sessions on one AWS account and is torn down the same day.
 
 ## Results
 
-No GPU results are published yet. The first benchmark session will fill this table
-from `scripts/benchmark/llm_bench.py`; raw output lands in
-[`examples/llm-inference/results/`](examples/llm-inference/results/).
+Measured on 2026-11-29 with vLLM v0.32.0, one spot g5.xlarge (NVIDIA A10G 24 GB,
+0.72 USD/hour) per model: 512 input tokens, 256 output tokens, 4 concurrent requests.
 
-| Model | Precision | Instance | TTFT p50 / p95 | Output tok/s | $ per 1M tokens |
-|---|---|---|---|---|---|
-| Qwen2.5-7B-Instruct | bf16 | g5.xlarge spot | pending | pending | pending |
-| Qwen2.5-7B-Instruct-AWQ | AWQ 4-bit | g5.xlarge spot | pending | pending | pending |
+| Model | Precision | TTFT p50 / p95 | Output tok/s | $ per 1M output tokens |
+|---|---|---|---|---|
+| Qwen2.5-7B-Instruct | bf16 | 0.55 s / 0.59 s | 114 | 1.76 |
+| Qwen2.5-7B-Instruct-AWQ | AWQ 4-bit | 0.54 s / 0.61 s | 310 | 0.65 |
+| Qwen2.5-1.5B-Instruct | bf16 | 0.22 s / 0.23 s | 440 | 0.46 |
+
+How to read it: closed-loop load with requests arriving in simultaneous bursts, 24
+to 48 requests per point. The price is the GPU node alone with the GPU busy all
+hour: a floor, not a serving bill. Output quality was not compared. At higher
+concurrency the cost falls further (AWQ: 0.38 USD at 8, the 1.5B model: 0.14 USD at
+16, both still with a first token inside 1 s). The full sweep (three prompt lengths,
+four concurrency levels), the method and its limits, one point that stalled, and a
+cross-check against `vllm bench serve` (within 3%) are in
+[`examples/llm-inference/results/`](examples/llm-inference/results/). The numbers
+come from `scripts/benchmark/llm_bench.py`.
+
+![Grafana board during the benchmark: vLLM latency and queue depth, GPU utilisation and memory, spot cost](docs/evidence/session-2026-11-29/llm-serving-board.png)
+
+The board during the sweeps, all three models. It shows that the telemetry works;
+it is not the source of the table. Its tiles are 5-minute rates over every service,
+its cost tile blends prompt and generated tokens, and its latency lines come from
+histogram buckets. The image is the dashboard in this repo with the fixes the
+session produced, loaded into Grafana by hand and rendered through a public view
+([details](docs/evidence/session-2026-11-29/README.md)).
 
 ## What is proven today
 
@@ -33,8 +52,11 @@ degraded version automatically.
 - [Rollback evidence](docs/evidence/): the AnalysisRun and the error-rate timeline
   from the live demonstration.
 
-That loop (sklearn pipeline, MLflow registry, MLServer) stays until the vLLM path
-has its own evidence, then leaves ([ADR-017](docs/adr/017-pivot-to-llm-inference-on-eks.md)).
+The vLLM path got its first evidence on 2026-11-29
+([session notes](docs/evidence/session-2026-11-29/README.md)): the benchmark above,
+GPU and request telemetry from a live spot node, and a route allowlist in front of
+vLLM checked from another namespace. The classic loop (sklearn pipeline, MLflow
+registry, MLServer) is next to leave ([ADR-017](docs/adr/017-pivot-to-llm-inference-on-eks.md)).
 The earlier multi-cloud version is preserved at tag
 [`v1-classic-mlops`](https://github.com/judeoyovbaire/mlops-platform/tree/v1-classic-mlops).
 
@@ -52,7 +74,7 @@ graph LR
     KARP --> VLLM[vLLM on KServe]
     GHCR -->|signature verified by Kyverno| PIPE[Pipeline and model<br/>server images]
     HUB[(vLLM image<br/>docker.io)] -->|registry allow-list,<br/>tag pinned| VLLM
-    VLLM -.->|scrape planned| PROM[Prometheus + Grafana<br/>DCGM exporter]
+    VLLM -->|/metrics scraped| PROM[Prometheus + Grafana<br/>DCGM exporter]
 ```
 
 | Layer | What runs | Where it is defined |
@@ -121,8 +143,11 @@ docs/                      ADRs, retro, evidence, runbooks
 
 ## Roadmap
 
-1. GPU observability that works: DCGM on the Karpenter pool, vLLM metrics scraped.
-2. Benchmark results in the table above, with cost per million tokens.
+1. Done 2026-11-29: GPU observability (DCGM on the Karpenter pool, vLLM metrics
+   scraped, one Grafana board) and the benchmark results in the table above.
+   Evidence: [`docs/evidence/session-2026-11-29/`](docs/evidence/session-2026-11-29/).
+2. Next on the benchmark: output quality of AWQ against bf16, and an open-loop
+   (steady arrival rate) run next to the burst numbers.
 3. Autoscaling on inference load (queue depth), with the scale-out on record.
 4. Weight supply chain: weights pinned and hashed in S3, egress to the Hub blocked.
 5. Inference-aware routing with the Gateway API Inference Extension.

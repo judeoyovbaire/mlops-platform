@@ -70,6 +70,12 @@ spec:
     - sourceLabels: [__meta_kubernetes_pod_label_mlops_io_serving_runtime]
       regex: "vllm"
       action: drop
+    # Transformer pods run the KServe SDK, not MLServer: nothing listens on
+    # 8082 (a DOWN target on 2026-11-29). Their container is also named
+    # kserve-container, so the component label tells them apart.
+    - sourceLabels: [__meta_kubernetes_pod_label_component]
+      regex: "transformer"
+      action: drop
     # Scrape the MLServer metrics port regardless of declared ports.
     - sourceLabels: [__meta_kubernetes_pod_ip]
       regex: "(.+)"
@@ -336,7 +342,7 @@ spec:
         # until then, since a benchmark saturates the replica on purpose.
         - alert: VLLMRequestsQueued
           expr: |
-            sum by (inference_service) (vllm:num_requests_waiting) > 0
+            sum by (inference_service) (vllm:num_requests_waiting{inference_service!=""}) > 0
           for: 5m
           labels:
             severity: info
@@ -347,7 +353,7 @@ spec:
         # KV cache is a 0 to 1 gauge; near 1 vLLM preempts running requests.
         - alert: VLLMKVCacheSaturated
           expr: |
-            max by (inference_service) (vllm:kv_cache_usage_perc) > 0.95
+            max by (inference_service) (vllm:kv_cache_usage_perc{inference_service!=""}) > 0.95
           for: 5m
           labels:
             severity: warning

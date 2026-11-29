@@ -24,7 +24,8 @@
 #                "data": [5.1, 3.5, 1.4, 0.2, 6.7, 3.0, 5.2, 2.3]}]}
 # Session 2 (2026-11-21) proved the transformer -> predictor -> MLServer
 # plumbing with the champion behind it; this bare-model pairing is the
-# intended use and gets its live check on the next session (JDH-425).
+# intended use and answered that request with a class per row on 2026-11-29
+# (docs/evidence/session-2026-11-29/transformer-bare-model-request.txt).
 apiVersion: serving.kserve.io/v1beta1
 kind: InferenceService
 metadata:
