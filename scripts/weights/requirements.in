@@ -1,0 +1,4 @@
+# The one dependency of the weights-fetch image (fetch_weights.py).
+# Regenerate the lock: uv pip compile --generate-hashes --python-version 3.12 \
+#   scripts/weights/requirements.in -o scripts/weights/requirements.txt
+boto3

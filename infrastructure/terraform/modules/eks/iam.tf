@@ -162,3 +162,77 @@ resource "aws_iam_policy" "tempo_s3" {
     ]
   })
 }
+
+# IRSA for serving pods that read staged model weights (JDH-401)
+#
+# Read-only, and only for the ServiceAccount mlops:vllm-weights. Nothing in
+# the cluster can write the bucket: staging is done from outside
+# (scripts/weights/stage_weights.py).
+module "model_weights_irsa" {
+  source  = "terraform-aws-modules/iam/aws//modules/iam-role-for-service-accounts"
+  version = "6.11.3"
+
+  name = "${var.cluster_name}-model-weights"
+
+  oidc_providers = {
+    main = {
+      provider_arn               = module.eks.oidc_provider_arn
+      namespace_service_accounts = ["mlops:vllm-weights"]
+    }
+  }
+
+  policies = {
+    model_weights_read = aws_iam_policy.model_weights_read.arn
+  }
+
+  tags = var.tags
+}
+
+resource "aws_iam_policy" "model_weights_read" {
+  name        = "${var.cluster_name}-model-weights-read"
+  description = "Read-only access to staged model weights for serving pods"
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = concat(
+      [
+        {
+          Sid      = "ReadStagedWeights"
+          Effect   = "Allow"
+          Action   = ["s3:GetObject"]
+          Resource = "${aws_s3_bucket.model_weights.arn}/models/*"
+        },
+        {
+          # Not needed to read an object. With it a missing key answers 404
+          # instead of 403, which is the difference between "not staged" and
+          # "not allowed" when a pod fails to start.
+          Sid      = "ListStagedWeights"
+          Effect   = "Allow"
+          Action   = ["s3:ListBucket"]
+          Resource = aws_s3_bucket.model_weights.arn
+          Condition = {
+            StringLike = {
+              "s3:prefix" = "models/*"
+            }
+          }
+        },
+      ],
+      # The bucket is SSE-KMS encrypted and the key policy delegates to IAM,
+      # so a read also needs Decrypt (docs/irsa-access-matrix.md). This key
+      # only, and only through S3.
+      var.enable_kms_encryption ? [
+        {
+          Sid      = "DecryptStagedWeights"
+          Effect   = "Allow"
+          Action   = ["kms:Decrypt"]
+          Resource = aws_kms_key.mlops[0].arn
+          Condition = {
+            StringEquals = {
+              "kms:ViaService" = "s3.${data.aws_region.current.region}.amazonaws.com"
+            }
+          }
+        },
+      ] : []
+    )
+  })
+}

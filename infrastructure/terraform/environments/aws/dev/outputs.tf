@@ -20,6 +20,11 @@ output "vpc_id" {
   value       = module.eks.vpc_id
 }
 
+output "model_weights_s3_bucket" {
+  description = "S3 bucket for staged model weights; pass it to scripts/weights/stage_weights.py --bucket"
+  value       = module.eks.model_weights_s3_bucket
+}
+
 output "karpenter_irsa_role_arn" {
   description = "IAM role ARN for Karpenter controller"
   value       = module.eks.karpenter_irsa_role_arn

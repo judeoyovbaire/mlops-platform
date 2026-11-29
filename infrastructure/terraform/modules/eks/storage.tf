@@ -118,3 +118,75 @@ resource "aws_s3_bucket_lifecycle_configuration" "tempo_traces" {
     }
   }
 }
+
+# S3 bucket for staged model weights (JDH-401)
+#
+# One prefix per model revision, models/<name>/<hf revision>/, holding the
+# files of that revision and a manifest.json with the SHA-256 of each
+# (scripts/weights/stage_weights.py). Serving pods read it through a
+# read-only role and verify every file against a manifest digest pinned in
+# git (scripts/weights/fetch_weights.py), so write access to this bucket is
+# not enough to change what a GPU loads.
+#
+# The bucket lives and dies with the dev cluster, like the others here:
+# weights are staged again at the start of a session.
+resource "aws_s3_bucket" "model_weights" {
+  #checkov:skip=CKV_AWS_18:Access logging needs a second bucket; a same-day dev cluster does not keep one. Object reads are verified by digest in the pod.
+  #checkov:skip=CKV_AWS_144:No cross-region replication: the content is reproducible from the pinned Hub revision.
+  #checkov:skip=CKV2_AWS_62:No event notifications: nothing consumes them.
+  bucket = "${var.cluster_name}-model-weights-${data.aws_caller_identity.current.account_id}"
+
+  force_destroy = var.environment != "prod"
+
+  tags = var.tags
+}
+
+resource "aws_s3_bucket_versioning" "model_weights" {
+  bucket = aws_s3_bucket.model_weights.id
+
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "model_weights" {
+  bucket = aws_s3_bucket.model_weights.id
+
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm     = var.enable_kms_encryption ? "aws:kms" : "AES256"
+      kms_master_key_id = var.enable_kms_encryption ? aws_kms_key.mlops[0].arn : null
+    }
+    bucket_key_enabled = var.enable_kms_encryption
+  }
+}
+
+resource "aws_s3_bucket_public_access_block" "model_weights" {
+  bucket = aws_s3_bucket.model_weights.id
+
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+# A replaced object keeps its old version for a week (enough to see what was
+# overwritten), and an upload that never finished does not stay billed.
+resource "aws_s3_bucket_lifecycle_configuration" "model_weights" {
+  bucket = aws_s3_bucket.model_weights.id
+
+  rule {
+    id     = "expire-replaced-and-unfinished"
+    status = "Enabled"
+
+    filter {}
+
+    noncurrent_version_expiration {
+      noncurrent_days = 7
+    }
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 1
+    }
+  }
+}

@@ -68,7 +68,7 @@ flowchart TB
 
 | Layer | What it contains | Defined in |
 |---|---|---|
-| AWS | VPC, EKS, one managed node group, S3 buckets for Loki and Tempo, KMS key, IRSA roles, Karpenter IAM and interruption queue, VPC Flow Logs | `infrastructure/terraform/modules/eks` |
+| AWS | VPC, EKS, one managed node group, S3 buckets for Loki, Tempo and staged model weights, KMS key, IRSA roles, Karpenter IAM and interruption queue, VPC Flow Logs | `infrastructure/terraform/modules/eks` |
 | Platform | Helm releases, namespaces, Karpenter NodePools, Kyverno policies, the ArgoCD Application | `infrastructure/terraform/modules/aws-platform` |
 | Baseline | Governance and network policies, quotas, PDBs, scrape configs, alert rules, dashboards | `infrastructure/kubernetes`, synced by ArgoCD |
 | Serving | vLLM InferenceServices, the KEDA ScaledObject, benchmark harness | `examples/llm-inference`, `scripts/benchmark` |
@@ -142,8 +142,8 @@ infrastructure/terraform/
 │   └── providers.tf       # AWS, Kubernetes, Helm, kubectl providers
 ├── modules/eks/           # AWS layer
 │   ├── main.tf            # VPC, EKS cluster, managed node group
-│   ├── storage.tf         # S3 buckets for Loki and Tempo
-│   ├── iam.tf             # IRSA roles (EBS CSI, ALB controller, Loki, Tempo)
+│   ├── storage.tf         # S3 buckets for Loki, Tempo and staged model weights
+│   ├── iam.tf             # IRSA roles (EBS CSI, ALB controller, Loki, Tempo, model weights)
 │   ├── karpenter.tf       # Karpenter controller and node IAM, interruption queue
 │   └── kms.tf, vpc-flow-logs.tf
 └── modules/aws-platform/  # Kubernetes layer (ADR-015)
@@ -163,7 +163,7 @@ Module reference: [`modules/eks/README.md`](../infrastructure/terraform/modules/
 
 - VPC with public and private subnets across 3 AZs, one NAT gateway
 - EKS cluster with one managed node group
-- S3 buckets for Loki logs and Tempo traces (SSE-KMS)
+- S3 buckets for Loki logs, Tempo traces and staged model weights (SSE-KMS)
 - One KMS key for S3 and the flow-log group
 - IAM roles with IRSA (full mapping: [IRSA access matrix](irsa-access-matrix.md))
 - SQS queue and EventBridge rules for Karpenter interruption handling
@@ -236,6 +236,14 @@ The first five are applied by Terraform (`modules/aws-platform/kyverno.tf`). The
 The policy is tested without a cluster for its pinned identity (`tests/unit/test_supply_chain_policy.py`). It has not yet verified `llm-bench` at admission, because the Jobs that run that image in the cluster (`examples/llm-inference/bench-job.yaml`) have not run yet.
 
 Third-party images, including vLLM and the nginx sidecar, are limited to the registry allowlist and pinned by tag or digest. They are not signature-verified.
+
+**Model weights (prepared, not yet run).** Today vLLM downloads its weights from the Hugging Face Hub at start, pinned to a commit. The pieces for serving from a verified copy are in place, and nothing uses them yet:
+
+- `scripts/weights/stage_weights.py` copies one pinned revision into the weights bucket (`models/<name>/<revision>/`) with a `manifest.json` listing the size and SHA-256 of every file. It refuses a download that differs from what the Hub publishes for that commit (SHA-256 for the large files, git object id for the small ones). The manifest has a fixed order and no timestamp, so staging the same revision again gives the same digest.
+- `scripts/weights/fetch_weights.py`, the entry point of the `weights-fetch` image, is meant to run as an init container. It checks the manifest against a digest pinned in git, downloads only the files the manifest lists into a directory it empties first, and exits non-zero on any difference, emptying the directory again. `build-sign-publish` signs the image like `llm-bench`; it is published on the first merge that touches `scripts/weights/`. Write access to the bucket is therefore not enough to change what a GPU loads.
+- The bucket and a read-only role for the ServiceAccount `mlops:vllm-weights` are in Terraform (`modules/eks/storage.tf`, `iam.tf`; `modules/aws-platform/weights.tf`).
+
+Still to come: the InferenceService that uses them, blocking egress to the Hub (needs NetworkPolicy enforcement), and cold-start numbers before and after.
 
 ### Model governance
 
@@ -349,7 +357,7 @@ Push / pull request to main (ci-cd.yaml)
 
 workflow_dispatch: deploy-infra-aws (action=deploy-infra)
 
-build-sign-publish.yaml: builds, signs and attests the llm-bench image
+build-sign-publish.yaml: builds, signs and attests the llm-bench and weights-fetch images
 infracost.yaml: cost estimate on pull requests that change Terraform
 release.yaml: release artifacts on a tag
 ```

@@ -446,12 +446,96 @@ jobs:
           output: "sbom-llm-bench-image.spdx.json"
           exit-code: "0"
 
+      # The second image: the init container that fetches and verifies staged
+      # model weights (scripts/weights). It carries boto3, so unlike llm-bench
+      # it has Python dependencies to scan as well as the base image.
+      - name: Build weights-fetch image
+        if: ${{ !cancelled() }}
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: ./scripts/weights
+          file: ./scripts/weights/Dockerfile
+          load: true
+          push: false
+          tags: mlops-platform/weights-fetch:test
+          no-cache: true
+
+      # Run it as the cluster will (non-root, read-only root filesystem, no
+      # capabilities). Without credentials it cannot reach a bucket, so the
+      # most this can show is that boto3 imports, the arguments are checked,
+      # and a fetch that cannot start exits non-zero with the script's own
+      # message. Verification itself is covered by tests/unit/test_fetch_weights.py.
+      - name: Run-smoke the weights-fetch image
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          img=mlops-platform/weights-fetch:test
+          [ "$(docker run --rm --entrypoint id "$img" -u)" = "1000" ] || { echo "image does not run as uid 1000"; exit 1; }
+          usage=$(docker run --rm "$img" --help)
+          grep -q -- "--manifest-sha256" <<<"$usage" || { echo "--help did not list --manifest-sha256"; exit 1; }
+          run() {
+            docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
+              --tmpfs /models:mode=1777 -e AWS_EC2_METADATA_DISABLED=true "$img" "$@"
+          }
+          code=0
+          out=$(run --bucket smoke --prefix models/smoke --manifest-sha256 not-a-digest --dest /models/smoke 2>&1) || code=$?
+          echo "$out"
+          [ "$code" = "2" ] || { echo "expected exit 2 for a malformed digest, got $code"; exit 1; }
+          code=0
+          digest=$(printf '0%.0s' $(seq 64))
+          out=$(run --bucket smoke --prefix models/smoke --manifest-sha256 "$digest" --dest /models/smoke 2>&1) || code=$?
+          echo "$out"
+          [ "$code" = "1" ] || { echo "expected exit 1 without credentials, got $code"; exit 1; }
+          echo "$out" | grep -q "weights fetch failed" || { echo "the script did not report the failed fetch itself"; exit 1; }
+
+      - name: Scan weights-fetch image
+        if: ${{ !cancelled() }}
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: "mlops-platform/weights-fetch:test"
+          format: "sarif"
+          output: "trivy-weights-fetch-image.sarif"
+          severity: "HIGH,CRITICAL"
+          ignore-unfixed: true
+          exit-code: "0"
+
+      # The same gate as llm-bench. Ways out: a base digest bump, a new lock
+      # (scripts/weights/requirements.in), or a dated entry in .trivyignore.
+      - name: Gate on fixable CRITICAL CVEs (weights-fetch)
+        if: ${{ !cancelled() }}
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: "mlops-platform/weights-fetch:test"
+          format: "table"
+          severity: "CRITICAL"
+          ignore-unfixed: true
+          trivyignores: ".trivyignore"
+          exit-code: "1"
+
+      - name: Upload weights-fetch image scan results
+        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4
+        if: always()
+        with:
+          sarif_file: "trivy-weights-fetch-image.sarif"
+          category: "trivy-weights-fetch-image"
+
+      - name: Generate SBOM for weights-fetch image
+        if: ${{ !cancelled() }}
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: "mlops-platform/weights-fetch:test"
+          format: "spdx-json"
+          output: "sbom-weights-fetch-image.spdx.json"
+          exit-code: "0"
+
       - name: Upload SBOMs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
           name: container-sboms
-          path: sbom-llm-bench-image.spdx.json
+          path: |
+            sbom-llm-bench-image.spdx.json
+            sbom-weights-fetch-image.spdx.json
           retention-days: 30
           if-no-files-found: warn
 

@@ -8,6 +8,9 @@ on:
     branches: [main]
     paths:
       - "scripts/benchmark/**"
+      - "scripts/weights/**"
+      # Runs on a laptop and is not in any image.
+      - "!scripts/weights/stage_weights.py"
   workflow_dispatch:
 
 env:
@@ -28,15 +31,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
-      # One image today. Kept as a matrix, and without fail-fast, so a second
-      # image reports its own result: a cancelled leg can stop after its push
-      # but before sign and verify, leaving an unsigned tag (JDH-432).
+      # A matrix without fail-fast, so each image reports its own result: a
+      # cancelled leg can stop after its push but before sign and verify,
+      # leaving an unsigned tag (JDH-432).
       fail-fast: false
       matrix:
         include:
           - image_name: llm-bench
             dockerfile: ./scripts/benchmark/Dockerfile
             context: ./scripts/benchmark
+          - image_name: weights-fetch
+            dockerfile: ./scripts/weights/Dockerfile
+            context: ./scripts/weights
     steps:
       - name: Checkout code
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
