@@ -25,8 +25,9 @@ concurrency the cost falls further (AWQ: 0.38 USD at 8, the 1.5B model: 0.14 USD
 16, both still with a first token inside 1 s). The full sweep (three prompt lengths,
 four concurrency levels), the method and its limits, one point that stalled, and a
 cross-check against `vllm bench serve` (within 3%) are in
-[`examples/llm-inference/results/`](examples/llm-inference/results/). The numbers
-come from `scripts/benchmark/llm_bench.py`.
+[`examples/llm-inference/results/`](examples/llm-inference/results/), with a
+[one-page summary of the findings](examples/llm-inference/results/FINDINGS.md) and a
+chart. The numbers come from `scripts/benchmark/llm_bench.py`.
 
 ![Grafana board during the benchmark: vLLM latency and queue depth, GPU utilisation and memory, spot cost](docs/evidence/session-2026-11-29/llm-serving-board.png)
 

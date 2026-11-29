@@ -1,0 +1,99 @@
+# Findings: three Qwen2.5 configurations on one A10G
+
+One page on what the first benchmark session showed. Measured on 2026-11-29
+with vLLM v0.32.0, each model alone on a spot g5.xlarge (NVIDIA A10G 24 GB,
+0.72 USD/hour). The full tables, the method and its limits are in
+[README.md](README.md); every number here comes from the JSON files next to
+it.
+
+![Output tokens per second against concurrency for the three models, 512 input and 256 output tokens](throughput-512-256.svg)
+
+The chart is drawn from the JSON by `scripts/benchmark/results_chart.py`.
+
+## 1. What AWQ bought on an A10G
+
+Same model (Qwen2.5-7B-Instruct), 4-bit AWQ against bf16:
+
+| | bf16 | AWQ 4-bit | Ratio |
+|---|---|---|---|
+| Single-stream decode | 30 tok/s | 88 tok/s | 3.0x |
+| Output tok/s, 512:256, concurrency 4 | 114 | 310 | 2.7x |
+| Output tok/s, 512:256, concurrency 16 | 382 | 826 | 2.2x |
+| Output tok/s, 2048:256, concurrency 16 | 244 | 363 | 1.5x |
+| Weights in GPU memory | 14.3 GiB | 5.3 GiB | |
+| KV cache room | 85k tokens | 252k tokens | 3.0x |
+| Model load, download included | 219 s | 70 s | |
+
+- **It bought decode speed.** The gain is largest where decoding dominates
+  and shrinks as prompts get longer: 1.5x with 2048-token prompts at
+  concurrency 16, where prefill takes a larger share.
+- **It did not buy a faster first token.** TTFT p50 at 512:256, concurrency 4
+  is 0.54 s against 0.55 s. With 2048-token prompts arriving 16 at a time,
+  AWQ's TTFT p50 is worse (4.0 s against 2.4 s).
+- **It bought one more concurrency step inside the latency target** (TTFT at
+  most 1 s, TPOT at most 100 ms): 8 instead of 4 on 512:256. The margin is
+  thin: AWQ's TTFT p95 at 8 is 0.99 s.
+- **Output quality was not measured.** Until it is, this is a throughput and
+  cost comparison, not a recommendation to serve the quantized model.
+
+## 2. Cost per million output tokens
+
+Spot price of the GPU node over output tokens, 512:256:
+
+| Model | Concurrency 1 | Concurrency 4 | Highest concurrency inside the target |
+|---|---|---|---|
+| Qwen2.5-7B, bf16 | 6.68 USD | 1.76 USD | 1.76 USD (at 4) |
+| Qwen2.5-7B, AWQ 4-bit | 2.27 USD | 0.65 USD | 0.38 USD (at 8) |
+| Qwen2.5-1.5B, bf16 | 1.74 USD | 0.46 USD | 0.14 USD (at 16, not saturated) |
+
+- **Batching and quantization each move the price several-fold.** Inside the
+  latency target, bf16 falls 3.8x from concurrency 1 to 4 (6.68 to 1.76 USD),
+  and AWQ takes it a further 4.7x (to 0.38 USD at concurrency 8), because it
+  is faster at equal concurrency (2.2x to 3.0x, the stalled point aside) and
+  holds the target one step higher.
+- **The price that counts is the one at the highest load that still meets
+  the latency target**, the last column. Past it the cost per token keeps
+  falling while users wait longer.
+- **These are floors.** The GPU is assumed busy at that rate for the whole
+  hour, and the price covers the GPU node only: no idle time, no cluster
+  baseline, no second replica. The GPU node's share grows with one over the
+  utilisation; the baseline and any extra replica come on top.
+- **The smaller model is the cheapest lever** when the task allows it: 3.7x
+  to 3.9x the 7B bf16 throughput on the same GPU.
+
+## 3. Spot behaviour
+
+- **No interruption of a GPU node was observed.** The two g5.xlarge nodes ran
+  for about 33 minutes; this session says nothing about how often spot A10G
+  capacity is reclaimed.
+- **Karpenter acts on an interruption notice.** Shown on 2026-11-21 with an
+  AWS FIS spot interruption on a CPU spot node: cordon and drain started 23
+  seconds after the experiment began and the node was gone inside 50 seconds,
+  before the two-minute termination
+  ([evidence](../../../docs/evidence/session-2026-11-21/README.md)). That
+  proves the interruption queue and Karpenter's controller. The node belonged
+  to a CPU pool that has since been removed; the same test on a GPU node with
+  vLLM serving has not been run.
+- **What an interruption would cost a single replica** follows from the cold
+  start, not from a test: a new node took 8 min 37 s (AWQ) to 11 min 05 s
+  (bf16) to serve, of which about 4 min 50 s is the image pull, and that
+  assumes replacement spot capacity is there. Draining within two minutes
+  does not help a service with one replica. A pre-pulled image would shorten
+  the gap by the pull time; a second replica would cover it, unless both
+  nodes are reclaimed together.
+- **The 8-vCPU spot quota, not the price, was what blocked a node in this
+  session.** Karpenter first launched a g5.2xlarge, which used the whole
+  quota, so the second node failed. The pool was limited to g5.xlarge by
+  hand during the session; the same change in Terraform has not been applied
+  yet.
+
+## What is not known yet
+
+- Output quality of AWQ against bf16.
+- Behaviour under a steady arrival rate. These runs are closed loop with
+  requests arriving in bursts, 24 to 48 requests per point, so the TTFT
+  figures are the burst worst case.
+- One point (bf16, 512:256, concurrency 8) stalled for one round and was not
+  rerun; it is the hollow marker on the chart.
+- Scaling from one replica to two under load: prepared
+  ([autoscaling](../README.md#autoscaling-prepared-not-yet-run)), not yet run on a cluster.
