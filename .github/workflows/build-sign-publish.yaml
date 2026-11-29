@@ -7,17 +7,11 @@ on:
   push:
     branches: [main]
     paths:
-      - "pipelines/**"
-      - "components/**"
-      # Any of these paths rebuilds and re-tags all four images with the
-      # commit's SHA; unchanged images simply gain a tag.
       - "scripts/benchmark/**"
   workflow_dispatch:
 
 env:
   REGISTRY: ghcr.io
-  TRAINING_IMAGE: ghcr.io/${{ github.repository }}/ml-training
-  PRETRAINED_IMAGE: ghcr.io/${{ github.repository }}/hf-pretrained
 
 permissions:
   contents: read
@@ -34,22 +28,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
-      # Each image reports its own result: with the default fail-fast, one
-      # failed leg cancels the others, possibly after their push but
-      # before sign and verify, leaving unsigned or missing tags and no
-      # result for those images (JDH-432).
+      # One image today. Kept as a matrix, and without fail-fast, so a second
+      # image reports its own result: a cancelled leg can stop after its push
+      # but before sign and verify, leaving an unsigned tag (JDH-432).
       fail-fast: false
       matrix:
         include:
-          - image_name: ml-training
-            dockerfile: ./pipelines/training/Dockerfile
-            context: ./pipelines
-          - image_name: hf-pretrained
-            dockerfile: ./pipelines/pretrained/Dockerfile
-            context: ./pipelines
-          - image_name: kserve-transformer
-            dockerfile: ./components/kserve-transformer/Dockerfile
-            context: ./components/kserve-transformer
           - image_name: llm-bench
             dockerfile: ./scripts/benchmark/Dockerfile
             context: ./scripts/benchmark
@@ -87,11 +71,9 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          # llm-bench is rebuilt from scratch so its apt-get upgrade layer is
-          # never a cached one (see the CVE gate in ci-cd.yaml).
-          no-cache: ${{ matrix.image_name == 'llm-bench' }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # Rebuilt from scratch so the apt-get upgrade layer is never a
+          # cached one (see the CVE gate in ci-cd.yaml).
+          no-cache: true
           provenance: true
           sbom: true
 

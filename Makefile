@@ -3,12 +3,11 @@
 
 .PHONY: help deploy deploy-aws status status-aws \
         destroy destroy-aws secrets secrets-aws \
-        validate lint format test test-unit test-cov clean deps build-pipeline-image \
+        validate lint format test test-unit test-cov clean deps \
         terraform-init terraform-plan terraform-apply terraform-destroy \
         terraform-init-aws terraform-plan-aws terraform-apply-aws terraform-destroy-aws \
         port-forward-mlflow port-forward-argocd port-forward-grafana port-forward-prometheus \
-        port-forward-argo-wf port-forward-argo-rollouts validate-workflow deploy-example \
-        deploy-pipeline run-pipeline \
+        port-forward-argo-wf port-forward-argo-rollouts \
         deploy-local destroy-local status-local
 
 # Default target
@@ -48,7 +47,6 @@ help:
 	@echo "  make port-forward-argocd    - Forward ArgoCD to localhost:8080"
 	@echo "  make port-forward-grafana   - Forward Grafana to localhost:3000"
 	@echo "  make port-forward-argo-wf   - Forward Argo Workflows to localhost:2746"
-	@echo "  make deploy-example         - Deploy example inference service"
 	@echo ""
 	@echo "Utilities:"
 	@echo "  make clean              - Clean generated files"
@@ -61,11 +59,6 @@ TERRAFORM ?= terraform
 PYTHON ?= python3
 
 TERRAFORM_DIR_AWS = infrastructure/terraform/environments/aws/dev
-PIPELINE_DIR = pipelines/training
-PRETRAINED_DIR = pipelines/pretrained
-GIT_TAG := $(shell git describe --tags --always --dirty 2>/dev/null || echo "dev")
-PIPELINE_IMAGE ?= mlops-platform/ml-training:$(GIT_TAG)
-PRETRAINED_IMAGE ?= mlops-platform/hf-pretrained:$(GIT_TAG)
 
 # Default Deployment (AWS)
 
@@ -123,7 +116,7 @@ terraform-destroy-aws:
 
 # Validation & Testing
 
-validate: validate-terraform-aws validate-python
+validate: validate-terraform-aws
 	@echo "All validations passed!"
 
 validate-terraform-aws:
@@ -132,18 +125,14 @@ validate-terraform-aws:
 	@cd $(TERRAFORM_DIR_AWS) && $(TERRAFORM) validate
 	@echo "AWS Terraform validation passed"
 
-validate-python:
-	@echo "Validating Python code..."
-	@$(PYTHON) -c "import yaml; list(yaml.safe_load_all(open('pipelines/training/ml-training-workflow.yaml')))"
-	@echo "Python validation passed"
-
 lint: lint-python lint-terraform
 	@echo "All linting passed!"
 
 lint-python:
 	@echo "Linting Python code..."
-	uv run ruff check pipelines/ examples/
-	uv run ruff format --check pipelines/ examples/
+	uv run ruff check scripts/ tests/
+	uv run ruff format --check scripts/ tests/
+	uv run mypy scripts/
 
 lint-terraform:
 	@echo "Linting Terraform code..."
@@ -151,8 +140,8 @@ lint-terraform:
 
 format:
 	@echo "Formatting code..."
-	uv run ruff format pipelines/ examples/
-	uv run ruff check --fix pipelines/ examples/
+	uv run ruff format scripts/ tests/
+	uv run ruff check --fix scripts/ tests/
 	$(TERRAFORM) fmt -recursive infrastructure/terraform/
 	@echo "Formatting complete!"
 
@@ -165,7 +154,7 @@ test-unit:
 
 test-cov:
 	@echo "Running tests with coverage..."
-	uv run pytest tests/ -v --cov=examples --cov=pipelines --cov-report=term-missing --cov-report=html
+	uv run pytest tests/ -v --cov=scripts --cov-report=term-missing --cov-report=html
 	@echo "Coverage report generated in htmlcov/"
 
 # Development (post-deployment)
@@ -202,37 +191,6 @@ port-forward-argo-rollouts:
 	@echo "Forwarding Argo Rollouts Dashboard to localhost:3100..."
 	@echo "Access Argo Rollouts Dashboard at http://localhost:3100"
 	$(KUBECTL) port-forward svc/argo-rollouts-dashboard 3100:3100 -n argo-rollouts
-
-validate-workflow:
-	@echo "Validating Argo Workflow..."
-	@$(PYTHON) -c "import yaml; list(yaml.safe_load_all(open('$(PIPELINE_DIR)/ml-training-workflow.yaml')))"
-	@echo "Argo Workflow YAML is valid"
-
-deploy-example:
-	@echo "Deploying example inference service..."
-	$(KUBECTL) apply -f examples/kserve/inferenceservice-examples.yaml
-	@echo "Waiting for inference service to be ready..."
-	$(KUBECTL) wait --for=condition=Ready inferenceservice/sklearn-iris -n mlops --timeout=300s || true
-	$(KUBECTL) get inferenceservice -n mlops
-
-deploy-pipeline:
-	@echo "Deploying ML training pipeline..."
-	$(KUBECTL) apply -k pipelines/training
-	@echo "Pipeline templates updated."
-
-run-pipeline:
-	@echo "Submitting one training pipeline run..."
-	$(KUBECTL) create -f $(PIPELINE_DIR)/ml-training-run.yaml
-
-build-pipeline-image:
-	@echo "Building ML training pipeline image..."
-	docker build -t $(PIPELINE_IMAGE) $(PIPELINE_DIR)
-	@echo "Built $(PIPELINE_IMAGE)"
-
-build-pretrained-image:
-	@echo "Building HuggingFace pretrained pipeline image..."
-	docker build -t $(PRETRAINED_IMAGE) $(PRETRAINED_DIR)
-	@echo "Built $(PRETRAINED_IMAGE)"
 
 # Utilities
 

@@ -9,7 +9,7 @@ metadata:
 spec:
   containers:
     - name: main
-      image: ghcr.io/judeoyovbaire/mlops-platform/ml-training:78aaa28
+      image: ghcr.io/judeoyovbaire/mlops-platform/llm-bench:78aaa28
 ---
 # Release-version tags (third-party runtimes) are acceptable.
 apiVersion: v1
@@ -30,7 +30,7 @@ metadata:
 spec:
   containers:
     - name: main
-      image: ghcr.io/judeoyovbaire/mlops-platform/ml-training:main
+      image: ghcr.io/judeoyovbaire/mlops-platform/llm-bench:main
 ---
 apiVersion: v1
 kind: Pod
@@ -40,7 +40,7 @@ metadata:
 spec:
   containers:
     - name: main
-      image: ghcr.io/judeoyovbaire/mlops-platform/kserve-transformer:latest
+      image: ghcr.io/judeoyovbaire/mlops-platform/llm-bench:latest
 ---
 # Main containers clean, init container mutable: still denied.
 apiVersion: v1
@@ -51,7 +51,7 @@ metadata:
 spec:
   initContainers:
     - name: init
-      image: ghcr.io/judeoyovbaire/mlops-platform/kserve-transformer:main
+      image: ghcr.io/judeoyovbaire/mlops-platform/llm-bench:main
   containers:
     - name: main
       image: docker.io/seldonio/mlserver:1.7.1-mlflow

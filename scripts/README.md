@@ -1,6 +1,7 @@
-# Deployment Scripts
+# Scripts
 
-Shell scripts for deploying and destroying the MLOps platform infrastructure.
+Deploy and teardown scripts for the platform, the LLM benchmark harness (also
+built as a signed image), the dashboard generator, and operational checks.
 
 ## Available Scripts
 
@@ -14,7 +15,6 @@ Shell scripts for deploying and destroying the MLOps platform infrastructure.
 | `backup/verify-backups.sh` | Verify RDS and AWS Backup recovery points |
 | `benchmark/llm_bench.py` | LLM serving benchmark against an OpenAI-compatible endpoint |
 | `dashboards/llm_serving_board.py` | Writes the "LLM Serving on GPU" Grafana ConfigMap; `--check` compares it with the committed file |
-| `demo/` | Rollback demo tooling ([README](demo/README.md)) |
 | `cost-optimization/` | Cost report generator and idle-resource scanner |
 
 ## Prerequisites

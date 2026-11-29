@@ -4,7 +4,7 @@ This is a single-maintainer repository. Changes go through pull requests that mu
 
 ## Prerequisites
 
-- Python 3.12 (`.python-version`; the pipeline and serving images run 3.10, enforced by a ruff per-file target)
+- Python 3.12 (`.python-version`)
 - [uv](https://docs.astral.sh/uv/)
 - Terraform 1.17 (CI pins the exact patch release in `TERRAFORM_VERSION`, `.github/workflows/ci-cd.yaml`; the root stacks need `>= 1.11` for S3 native state locking, the modules `>= 1.8`)
 - kubectl, Helm 3, AWS CLI v2, Docker
@@ -14,8 +14,7 @@ This is a single-maintainer repository. Changes go through pull requests that mu
 ```bash
 git clone https://github.com/judeoyovbaire/mlops-platform.git
 cd mlops-platform
-uv sync                          # installs the project and the dev dependency group
-uv sync --extra drift-detection  # optional: the drift-detection library
+uv sync                          # installs the dev dependency group
 uv run pre-commit install
 make validate && make test
 ```
@@ -23,8 +22,9 @@ make validate && make test
 ## Checks
 
 ```bash
-uv run ruff check pipelines/ components/ scripts/ tests/ examples/
-uv run ruff format --check pipelines/ components/ scripts/ tests/ examples/
+uv run ruff check scripts/ tests/
+uv run ruff format --check scripts/ tests/
+uv run mypy scripts/
 terraform fmt -check -recursive infrastructure/terraform/
 ```
 
@@ -35,9 +35,6 @@ terraform fmt -check -recursive infrastructure/terraform/
 | Type | Location | Command |
 |------|----------|---------|
 | Unit | `tests/unit/` | `uv run pytest tests/unit` |
-| Property | `tests/property/` | `uv run pytest tests/property` |
-| Integration | `tests/integration/` | `uv run pytest tests/integration` |
-| Kind E2E | `tests/e2e/` | `uv run pytest -m e2e` |
 | Kyverno policies | `tests/policies/` | `scripts/test-policies.sh` |
 
 ## Commits
