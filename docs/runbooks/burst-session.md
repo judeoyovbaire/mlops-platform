@@ -17,8 +17,8 @@ described in the last section.
 | Monthly budget | `mlops-platform-gpu-monthly`, 110 USD, email at 50% and 100% of actual spend |
 | Idle guard | `mlops-platform-idle-guard-daily`, 3 USD per day, email at 100% of actual spend. Idle days cost cents (S3 state, KMS), so it only fires when something was left running. |
 | Cost Anomaly Detection | Default services monitor, daily subscription |
-| Karpenter GPU pool | `limits`: 2 GPUs, 16 vCPU, 80Gi; spot only; `consolidationPolicy: WhenEmptyOrUnderutilized` after 1 minute; `expireAfter: 4h` |
-| Spot quota | All G and VT Spot Instance Requests: 8 vCPU, which binds before the pool's 16 vCPU limit: two g5.xlarge, or one g5.2xlarge, at a time |
+| Karpenter GPU pool | g5.xlarge only; `limits`: 2 GPUs, 16 vCPU, 80Gi; spot only; `consolidationPolicy: WhenEmptyOrUnderutilized` after 1 minute; `expireAfter: 4h` |
+| Spot quota | All G and VT Spot Instance Requests: 8 vCPU, which is two g5.xlarge. The pool was restricted to that size on 2026-11-29 after EC2 picked a g5.2xlarge, which used the whole quota and left the second GPU pod without a node. |
 
 The budgets and the anomaly monitor were created by hand, outside Terraform,
 and survive teardown. They run on billing data that lags by hours, so they are
@@ -251,9 +251,12 @@ series), JDH-421 (vLLM v0.32 starts on g5, auth on every route), and the
 Renovate AMI PR (`gpu-session-required`) merged once the NVIDIA driver on
 that release has run the vLLM smoke.
 
-**JDH-399 checks on that session.** The repo side is written from the
-dcgm-exporter 4.9.0 and vLLM v0.32.0 sources, not from a live scrape, so each
-line below is a first observation. With `examples/llm-inference/kserve-vllm.yaml`
+**Done on 2026-11-29**: results and findings in
+`docs/evidence/session-2026-11-29/README.md` and
+`examples/llm-inference/results/README.md`. The checklists below stay as the
+procedure for the next GPU session.
+
+**JDH-399 checks on that session.** With `examples/llm-inference/kserve-vllm.yaml`
 applied and `llm_bench.py` running:
 
 1. `kubectl -n monitoring get ds dcgm-exporter`: DESIRED equals the number of
@@ -311,6 +314,21 @@ Record each result in `examples/llm-inference/results/`:
 `examples/llm-inference/README.md` against each configuration, two GPU nodes
 at a time; one `vllm bench serve` cross-check; results and the summary table
 committed on a branch before teardown.
+
+Lessons from the 2026-11-29 session:
+
+- Start the vLLM models first and run the CPU checks while they load: node
+  launch to Ready was 8 min 37 s and 11 min 05 s for the two 7B models.
+- If a pod is stuck Terminating on a GPU node that is being replaced (it was
+  mid image pull), force-delete it; the node does not go until it does, and
+  the spot quota stays taken until the instance has shut down.
+- Delete the vLLM InferenceServices as soon as the last sweep ends. The GPU
+  nodes consolidate away about a minute later.
+- Take the board screenshot while the load is running; the panels are 5-minute
+  rates.
+- Sign in again (`aws sso login --profile mlops`) before the teardown even if
+  the AWS CLI still answers: it runs on cached role credentials after the SSO
+  token has expired, and Terraform does not.
 
 ## Evidence
 

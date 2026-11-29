@@ -1,0 +1,72 @@
+# 2026-11-29T05:16:43Z JDH-399 steps 3-4: series and labels under benchmark load
+
+## DCGM_FI_DEV_GPU_UTIL_RATIO  (2 series)
+  value=0 {'container': 'kserve-container', 'gpu': '0', 'hostname': 'ip-10-0-3-234.eu-west-1.compute.internal', 'modelName': 'NVIDIA A10G', 'namespace': 'mlops', 'pod': 'llm-qwen-awq-predictor-<hash>'} driver=580.178.04
+  value=1 {'container': 'kserve-container', 'gpu': '0', 'hostname': 'ip-10-0-1-100.eu-west-1.compute.internal', 'modelName': 'NVIDIA A10G', 'namespace': 'mlops', 'pod': 'llm-qwen-bf16-predictor-<hash>'} driver=580.178.04
+
+## DCGM_FI_DEV_FB_USED_BYTES  (2 series)
+  value=20986003456 {'container': 'kserve-container', 'gpu': '0', 'hostname': 'ip-10-0-3-234.eu-west-1.compute.internal', 'modelName': 'NVIDIA A10G', 'namespace': 'mlops', 'pod': 'llm-qwen-awq-predictor-<hash>'} driver=580.178.04
+  value=20763705344 {'container': 'kserve-container', 'gpu': '0', 'hostname': 'ip-10-0-1-100.eu-west-1.compute.internal', 'modelName': 'NVIDIA A10G', 'namespace': 'mlops', 'pod': 'llm-qwen-bf16-predictor-<hash>'} driver=580.178.04
+
+## DCGM_FI_DEV_FB_CAPACITY_BYTES  (2 series)
+  value=24146608128 {'container': 'kserve-container', 'gpu': '0', 'hostname': 'ip-10-0-3-234.eu-west-1.compute.internal', 'modelName': 'NVIDIA A10G', 'namespace': 'mlops', 'pod': 'llm-qwen-awq-predictor-<hash>'} driver=580.178.04
+  value=24146608128 {'container': 'kserve-container', 'gpu': '0', 'hostname': 'ip-10-0-1-100.eu-west-1.compute.internal', 'modelName': 'NVIDIA A10G', 'namespace': 'mlops', 'pod': 'llm-qwen-bf16-predictor-<hash>'} driver=580.178.04
+
+## DCGM_FI_DEV_GPU_TEMP_CELSIUS  (2 series)
+  value=58 {'container': 'kserve-container', 'gpu': '0', 'hostname': 'ip-10-0-3-234.eu-west-1.compute.internal', 'modelName': 'NVIDIA A10G', 'namespace': 'mlops', 'pod': 'llm-qwen-awq-predictor-<hash>'} driver=580.178.04
+  value=44 {'container': 'kserve-container', 'gpu': '0', 'hostname': 'ip-10-0-1-100.eu-west-1.compute.internal', 'modelName': 'NVIDIA A10G', 'namespace': 'mlops', 'pod': 'llm-qwen-bf16-predictor-<hash>'} driver=580.178.04
+
+## DCGM_FI_DEV_BOARD_POWER_WATTS  (2 series)
+  value=195.679 {'container': 'kserve-container', 'gpu': '0', 'hostname': 'ip-10-0-3-234.eu-west-1.compute.internal', 'modelName': 'NVIDIA A10G', 'namespace': 'mlops', 'pod': 'llm-qwen-awq-predictor-<hash>'} driver=580.178.04
+  value=218.032 {'container': 'kserve-container', 'gpu': '0', 'hostname': 'ip-10-0-1-100.eu-west-1.compute.internal', 'modelName': 'NVIDIA A10G', 'namespace': 'mlops', 'pod': 'llm-qwen-bf16-predictor-<hash>'} driver=580.178.04
+
+## DCGM_FI_DEV_XID_ERROR  (0 series)
+
+## vllm:num_requests_running  (4 series)
+  value=0 {'engine': '0', 'inference_service': 'llm-qwen-awq', 'model_name': 'qwen25-7b-awq', 'namespace': 'mlops', 'node': 'ip-10-0-3-234.eu-west-1.compute.internal', 'pod': 'llm-qwen-awq-predictor-<hash>'}
+  value=4 {'engine': '0', 'model_name': 'qwen25-7b-awq'}
+  value=1 {'engine': '0', 'inference_service': 'llm-qwen-bf16', 'model_name': 'qwen25-7b', 'namespace': 'mlops', 'node': 'ip-10-0-1-100.eu-west-1.compute.internal', 'pod': 'llm-qwen-bf16-predictor-<hash>'}
+  value=1 {'engine': '0', 'model_name': 'qwen25-7b'}
+
+## vllm:num_requests_waiting  (4 series)
+  value=0 {'engine': '0', 'inference_service': 'llm-qwen-awq', 'model_name': 'qwen25-7b-awq', 'namespace': 'mlops', 'node': 'ip-10-0-3-234.eu-west-1.compute.internal', 'pod': 'llm-qwen-awq-predictor-<hash>'}
+  value=0 {'engine': '0', 'model_name': 'qwen25-7b-awq'}
+  value=0 {'engine': '0', 'inference_service': 'llm-qwen-bf16', 'model_name': 'qwen25-7b', 'namespace': 'mlops', 'node': 'ip-10-0-1-100.eu-west-1.compute.internal', 'pod': 'llm-qwen-bf16-predictor-<hash>'}
+  value=0 {'engine': '0', 'model_name': 'qwen25-7b'}
+
+## vllm:kv_cache_usage_perc  (4 series)
+  value=0 {'engine': '0', 'inference_service': 'llm-qwen-awq', 'model_name': 'qwen25-7b-awq', 'namespace': 'mlops', 'node': 'ip-10-0-3-234.eu-west-1.compute.internal', 'pod': 'llm-qwen-awq-predictor-<hash>'}
+  value=0.0028578686650577723 {'engine': '0', 'model_name': 'qwen25-7b-awq'}
+  value=0.0016993957703927975 {'engine': '0', 'inference_service': 'llm-qwen-bf16', 'model_name': 'qwen25-7b', 'namespace': 'mlops', 'node': 'ip-10-0-1-100.eu-west-1.compute.internal', 'pod': 'llm-qwen-bf16-predictor-<hash>'}
+  value=0.001888217522658664 {'engine': '0', 'model_name': 'qwen25-7b'}
+
+## kube_node_labels{label_node_type="gpu"}  (4 series)
+  value=1 {'container': 'kube-state-metrics', 'label_karpenter_sh_capacity_type': 'spot', 'label_node_kubernetes_io_instance_type': 'g5.xlarge', 'label_node_type': 'gpu', 'label_topology_kubernetes_io_zone': 'eu-west-1a', 'namespace': 'monitoring', 'node': 'ip-10-0-1-100.eu-west-1.compute.internal', 'pod': 'prometheus-kube-state-metrics-54db49778b-r84t2'}
+  value=1 {'container': 'kube-state-metrics', 'label_karpenter_sh_capacity_type': 'spot', 'label_node_kubernetes_io_instance_type': 'g5.xlarge', 'label_node_type': 'gpu', 'label_topology_kubernetes_io_zone': 'eu-west-1c', 'namespace': 'monitoring', 'node': 'ip-10-0-3-234.eu-west-1.compute.internal', 'pod': 'prometheus-kube-state-metrics-54db49778b-r84t2'}
+  value=1 {'container': 'opencost', ... 'label_node_kubernetes_io_instance_type': 'g5.xlarge', 'label_node_type': 'gpu', ...}  (OpenCost's own copy of kube_node_labels, full label set omitted)
+  value=1 {'container': 'opencost', ... 'label_node_kubernetes_io_instance_type': 'g5.xlarge', 'label_node_type': 'gpu', ...}  (OpenCost's own copy of kube_node_labels, full label set omitted)
+
+## karpenter_cloudprovider_instance_type_offering_price_estimate{capacity_type="spot",instance_type="g5.xlarge"}  (3 series)
+  value=0.7192 {'capacity_type': 'spot', 'container': 'controller', 'instance_type': 'g5.xlarge', 'namespace': 'karpenter', 'pod': 'karpenter-<hash>', 'zone': 'eu-west-1a'}
+  value=0.7262 {'capacity_type': 'spot', 'container': 'controller', 'instance_type': 'g5.xlarge', 'namespace': 'karpenter', 'pod': 'karpenter-<hash>', 'zone': 'eu-west-1b'}
+  value=0.7227 {'capacity_type': 'spot', 'container': 'controller', 'instance_type': 'g5.xlarge', 'namespace': 'karpenter', 'pod': 'karpenter-<hash>', 'zone': 'eu-west-1c'}
+
+## alert expressions
+  LowGPUUtilization      [(('0', 'ip-10-0-3-234.eu-west-1.compute.internal'), 0.0), (('0', 'ip-10-0-1-100.eu-west-1.compute.internal'), 1.0)]
+  HighGPUMemoryUsage     [(('0', 'ip-10-0-3-234.eu-west-1.compute.internal'), 0.8691), (('0', 'ip-10-0-1-100.eu-west-1.compute.internal'), 0.8599)]
+  GPUXidError            []
+  VLLMRequestsQueued     [(('llm-qwen-awq',), 0.0), ((), 0.0), (('llm-qwen-bf16',), 0.0)]
+  VLLMKVCacheSaturated   [(('llm-qwen-awq',), 0.0), ((), 0.0029), (('llm-qwen-bf16',), 0.0017)]
+
+## alert rule state at 2026-11-29T05:30:01Z
+  MLflowDown               health=ok state=firing alerts=1
+  LowGPUUtilization        health=ok state=inactive alerts=0
+  HighGPUMemoryUsage       health=ok state=inactive alerts=0
+  GPUXidError              health=ok state=inactive alerts=0
+  VLLMRequestsQueued       health=ok state=inactive alerts=0
+  VLLMKVCacheSaturated     health=ok state=inactive alerts=0
+  KyvernoPolicyViolations  health=ok state=firing alerts=23
+  MLflowDown               health=ok state=firing alerts=1
+
+## DCGM_FI_DEV_XID_ERROR
+No series while no XID has occurred: GPUXidError evaluates on an empty result (health ok, inactive).

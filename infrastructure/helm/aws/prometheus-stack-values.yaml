@@ -231,21 +231,15 @@ prometheus:
             replacement: $1:$2
             target_label: __address__
 
-      # KServe inference services
-      - job_name: 'kserve'
-        kubernetes_sd_configs:
-          - role: pod
-            namespaces:
-              names:
-                - mlops
-                - kserve
-        relabel_configs:
-          - source_labels: [__meta_kubernetes_pod_label_serving_kserve_io_inferenceservice]
-            action: keep
-            regex: .+
-          - source_labels: [__meta_kubernetes_pod_container_port_number]
-            action: keep
-            regex: "8080|9090"
+      # KServe predictors are scraped by the kserve-inference (MLServer,
+      # :8082) and vllm-inference (:8080) ScrapeConfigs in
+      # infrastructure/kubernetes/monitoring.yaml. The pod job that was here
+      # scraped :8080/metrics on any predictor with that port declared: on
+      # 2026-11-29 it produced a second copy of every vllm: series without
+      # the inference_service label, which doubled the token rates on the
+      # LLM serving board. Transformer pods (KServe SDK, /metrics on 8080)
+      # are scraped by nothing now; add a ScrapeConfig if their metrics are
+      # wanted.
 
       # Argo Workflows controller metrics come from the ServiceMonitor in
       # infrastructure/kubernetes/monitoring.yaml (Service
@@ -346,8 +340,10 @@ additionalPrometheusRulesMap:
               summary: "High error rate for model {{ $labels.model_name }}"
               description: "Error rate is {{ $value | humanizePercentage }}"
 
+          # The job label of a ScrapeConfig target is
+          # scrapeConfig/<namespace>/<name> (seen live 2026-11-29).
           - alert: InferenceServiceDown
-            expr: up{job="kserve"} == 0
+            expr: up{job=~"scrapeConfig/monitoring/(kserve|vllm)-inference"} == 0
             for: 2m
             labels:
               severity: critical

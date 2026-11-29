@@ -167,6 +167,18 @@ resource "kubectl_manifest" "karpenter_gpu_nodepool" {
             - key: karpenter.k8s.aws/instance-family
               operator: In
               values: ["g5"]
+            # g5.xlarge ONLY. The larger single-GPU sizes carry the same A10G,
+            # and EC2's price-capacity-optimized fleet does not always pick
+            # the smallest: on 2026-11-29 it launched a g5.2xlarge for a pod
+            # that fits an xlarge. That one node took the whole 8-vCPU spot
+            # quota, so the second GPU pod's node failed with
+            # MaxSpotInstanceCountExceeded, and each failure marks the
+            # offerings unavailable for three minutes. Applied to the live
+            # NodePool by patch that day; first Terraform apply of this
+            # block is the next session.
+            - key: karpenter.k8s.aws/instance-size
+              operator: In
+              values: ["xlarge"]
             # Spot ONLY - the cost guard. If spot is interrupted mid-
             # benchmark, rerun; never silently 2x the rate.
             - key: karpenter.sh/capacity-type
@@ -180,8 +192,9 @@ resource "kubectl_manifest" "karpenter_gpu_nodepool" {
               value: "true"
               effect: NoSchedule
       limits:
-        # At most one g5.2xlarge + one g5.xlarge concurrently - sized to
-        # the approved budget, not to ambition.
+        # The gpu limit is the one that binds: at most two g5.xlarge
+        # concurrently (the 8-vCPU spot quota agrees) - sized to the
+        # approved budget, not to ambition.
         cpu: "16"
         memory: 80Gi
         nvidia.com/gpu: "2"

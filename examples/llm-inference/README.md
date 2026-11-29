@@ -110,9 +110,8 @@ or (with `ignore_eos`) is not exactly the output length.
 ### Cross-check one point against vLLM's own benchmark
 
 The harness is hand-written, so one point per session is checked against
-`vllm bench serve` from the serving image. Not yet run here: whether the
-subcommand works in the image without its optional benchmark extras is the
-first thing the session finds out. It runs inside the predictor container, so
+`vllm bench serve` from the serving image (it runs there without its optional
+benchmark extras; first run 2026-11-29). It runs inside the predictor container, so
 it shares that container's CPU and memory limits with the server, talks to
 vLLM directly on loopback (no sidecar, no port-forward), and downloads the
 tokenizer from the Hub. Treat it as a sanity check on the order of magnitude,
@@ -148,12 +147,14 @@ benchmark run: queue depth and KV-cache use explain the latency numbers the
 harness reports. Do not pass `--disable-log-stats`; it removes the `vllm:`
 series.
 
-## Session economics (measured 2026-07-14)
+## Session economics
 
-- g5.xlarge spot: ~$0.77/hr (eu-west-1c cheapest AZ)
-- Full benchmark session in July (two configs, 4 concurrency levels): ~2-3 GPU
-  hours ~= **$5 of GPU** + cluster base. Three configs with the length sweep
-  take longer; the session records the actual figure
+- g5.xlarge spot: 0.72 USD/hour on 2026-11-29 (0.719 to 0.726 across the three
+  zones); ~$0.77/hr on 2026-07-14
+- The three sweeps on 2026-11-29 took 19 minutes of wall clock on two nodes
+  (33 minutes of GPU node time each, including model loading)
+- GPU cost of that session: about 1.1 node-hours, under 1 USD, next to the
+  cluster baseline for the whole session
 - Karpenter expires GPU nodes after 4h; an AWS Budget configured manually
   in the account (not managed by this repo) alarms at 50%/100% of the
   monthly cap

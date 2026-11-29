@@ -484,7 +484,7 @@ data:
               "refId": "A"
             },
             {
-              "expr": "up{job=\"kserve\"}",
+              "expr": "up{job=~\"scrapeConfig/monitoring/(kserve|vllm)-inference\"}",
               "legendFormat": "KServe",
               "refId": "B"
             },

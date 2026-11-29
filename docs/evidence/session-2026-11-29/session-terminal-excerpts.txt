@@ -1,0 +1,56 @@
+# Excerpts copied from the session's terminal output, 2026-11-29 (UTC).
+# These were read live and not written to a file at the time; they are
+# reproduced here from the session transcript. Long lines are shortened with "...".
+
+## 04:49 Kyverno denies the vLLM Deployments (finding 1)
+## kubectl -n mlops get events --field-selector involvedObject.name=llm-qwen-bf16
+fails to reconcile predictor: admission webhook "validate.kyverno.svc-fail" denied the request:
+
+resource Deployment/mlops/llm-qwen-bf16-predictor was blocked due to the following policies
+
+restrict-image-registries:
+  autogen-validate-registries: 'validation error: Images must come from approved registries (ECR/ghcr/quay + allow-listed docker.io orgs). rule autogen-validate-registries failed at path /spec/template/spec/containers/1/image/'
+
+## 04:50 Karpenter launches a g5.2xlarge; the second node fails on the spot quota (finding 2)
+## karpenter controller log, fields: time, message, instance type(s), zone, capacity type
+04:50:15 created nodeclaim  g5.2xlarge, g5.4xlarge, g5.xlarge   (requests: cpu 3390m, memory 12698Mi, nvidia.com/gpu 1)
+04:50:18 launched nodeclaim g5.2xlarge   eu-west-1b spot        (NodeClaim gpu-workloads-7cl44, i-09065cad2032ccb54)
+04:50:25 created nodeclaim  g5.2xlarge, g5.xlarge               (NodeClaim gpu-workloads-m85g4)
+04:50:30 failed launching nodeclaim   "creating instance, insufficient capacity, with fleet error(s), MaxSpotInstanceCountExceeded: Max spot instance count exceeded; UnfulfillableCapacity: Unable to fulfill capacity due to your request configuration. ..."
+04:50:31 deleted nodeclaim
+04:50:35 could not schedule pod llm-qwen-awq-predictor-...  "...all available instance types exceed limits for nodepool (NodePool=gpu-workloads)"
+04:51:36 NodePool patched (karpenter.k8s.aws/instance-size In [xlarge]); nodeclaim gpu-workloads-7cl44 deleted
+04:51:38 skipping, nodepool requirements filtered out all instance types   (repeated 36 times)
+04:53:33 created nodeclaim  g5.xlarge   (two NodeClaims)
+04:53:37 failed launching nodeclaim     (the g5.2xlarge was still shutting down and holding the quota)
+04:53:38 skipping, nodepool requirements filtered out all instance types   (repeated 37 times)
+05:03:09 nodeclaims gpu-workloads-465sc (eu-west-1c) and gpu-workloads-qghz9 (eu-west-1a) created, both g5.xlarge
+
+## aws ec2 describe-instances at 04:56 and 05:03
+i-09065cad2032ccb54	g5.2xlarge	shutting-down
+i-09d4fd698c903d684	g5.xlarge	running	eu-west-1c
+i-07a564ab0f6758294	g5.xlarge	running	eu-west-1a
+
+## 05:16 Prometheus targets with the vLLM models up (JDH-399; finding 4)
+up   scrapeConfig/monitoring/kserve-inference sklearn-iris-with-transformer-predictor-...
+down scrapeConfig/monitoring/kserve-inference sklearn-iris-with-transformer-transformer-...  Get "http://10.0.1.160:8082/metrics": dial tcp 10.0.1.160:8082: connect: connect...
+up   scrapeConfig/monitoring/kserve-inference iris-classifier-predictor-...
+up   scrapeConfig/monitoring/vllm-inference llm-qwen-awq-predictor-...
+up   scrapeConfig/monitoring/vllm-inference llm-qwen-bf16-predictor-...
+up   serviceMonitor/monitoring/dcgm-exporter/0 dcgm-exporter-jbksg
+up   serviceMonitor/monitoring/dcgm-exporter/0 dcgm-exporter-ct7tj
+up   serviceMonitor/monitoring/karpenter/0 karpenter-...  (two replicas)
+
+## 05:16 the duplicated series and the doubled cost (finding 3)
+job labels on vllm series: [('kserve', ''), ('scrapeConfig/monitoring/vllm-inference', 'llm-qwen-awq'), ('scrapeConfig/monitoring/vllm-inference', 'llm-qwen-bf16')]
+kube_node_labels sources: [('kube-state-metrics', 'kube-state-metrics'), ('opencost', 'opencost')]
+GPU nodes cost per hour, dashboard query as shipped: 2.8838
+GPU nodes cost per hour, kube_node_labels{job="kube-state-metrics"} only: 1.4419
+Output tokens/s tile, InferenceService = All (".*"): 139.7; both services selected by name: 70.8
+
+## 04:52 Kyverno policy results (JDH-417)
+count(kyverno_policy_results_total) => 143
+count by (rule_result) (kyverno_policy_results_total) => pass 100, fail 23, skip 20
+
+## 04:52 monitoring pods (JDH-418)
+loki-0 2/2 Running   (no loki-chunks-cache or loki-results-cache pod in the listing)

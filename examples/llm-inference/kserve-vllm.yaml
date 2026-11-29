@@ -15,7 +15,9 @@
 # an nginx sidecar on :8080 is the only way in. It forwards /v1/ (where vLLM
 # checks the API key), GET /health and GET /metrics, and answers 404 for
 # every other path: vLLM also serves /invocations, /pause, /tokenize and more
-# without a token (its docs/usage/security.md).
+# without a token (its docs/usage/security.md). The sidecar image comes from
+# quay.io because the mlops registry policy (restrict-image-registries,
+# modules/aws-platform/kyverno.tf) does not admit docker.io/nginxinc.
 #
 # Fixes to the never-launched original:
 # - nodeSelector matches the Karpenter GPU pool's ACTUAL label
@@ -211,7 +213,7 @@ spec:
       # probes above pass through it, so if this container stayed down for
       # 90 s the kubelet would restart vLLM too; accepted for a benchmark pod.
       - name: route-allowlist
-        image: nginxinc/nginx-unprivileged:1.31.7-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
+        image: quay.io/nginx/nginx-unprivileged:1.31.7-alpine@sha256:bc2c6cf6c2ec2ca26ee495cb23e4599adc8a5d0b90abbd5621c4605abc59ddd5
         resources:
           # The mlops LimitRange minimum per container (50m / 64Mi).
           requests:
@@ -365,7 +367,7 @@ spec:
       # probes above pass through it, so if this container stayed down for
       # 90 s the kubelet would restart vLLM too; accepted for a benchmark pod.
       - name: route-allowlist
-        image: nginxinc/nginx-unprivileged:1.31.7-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
+        image: quay.io/nginx/nginx-unprivileged:1.31.7-alpine@sha256:bc2c6cf6c2ec2ca26ee495cb23e4599adc8a5d0b90abbd5621c4605abc59ddd5
         resources:
           # The mlops LimitRange minimum per container (50m / 64Mi).
           requests:
@@ -520,7 +522,7 @@ spec:
       # probes above pass through it, so if this container stayed down for
       # 90 s the kubelet would restart vLLM too; accepted for a benchmark pod.
       - name: route-allowlist
-        image: nginxinc/nginx-unprivileged:1.31.7-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
+        image: quay.io/nginx/nginx-unprivileged:1.31.7-alpine@sha256:bc2c6cf6c2ec2ca26ee495cb23e4599adc8a5d0b90abbd5621c4605abc59ddd5
         resources:
           # The mlops LimitRange minimum per container (50m / 64Mi).
           requests:

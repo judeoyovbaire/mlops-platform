@@ -1,0 +1,27 @@
+# Prometheus active targets by scrape pool, 2026-11-29T04:52:42Z
+up    x1  serviceMonitor/argo/argo-workflows-controller/0
+up    x2  serviceMonitor/kyverno/kyverno-admission-controller/0
+up    x1  serviceMonitor/kyverno/kyverno-background-controller/0
+up    x1  serviceMonitor/kyverno/kyverno-reports-controller/0
+down  x1  serviceMonitor/mlflow/mlflow/0
+up    x5  serviceMonitor/monitoring/alloy/0
+up    x1  serviceMonitor/monitoring/argo-events-controller-manager/0
+up    x2  serviceMonitor/monitoring/argo-rollouts/0
+up    x1  serviceMonitor/monitoring/dcgm-exporter/0
+up    x2  serviceMonitor/monitoring/karpenter/0
+up    x1  serviceMonitor/monitoring/opencost/0
+up    x1  serviceMonitor/monitoring/prometheus-grafana/0
+up    x1  serviceMonitor/monitoring/prometheus-kube-prometheus-alertmanager/0
+up    x1  serviceMonitor/monitoring/prometheus-kube-prometheus-alertmanager/1
+up    x3  serviceMonitor/monitoring/prometheus-kube-prometheus-apiserver/0
+up    x2  serviceMonitor/monitoring/prometheus-kube-prometheus-coredns/0
+up    x5  serviceMonitor/monitoring/prometheus-kube-prometheus-kubelet/0
+up    x5  serviceMonitor/monitoring/prometheus-kube-prometheus-kubelet/1
+up    x5  serviceMonitor/monitoring/prometheus-kube-prometheus-kubelet/2
+up    x1  serviceMonitor/monitoring/prometheus-kube-prometheus-operator/0
+up    x1  serviceMonitor/monitoring/prometheus-kube-prometheus-prometheus/0
+up    x1  serviceMonitor/monitoring/prometheus-kube-prometheus-prometheus/1
+up    x1  serviceMonitor/monitoring/prometheus-kube-state-metrics/0
+up    x5  serviceMonitor/monitoring/prometheus-prometheus-node-exporter/0
+
+DOWN serviceMonitor/mlflow/mlflow/0 server returned HTTP status 404 Not Found

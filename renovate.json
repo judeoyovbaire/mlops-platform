@@ -76,12 +76,12 @@
     },
     {
       "customType": "regex",
-      "description": "nginx sidecar (route allowlist) in the LLM inference examples. Alpine tags, pinned by digest.",
+      "description": "nginx sidecar (route allowlist) in the LLM inference examples, from quay.io (the mlops registry policy does not admit docker.io/nginxinc). Alpine tags, pinned by digest.",
       "managerFilePatterns": [
         "/^examples/llm-inference/[^/]+\\.ya?ml$/"
       ],
       "matchStrings": [
-        "image:\\s*(?<depName>nginxinc/nginx-unprivileged):(?<currentValue>\\d+\\.\\d+\\.\\d+-alpine)@(?<currentDigest>sha256:[a-f0-9]{64})\\s"
+        "image:\\s*(?<depName>quay.io/nginx/nginx-unprivileged):(?<currentValue>\\d+\\.\\d+\\.\\d+-alpine)@(?<currentDigest>sha256:[a-f0-9]{64})\\s"
       ],
       "datasourceTemplate": "docker"
     }
@@ -286,7 +286,7 @@
     {
       "description": "The nginx sidecar is the only thing between a client and vLLM's unauthenticated routes, and CI never runs it. Never automerge; re-run the allowlist checks in docs/runbooks/burst-session.md on a GPU session.",
       "matchPackageNames": [
-        "nginxinc/nginx-unprivileged"
+        "quay.io/nginx/nginx-unprivileged"
       ],
       "automerge": false,
       "labels": [

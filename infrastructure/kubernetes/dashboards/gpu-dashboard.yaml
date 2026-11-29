@@ -349,7 +349,7 @@ data:
           },
           "targets": [
             {
-              "expr": "sum(max by (instance_type, capacity_type, zone) (karpenter_cloudprovider_instance_type_offering_price_estimate) * on (instance_type, capacity_type, zone) group_right() label_replace(label_replace(label_replace(kube_node_labels{label_node_type=\"gpu\"}, \"instance_type\", \"$1\", \"label_node_kubernetes_io_instance_type\", \"(.+)\"), \"zone\", \"$1\", \"label_topology_kubernetes_io_zone\", \"(.+)\"), \"capacity_type\", \"$1\", \"label_karpenter_sh_capacity_type\", \"(.+)\") and on (node) vllm:num_requests_running{inference_service=~\"$isvc\"}) / (((sum(rate(vllm:prompt_tokens_total{inference_service=~\"$isvc\"}[5m])) + sum(rate(vllm:generation_tokens_total{inference_service=~\"$isvc\"}[5m]))) > 0) * 3600) * 1e6",
+              "expr": "sum(max by (instance_type, capacity_type, zone) (karpenter_cloudprovider_instance_type_offering_price_estimate) * on (instance_type, capacity_type, zone) group_right() label_replace(label_replace(label_replace(kube_node_labels{job=\"kube-state-metrics\", label_node_type=\"gpu\"}, \"instance_type\", \"$1\", \"label_node_kubernetes_io_instance_type\", \"(.+)\"), \"zone\", \"$1\", \"label_topology_kubernetes_io_zone\", \"(.+)\"), \"capacity_type\", \"$1\", \"label_karpenter_sh_capacity_type\", \"(.+)\") and on (node) vllm:num_requests_running{inference_service=~\"$isvc\"}) / (((sum(rate(vllm:prompt_tokens_total{inference_service=~\"$isvc\"}[5m])) + sum(rate(vllm:generation_tokens_total{inference_service=~\"$isvc\"}[5m]))) > 0) * 3600) * 1e6",
               "refId": "A"
             }
           ],
@@ -968,14 +968,14 @@ data:
           },
           "targets": [
             {
-              "expr": "sum(max by (instance_type, capacity_type, zone) (karpenter_cloudprovider_instance_type_offering_price_estimate) * on (instance_type, capacity_type, zone) group_right() label_replace(label_replace(label_replace(kube_node_labels{label_node_type=\"gpu\"}, \"instance_type\", \"$1\", \"label_node_kubernetes_io_instance_type\", \"(.+)\"), \"zone\", \"$1\", \"label_topology_kubernetes_io_zone\", \"(.+)\"), \"capacity_type\", \"$1\", \"label_karpenter_sh_capacity_type\", \"(.+)\"))",
+              "expr": "sum(max by (instance_type, capacity_type, zone) (karpenter_cloudprovider_instance_type_offering_price_estimate) * on (instance_type, capacity_type, zone) group_right() label_replace(label_replace(label_replace(kube_node_labels{job=\"kube-state-metrics\", label_node_type=\"gpu\"}, \"instance_type\", \"$1\", \"label_node_kubernetes_io_instance_type\", \"(.+)\"), \"zone\", \"$1\", \"label_topology_kubernetes_io_zone\", \"(.+)\"), \"capacity_type\", \"$1\", \"label_karpenter_sh_capacity_type\", \"(.+)\"))",
               "legendFormat": "GPU nodes",
               "refId": "A"
             }
           ],
           "title": "GPU nodes, cost per hour",
           "type": "timeseries",
-          "description": "Karpenter's price estimate for each running node labelled node-type=gpu, matched on instance type, capacity type and zone."
+          "description": "Karpenter's price estimate for each running node labelled node-type=gpu, matched on instance type, capacity type and zone. Node labels are read from kube-state-metrics only: OpenCost publishes a second kube_node_labels."
         },
         {
           "datasource": {
@@ -1020,13 +1020,14 @@ data:
           },
           "targets": [
             {
-              "expr": "max by (instance_type, zone) (karpenter_cloudprovider_instance_type_offering_price_estimate{capacity_type=\"spot\"})",
-              "legendFormat": "{{ instance_type }} {{ zone }}",
+              "expr": "max by (zone) (karpenter_cloudprovider_instance_type_offering_price_estimate{capacity_type=\"spot\", instance_type=\"g5.xlarge\"})",
+              "legendFormat": "{{ zone }}",
               "refId": "A"
             }
           ],
-          "title": "g5 spot price by zone",
-          "type": "timeseries"
+          "title": "g5.xlarge spot price by zone",
+          "type": "timeseries",
+          "description": "The size the GPU pool launches. Pass the zone's price to llm_bench.py as --gpu-hourly-usd."
         },
         {
           "datasource": {
@@ -1071,7 +1072,7 @@ data:
           },
           "targets": [
             {
-              "expr": "sum(max by (instance_type, capacity_type, zone) (karpenter_cloudprovider_instance_type_offering_price_estimate) * on (instance_type, capacity_type, zone) group_right() label_replace(label_replace(label_replace(kube_node_labels{label_node_type=\"gpu\"}, \"instance_type\", \"$1\", \"label_node_kubernetes_io_instance_type\", \"(.+)\"), \"zone\", \"$1\", \"label_topology_kubernetes_io_zone\", \"(.+)\"), \"capacity_type\", \"$1\", \"label_karpenter_sh_capacity_type\", \"(.+)\") and on (node) vllm:num_requests_running{inference_service=~\"$isvc\"}) / (((sum(rate(vllm:prompt_tokens_total{inference_service=~\"$isvc\"}[5m])) + sum(rate(vllm:generation_tokens_total{inference_service=~\"$isvc\"}[5m]))) > 0) * 3600) * 1e6",
+              "expr": "sum(max by (instance_type, capacity_type, zone) (karpenter_cloudprovider_instance_type_offering_price_estimate) * on (instance_type, capacity_type, zone) group_right() label_replace(label_replace(label_replace(kube_node_labels{job=\"kube-state-metrics\", label_node_type=\"gpu\"}, \"instance_type\", \"$1\", \"label_node_kubernetes_io_instance_type\", \"(.+)\"), \"zone\", \"$1\", \"label_topology_kubernetes_io_zone\", \"(.+)\"), \"capacity_type\", \"$1\", \"label_karpenter_sh_capacity_type\", \"(.+)\") and on (node) vllm:num_requests_running{inference_service=~\"$isvc\"}) / (((sum(rate(vllm:prompt_tokens_total{inference_service=~\"$isvc\"}[5m])) + sum(rate(vllm:generation_tokens_total{inference_service=~\"$isvc\"}[5m]))) > 0) * 3600) * 1e6",
               "legendFormat": "USD per Mtok",
               "refId": "A"
             }
@@ -1103,7 +1104,7 @@ data:
             "query": "label_values(vllm:num_requests_running, inference_service)",
             "refresh": 2,
             "includeAll": true,
-            "allValue": ".*",
+            "allValue": ".+",
             "multi": true,
             "current": {
               "selected": true,

@@ -460,10 +460,13 @@ verify_cleanup() {
     # Check the Karpenter interruption queue and EventBridge rules
     # (modules/eks/karpenter.tf). Free when orphaned, but they would make
     # the next apply fail on a name clash.
+    # get-queue-url exits nonzero when the queue is gone, which is the good
+    # case; without `|| true` set -e ended the script here, before the
+    # remaining checks (2026-11-29 teardown, exit 254).
     REMAINING_QUEUE=$(aws sqs get-queue-url \
         --queue-name "${CLUSTER_NAME}-karpenter-interruption" \
         --region "${AWS_REGION}" \
-        --query 'QueueUrl' --output text 2>/dev/null)
+        --query 'QueueUrl' --output text 2>/dev/null || true)
     REMAINING_RULES=$(aws events list-rules \
         --name-prefix "${CLUSTER_NAME}-karpenter-" \
         --region "${AWS_REGION}" \

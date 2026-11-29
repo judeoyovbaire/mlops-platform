@@ -1,0 +1,31 @@
+# vllm bench serve cross-check, llm-qwen-awq, 2026-11-29T05:21Z
+# Run inside the predictor container against vLLM on loopback (no sidecar, no port-forward):
+#   vllm bench serve --backend openai-chat --base-url http://127.0.0.1:8000 --endpoint /v1/chat/completions \
+#     --model Qwen/Qwen2.5-7B-Instruct-AWQ --served-model-name qwen25-7b-awq --dataset-name random \
+#     --random-input-len 512 --random-output-len 256 --ignore-eos --temperature 0 --num-prompts 24 --max-concurrency 8
+
+============ Serving Benchmark Result ============
+Successful requests:                     24
+Failed requests:                         0
+Maximum request concurrency:             8
+Benchmark duration (s):                  11.42
+Total input tokens:                      12984
+Total generated tokens:                  6144
+Request throughput (req/s):              2.10
+Output token throughput (tok/s):         537.86
+Peak output token throughput (tok/s):    720.00
+Peak concurrent requests:                16.00
+Total token throughput (tok/s):          1674.50
+---------------Time to First Token----------------
+Mean TTFT (ms):                          651.93
+Median TTFT (ms):                        691.63
+P99 TTFT (ms):                           940.54
+-----Time per Output Token (excl. 1st token)------
+Mean TPOT (ms):                          12.35
+Median TPOT (ms):                        12.17
+P99 TPOT (ms):                           14.34
+---------------Inter-token Latency----------------
+Mean ITL (ms):                           12.31
+Median ITL (ms):                         11.27
+P99 ITL (ms):                            12.72
+==================================================
