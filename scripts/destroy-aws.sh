@@ -161,6 +161,23 @@ pre_destroy_cleanup() {
         kubectl patch namespace kyverno -p '{"metadata":{"finalizers":null}}' --type=merge 2>/dev/null || true
     fi
 
+    # 3b. Delete KEDA ScaledObjects while the operator still runs: each
+    # carries finalizer.keda.sh, and terraform removes the operator and the
+    # CRD together, which would leave them (and the mlops namespace) stuck.
+    if kubectl get crd scaledobjects.keda.sh >/dev/null 2>&1; then
+        print_info "Removing KEDA ScaledObjects..."
+        kubectl delete scaledobjects --all -A --timeout=60s 2>/dev/null || true
+        for so in $(kubectl get scaledobjects -A --no-headers 2>/dev/null | awk '{print $1"/"$2}'); do
+            kubectl patch scaledobject "${so#*/}" -n "${so%/*}" --type=merge \
+                -p '{"metadata":{"finalizers":null}}' 2>/dev/null || true
+        done
+        # Nothing reads external metrics once the ScaledObjects are gone, and
+        # an aggregated API whose pod has left (step 5 removes the Karpenter
+        # nodes) fails discovery, which stalls every namespace deletion until
+        # the release is uninstalled.
+        kubectl delete apiservice v1beta1.external.metrics.k8s.io --ignore-not-found 2>/dev/null || true
+    fi
+
     # 4. Delete KServe InferenceServices outright (finalizers first). Only
     # patching finalizers is not enough: a CI deploy dispatched after this
     # phase recreated the InferenceService, its controller was uninstalled
@@ -238,6 +255,11 @@ clear_stuck_namespaces() {
         for isvc in $(kubectl get inferenceservices -n "$ns" --no-headers 2>/dev/null | awk '{print $1}'); do
             kubectl patch inferenceservice "$isvc" -n "$ns" --type=json \
                 -p='[{"op":"remove","path":"/metadata/finalizers"}]' 2>/dev/null || true
+        done
+        # finalizer.keda.sh, with the operator already uninstalled
+        for so in $(kubectl get scaledobjects -n "$ns" --no-headers 2>/dev/null | awk '{print $1}'); do
+            kubectl patch scaledobject "$so" -n "$ns" --type=merge \
+                -p '{"metadata":{"finalizers":null}}' 2>/dev/null || true
         done
     done
 }

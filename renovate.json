@@ -259,6 +259,20 @@
       "allowedVersions": "<3.0.0"
     },
     {
+      "description": "KEDA sits between Prometheus and the replica count of the GPU workload, lists a tested Kubernetes range per minor, and CI never runs it. Never automerge; check a scale-out on a GPU session (runbook, JDH-400 checks).",
+      "matchDatasources": [
+        "helm"
+      ],
+      "matchPackageNames": [
+        "keda"
+      ],
+      "automerge": false,
+      "labels": [
+        "dependencies",
+        "gpu-session-required"
+      ]
+    },
+    {
       "description": "dcgm-exporter defines the metric names and units behind the GPU alerts and the LLM serving board (4.9.0 renamed 23 of them), and CI never runs it. Never automerge; check the series on a GPU session and raise the lists in tests/unit/test_gpu_metric_names.py with the pin.",
       "matchDatasources": [
         "helm"

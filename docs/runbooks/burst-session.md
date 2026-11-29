@@ -289,6 +289,52 @@ applied and `llm_bench.py` running:
    the run; the cost-per-hour panel matches the spot price of the node within
    a few cents. Screenshot to `docs/evidence/` (the JDH-399 exit criterion).
 
+**JDH-400 checks on the next GPU session** (autoscaling, first run of KEDA
+on this cluster; KEDA 2.21 lists Kubernetes 1.34 to 1.36 as tested and the
+cluster runs 1.37). Deploy only the 1.5B model, then
+`examples/llm-inference/autoscaling.yaml`. Record each result in
+`examples/llm-inference/results/`:
+
+1. KEDA is healthy: three pods Ready in `keda`,
+   `kubectl get apiservice v1beta1.external.metrics.k8s.io` is Available, and
+   `serviceMonitor/keda/keda-operator` is UP in Prometheus.
+2. Before applying the ScaledObject, `kubectl get hpa -n mlops` shows none for
+   `llm-qwen-1p5b` (the `external` class) and one each for any other model.
+   After applying it: `kubectl get scaledobject -n mlops` is READY True with
+   no FALLBACK, and `keda-hpa-llm-qwen-1p5b` reports a number, not
+   `<unknown>`, against a target of 24 (avg).
+3. Run the load from inside the cluster against the predictor Service, never
+   through `kubectl port-forward` (to a pod or to the Service it pins to one
+   pod). The three runs and their request counts are in
+   `examples/llm-inference/README.md`, "Autoscaling". Run 1, 16 clients for
+   about five minutes: stays at one replica. Run 2, 48 clients until the
+   second replica is Ready: note the times of (a) load start, (b) the HPA
+   event `New size: 2`, (c) the second NodeClaim, (d) the second pod Ready.
+   (b) minus (a) is the decision time, (d) minus (b) the time to capacity.
+   The ScaledObject may show FALLBACK True while no pod is Ready; that is the
+   empty-result setting, not a fault.
+4. TTFT p50 and p95, one harness run each: one replica at 16 clients (run 1),
+   one replica at 48 (run 2, queueing), two replicas at 48 (run 3, started
+   once both are Ready). "Requests waiting" on the board returns to 0 and both
+   pods show requests running.
+5. Stop the load: the HPA goes back to 1 five minutes later, the second node
+   leaves within about a minute, and the harness's failure count shows what
+   was cut off on the removed pod. Cost: one more g5.xlarge at the spot price
+   for the minutes the second replica existed.
+6. Failure path, under load at two replicas: point the trigger at a dead
+   port for about two minutes, which leaves Prometheus and the board up
+   (`kubectl -n mlops patch scaledobject llm-qwen-1p5b --type=json -p '[{"op":"replace","path":"/spec/triggers/0/metadata/serverAddress","value":"http://prometheus-kube-prometheus-prometheus.monitoring.svc:9099"}]'`,
+   then `kubectl apply -f autoscaling.yaml` to put it back). The ScaledObject
+   shows FALLBACK True, `keda_scaler_detail_errors_total` rises and the
+   replica count does not change.
+7. Screenshot of the board's "Autoscaling" row over the whole run to
+   `docs/evidence/`, and `kubectl describe hpa keda-hpa-llm-qwen-1p5b`.
+8. Teardown deletes the ScaledObject and the external-metrics APIService
+   before the KEDA release (`scripts/destroy-aws.sh`, step 3b); check no
+   `scaledobjects.keda.sh` CRD
+   or `external.metrics.k8s.io` APIService is left and the `mlops` and `keda`
+   namespaces are gone.
+
 **JDH-421 checks on that session** (route allowlist and first v0.32 start).
 Record each result in `examples/llm-inference/results/`:
 

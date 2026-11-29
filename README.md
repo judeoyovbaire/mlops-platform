@@ -148,7 +148,7 @@ docs/                      ADRs, retro, evidence, runbooks
    Evidence: [`docs/evidence/session-2026-11-29/`](docs/evidence/session-2026-11-29/).
 2. Next on the benchmark: output quality of AWQ against bf16, and an open-loop
    (steady arrival rate) run next to the burst numbers.
-3. Autoscaling on inference load (queue depth), with the scale-out on record.
+3. Autoscaling on inference load (requests in flight per replica), with the scale-out on record.
 4. Weight supply chain: weights pinned and hashed in S3, egress to the Hub blocked.
 5. Inference-aware routing with the Gateway API Inference Extension.
 6. Training side: Kueue and a LoRA job with checkpointing.

@@ -1088,6 +1088,133 @@ data:
           "type": "timeseries",
           "id": 22,
           "description": "GPU nodes running the selected services only. Log scale: the first minutes of a run are orders of magnitude above the steady state."
+        },
+        {
+          "collapsed": false,
+          "gridPos": {
+            "h": 1,
+            "w": 24,
+            "x": 0,
+            "y": 55
+          },
+          "panels": [],
+          "title": "Autoscaling",
+          "type": "row",
+          "id": 23
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineWidth": 2,
+                "showPoints": "never"
+              },
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 56
+          },
+          "options": {
+            "legend": {
+              "calcs": [
+                "mean",
+                "max"
+              ],
+              "displayMode": "table",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "expr": "kube_deployment_spec_replicas{namespace=\"mlops\", deployment=~\"($isvc)-predictor\"}",
+              "legendFormat": "{{ deployment }} wanted",
+              "refId": "A"
+            },
+            {
+              "expr": "kube_deployment_status_replicas_available{namespace=\"mlops\", deployment=~\"($isvc)-predictor\"}",
+              "legendFormat": "{{ deployment }} ready",
+              "refId": "B"
+            }
+          ],
+          "title": "Predictor replicas",
+          "type": "timeseries",
+          "id": 24,
+          "description": "Wanted is what the autoscaler asked for; ready is what serves. The gap between the two lines is the time a new replica takes to start."
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineWidth": 2,
+                "showPoints": "never"
+              },
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 56
+          },
+          "options": {
+            "legend": {
+              "calcs": [
+                "mean",
+                "max"
+              ],
+              "displayMode": "table",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "expr": "(sum by (inference_service) (vllm:num_requests_running{inference_service=~\"$isvc\"}) + sum by (inference_service) (vllm:num_requests_waiting{inference_service=~\"$isvc\"})) / count by (inference_service) (vllm:num_requests_running{inference_service=~\"$isvc\"})",
+              "legendFormat": "{{ inference_service }}",
+              "refId": "A"
+            },
+            {
+              "expr": "vector(24)",
+              "legendFormat": "scale-out target",
+              "refId": "B"
+            }
+          ],
+          "title": "Requests in flight per ready replica",
+          "type": "timeseries",
+          "id": 25,
+          "description": "Running plus waiting requests over the replicas that serve. The autoscaler divides by all replicas, ready or not, so while a new one starts this line sits above the target and the autoscaler is already satisfied (examples/llm-inference/autoscaling.yaml)."
         }
       ],
       "refresh": "30s",
@@ -1128,5 +1255,5 @@ data:
       },
       "title": "LLM Serving on GPU",
       "uid": "gpu-monitoring",
-      "version": 3
+      "version": 4
     }

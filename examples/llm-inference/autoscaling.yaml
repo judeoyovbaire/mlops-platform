@@ -1,0 +1,86 @@
+# Scale llm-qwen-1p5b from one replica to two on its own load (JDH-400).
+#
+# Apply after kserve-vllm.yaml, with only the 1.5B model deployed: the second
+# replica needs the GPU pool's second (and last) node.
+#
+#   kubectl apply -f kserve-vllm.yaml -l 'mlops.io/bench-config in (shared, 1p5b)'
+#   kubectl apply -f autoscaling.yaml
+#
+# The InferenceService carries serving.kserve.io/autoscalerClass: external, so
+# KServe creates no HorizontalPodAutoscaler of its own and leaves the
+# Deployment's replica count alone; KEDA creates keda-hpa-llm-qwen-1p5b.
+# KServe's built-in "keda" class was not used: at v0.21 it passes the query,
+# a threshold and the stabilization windows, but no fallback, no scale-down
+# policy and no way to treat an empty query result as an error.
+#
+# Signal: requests in flight (running plus waiting), summed over the replicas
+# and divided by the replica count. Queue depth alone was the first idea and
+# does not hold a decision: the queue empties the moment the second replica
+# takes traffic, the autoscaler removes the replica, and the queue returns.
+# In-flight requests stay the same when a replica is added, so 48 clients
+# keep two replicas and 16 clients keep one.
+#
+# Target: 24 per replica, three quarters of --max-num-seqs=32. The
+# HorizontalPodAutoscaler acts outside a 10% tolerance, so the second replica
+# is asked for from 27 in flight and given up at 24 or fewer. A replica is
+# asked for before the first one is full, and requests wait in vLLM's queue
+# (the "Requests waiting" tile) only while the new replica starts, which on a
+# cold node is minutes: node, image pull, model download, load.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: llm-qwen-1p5b
+  namespace: mlops
+  labels:
+    app.kubernetes.io/name: llm-qwen-1p5b
+    app.kubernetes.io/part-of: mlops-platform
+    mlops.io/bench-config: 1p5b-autoscaling
+spec:
+  scaleTargetRef:
+    name: llm-qwen-1p5b-predictor
+  minReplicaCount: 1
+  # The GPU pool's limit (karpenter.tf: 2 GPUs) and the account's spot quota.
+  maxReplicaCount: 2
+  # No pollingInterval: with a minimum of one replica the HPA does all the
+  # scaling on its own 15-second sync and KEDA ignores the setting.
+  #
+  # After more than three failed queries in a row, hold the replicas there
+  # are. A failed query is Prometheus unreachable or, with ignoreNullValues
+  # off below, no vLLM series at all. Neither may add a GPU node or take one
+  # away under load. `replicas` is required by the schema and unused with
+  # currentReplicas.
+  fallback:
+    failureThreshold: 3
+    replicas: 1
+    behavior: currentReplicas
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleUp:
+          stabilizationWindowSeconds: 0
+        # A replica costs minutes to bring back, so five minutes under the
+        # target before one is removed.
+        scaleDown:
+          stabilizationWindowSeconds: 300
+          policies:
+            - type: Pods
+              value: 1
+              periodSeconds: 60
+  triggers:
+    - type: prometheus
+      # Divided by the replica count: desired = ceil(query / threshold).
+      metricType: AverageValue
+      metadata:
+        serverAddress: http://prometheus-kube-prometheus-prometheus.monitoring.svc:9090
+        # One series, always: KEDA rejects a result with several.
+        query: >-
+          sum(vllm:num_requests_running{namespace="mlops", inference_service="llm-qwen-1p5b"})
+          + sum(vllm:num_requests_waiting{namespace="mlops", inference_service="llm-qwen-1p5b"})
+        threshold: "24"
+        # KEDA's default reads an empty result as 0. Only Ready pods are
+        # scraped, so two replicas failing their probes under load, or a
+        # slow rollout, would look like no load and lose a replica. Off: an
+        # empty result is a failed query and the fallback above holds. The
+        # ScaledObject therefore shows FALLBACK while no pod is Ready,
+        # including the first minutes after it is applied to a cold model.
+        ignoreNullValues: "false"
