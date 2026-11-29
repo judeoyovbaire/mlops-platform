@@ -30,12 +30,18 @@ floor for the node alone. TTFT includes about 100 ms of client path
 (port-forward and sidecar).
 
 Full tables per model: [bf16.md](bf16.md), [awq.md](awq.md), [1p5b.md](1p5b.md)
-(JSON next to each).
+(JSON next to each). The short version, in one page: [FINDINGS.md](FINDINGS.md).
+
+![Output tokens per second against concurrency for the three models, 512 input and 256 output tokens](throughput-512-256.svg)
+
+The chart is the 512:256 rows of the three tables, drawn by
+`scripts/benchmark/results_chart.py`; a test keeps the committed file in step
+with the JSON. The hollow marker is the stalled point described below.
 
 ### What the runs show
 
 - **AWQ against bf16, same 7B model.** Single-stream decode is 88 against 30
-  tokens/s (2.9x). At concurrency 16 the gap is 2.5x on 128-token prompts,
+  tokens/s (3.0x). At concurrency 16 the gap is 2.5x on 128-token prompts,
   2.2x at 512 and 1.5x at 2048, where prefill takes a larger share. The
   weights take 5.3 GiB instead of 14.3 GiB, which leaves the KV cache room
   for 252k tokens instead of 85k. vLLM picked the Marlin kernel for the AWQ
