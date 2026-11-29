@@ -113,8 +113,13 @@ Known gaps, tracked openly:
 
 - NetworkPolicies are written but not enforced: the VPC CNI network policy agent
   is not enabled yet.
-- The signed-image path has one subject, the benchmark harness image
-  (`llm-bench`). The Jobs that run it in the cluster
+- Model weights still come from the Hugging Face Hub at pod start, pinned to a
+  commit. A verified copy in S3 is prepared (staging script, a
+  `weights-fetch` image that checks every file against a pinned manifest, a
+  read-only role) but no InferenceService uses it yet.
+- The signed-image path has one published subject, the benchmark harness image
+  (`llm-bench`); `weights-fetch` goes through the same signing workflow and has
+  not been used in a cluster. The Jobs that run `llm-bench` in the cluster
   (`examples/llm-inference/bench-job.yaml`) have not run yet, so Kyverno has
   not verified that signature at admission.
 

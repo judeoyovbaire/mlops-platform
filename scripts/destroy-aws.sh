@@ -528,7 +528,7 @@ main() {
 
     print_warning "This will delete ALL resources including:"
     echo "  - EKS cluster and all workloads"
-    echo "  - S3 buckets (Loki logs, Tempo traces)"
+    echo "  - S3 buckets (Loki logs, Tempo traces, staged model weights)"
     echo "  - VPC and networking"
     echo "  - CloudWatch log groups"
     echo ""

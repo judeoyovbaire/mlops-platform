@@ -68,6 +68,17 @@ output "tempo_irsa_role_arn" {
   value       = module.tempo_irsa.arn
 }
 
+# Staged model weights
+output "model_weights_s3_bucket" {
+  description = "S3 bucket for staged model weights (models/<name>/<hf revision>/)"
+  value       = aws_s3_bucket.model_weights.id
+}
+
+output "model_weights_irsa_role_arn" {
+  description = "IAM role ARN for the read-only weights ServiceAccount (mlops:vllm-weights)"
+  value       = module.model_weights_irsa.arn
+}
+
 output "aws_lb_controller_irsa_role_arn" {
   description = "IAM role ARN for AWS Load Balancer Controller IRSA"
   value       = module.aws_lb_controller_irsa.arn

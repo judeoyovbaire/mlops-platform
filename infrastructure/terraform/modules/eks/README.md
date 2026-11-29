@@ -1,6 +1,6 @@
 # EKS Module
 
-Provisions an AWS EKS cluster with VPC, one managed node group (general), S3 buckets for Loki and Tempo, IRSA roles, Karpenter support, and VPC Flow Logs.
+Provisions an AWS EKS cluster with VPC, one managed node group (general), S3 buckets for Loki, Tempo and staged model weights, IRSA roles, Karpenter support, and VPC Flow Logs.
 
 There is no GPU node group: GPU serving uses the Karpenter g5 pool defined in `modules/aws-platform/karpenter.tf`.
 
@@ -68,6 +68,8 @@ module "eks" {
 | tempo_s3_bucket | S3 bucket for Tempo traces |
 | loki_irsa_role_arn | IAM role ARN for Loki IRSA |
 | tempo_irsa_role_arn | IAM role ARN for Tempo IRSA |
+| model_weights_s3_bucket | S3 bucket for staged model weights (`models/<name>/<hf revision>/`) |
+| model_weights_irsa_role_arn | IAM role ARN for the read-only weights ServiceAccount (`mlops:vllm-weights`) |
 | aws_lb_controller_irsa_role_arn | IAM role ARN for AWS Load Balancer Controller IRSA |
 | configure_kubectl | Command to configure kubectl |
 | karpenter_irsa_role_arn | IAM role ARN for Karpenter IRSA |

@@ -34,6 +34,7 @@ loop on 2026-11-29; the rules they produced still apply.
 |---|---|---|---|
 | `monitoring:loki` | Loki (log storage) | Loki logs bucket: read/write/delete + KMS data-key ops | [`modules/eks/iam.tf`](../infrastructure/terraform/modules/eks/iam.tf) (`loki_irsa`) |
 | `monitoring:tempo` | Tempo (trace storage) | Tempo traces bucket: read/write/delete + KMS data-key ops | [`modules/eks/iam.tf`](../infrastructure/terraform/modules/eks/iam.tf) (`tempo_irsa`) |
+| `mlops:vllm-weights` | The `weights-fetch` init container of a vLLM pod that serves staged weights (prepared, not yet run) | Model weights bucket: `s3:GetObject` under `models/`, `s3:ListBucket`, `kms:Decrypt` on the platform key via S3. Read-only: nothing in the cluster can write the bucket | [`modules/eks/iam.tf`](../infrastructure/terraform/modules/eks/iam.tf) (`model_weights_irsa`); ServiceAccount in [`modules/aws-platform/weights.tf`](../infrastructure/terraform/modules/aws-platform/weights.tf) |
 | `external-secrets:external-secrets` | External Secrets Operator | Secrets Manager: read `${cluster_name}/*` secrets + `kms:Decrypt` via Secrets Manager | [`modules/aws-platform/external-secrets.tf`](../infrastructure/terraform/modules/aws-platform/external-secrets.tf) |
 | `karpenter:karpenter` | Karpenter controller | EC2 fleet/launch-template lifecycle, spot pricing, instance-profile management, node-role `iam:PassRole`; `sqs:ReceiveMessage`/`DeleteMessage`/`GetQueueUrl` on the interruption queue (EventBridge fills it with spot interruption, rebalance, state-change and health events) | [`modules/eks/karpenter.tf`](../infrastructure/terraform/modules/eks/karpenter.tf) |
 | `kube-system:aws-load-balancer-controller` | ALB/NLB controller | ELB lifecycle (AWS-managed controller policy) | [`modules/eks/iam.tf`](../infrastructure/terraform/modules/eks/iam.tf) (`aws_lb_controller_irsa`) |
@@ -48,7 +49,8 @@ loop on 2026-11-29; the rules they produced still apply.
 
 The vLLM predictors (`examples/llm-inference`) run under the namespace's
 default service account with no IAM role: they pull ungated weights from the
-Hugging Face Hub and touch no AWS API.
+Hugging Face Hub and touch no AWS API. The `mlops:vllm-weights` identity above
+is for the staged-weights path (JDH-401), which no manifest on `main` uses yet.
 
 ## Gaps found while compiling this matrix (July 2026)
 
