@@ -1,10 +1,10 @@
 # EKS Module
 
-Provisions an AWS EKS cluster with VPC, managed node groups (general, training, GPU), S3 buckets for Loki and Tempo, IRSA roles, Karpenter support, an ECR repository, and VPC Flow Logs.
+Provisions an AWS EKS cluster with VPC, one managed node group (general), S3 buckets for Loki and Tempo, IRSA roles, Karpenter support, and VPC Flow Logs.
 
-The GPU managed node group (g4dn) is dormant at desired size 0. GPU serving uses the Karpenter g5 pool defined in `modules/aws-platform/karpenter.tf`.
+There is no GPU node group: GPU serving uses the Karpenter g5 pool defined in `modules/aws-platform/karpenter.tf`.
 
-Every managed node group is pinned to the amazon-eks-ami release in `ami_release` (resolved to a `release_version` through AWS's per-image SSM parameters), the same tag Karpenter's `al2023@` alias uses, so both node paths boot one AMI release. The pin lives in `environments/aws/dev/variables.tf` (`eks_ami_release`) and Renovate tracks it.
+The managed node group is pinned to the amazon-eks-ami release in `ami_release` (resolved to a `release_version` through AWS's per-image SSM parameters), the same tag Karpenter's `al2023@` alias uses, so both node paths boot one AMI release. The pin lives in `environments/aws/dev/variables.tf` (`eks_ami_release`) and Renovate tracks it.
 
 ## Usage
 
@@ -33,11 +33,11 @@ module "eks" {
 | cluster_name | Name of the EKS cluster | `string` | n/a | yes |
 | environment | Deployment environment | `string` | `"dev"` | no |
 | cluster_version | Kubernetes version for the EKS cluster | `string` | `"1.37"` | no |
-| ami_release | amazon-eks-ami release tag (vYYYYMMDD) for every managed node group | `string` | n/a | yes |
+| ami_release | amazon-eks-ami release tag (vYYYYMMDD) for the managed node group | `string` | n/a | yes |
 | cluster_endpoint_public_access | Enable public access to EKS API endpoint | `bool` | `false` | no |
 | cluster_endpoint_public_access_cidrs | List of CIDR blocks allowed to access the EKS public endpoint | `list(string)` | `[]` | no |
 | vpc_cidr | CIDR block for the VPC | `string` | `"10.0.0.0/16"` | no |
-| enable_kms_encryption | Enable customer-managed KMS encryption for S3, ECR and CloudWatch Logs | `bool` | `true` | no |
+| enable_kms_encryption | Enable customer-managed KMS encryption for S3 and CloudWatch Logs | `bool` | `true` | no |
 | private_subnets | Private subnet CIDR blocks | `list(string)` | `["10.0.1.0/24", "10.0.2.0/24", "10.0.3.0/24"]` | no |
 | public_subnets | Public subnet CIDR blocks | `list(string)` | `["10.0.101.0/24", "10.0.102.0/24", "10.0.103.0/24"]` | no |
 | single_nat_gateway | Use a single NAT gateway for cost savings | `bool` | `true` | no |
@@ -45,17 +45,6 @@ module "eks" {
 | general_min_size | Minimum size of general node group | `number` | `2` | no |
 | general_max_size | Maximum size of general node group | `number` | `5` | no |
 | general_desired_size | Desired size of general node group | `number` | `2` | no |
-| training_instance_types | Instance types for training node group | `list(string)` | `["c5.2xlarge"]` | no |
-| training_capacity_type | Capacity type for training nodes (ON_DEMAND or SPOT) | `string` | `"SPOT"` | no |
-| training_min_size | Minimum size of training node group | `number` | `0` | no |
-| training_max_size | Maximum size of training node group | `number` | `10` | no |
-| training_desired_size | Desired size of training node group | `number` | `0` | no |
-| training_taints | Taints for training node group | `map(object)` | `{ training = { key = "workload", value = "training", effect = "NO_SCHEDULE" } }` | no |
-| gpu_instance_types | Instance types for GPU node group | `list(string)` | `["g4dn.xlarge"]` | no |
-| gpu_capacity_type | Capacity type for GPU nodes (ON_DEMAND or SPOT) | `string` | `"SPOT"` | no |
-| gpu_min_size | Minimum size of GPU node group | `number` | `0` | no |
-| gpu_max_size | Maximum size of GPU node group | `number` | `4` | no |
-| gpu_desired_size | Desired size of GPU node group | `number` | `0` | no |
 | cluster_admin_arns | List of IAM ARNs to grant cluster admin access | `list(string)` | `[]` | no |
 | enable_cluster_creator_admin_permissions | Enable cluster admin permissions for the cluster creator | `bool` | `true` | no |
 | enable_vpc_flow_logs | Enable VPC Flow Logs for network troubleshooting | `bool` | `true` | no |
@@ -82,8 +71,7 @@ module "eks" {
 | aws_lb_controller_irsa_role_arn | IAM role ARN for AWS Load Balancer Controller IRSA |
 | configure_kubectl | Command to configure kubectl |
 | karpenter_irsa_role_arn | IAM role ARN for Karpenter IRSA |
+| nvidia_ami_release_version | Release version of the NVIDIA AL2023 node image for the pinned ami_release; read at plan as a guard |
 | karpenter_node_role_name | IAM role name for Karpenter nodes |
 | karpenter_node_instance_profile_name | Instance profile name for Karpenter nodes |
-| ecr_repository_url | URL of the ECR repository for ML model images |
-| ecr_repository_arn | ARN of the ECR repository for ML model images |
 | access_info | Access information for deployed services |

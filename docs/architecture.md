@@ -68,12 +68,10 @@ flowchart TB
 
 | Layer | What it contains | Defined in |
 |---|---|---|
-| AWS | VPC, EKS, managed node groups, S3 buckets for Loki and Tempo, KMS key, IRSA roles, Karpenter IAM and interruption queue, ECR repository, VPC Flow Logs | `infrastructure/terraform/modules/eks` |
+| AWS | VPC, EKS, one managed node group, S3 buckets for Loki and Tempo, KMS key, IRSA roles, Karpenter IAM and interruption queue, VPC Flow Logs | `infrastructure/terraform/modules/eks` |
 | Platform | Helm releases, namespaces, Karpenter NodePools, Kyverno policies, the ArgoCD Application | `infrastructure/terraform/modules/aws-platform` |
 | Baseline | Governance and network policies, quotas, PDBs, scrape configs, alert rules, dashboards | `infrastructure/kubernetes`, synced by ArgoCD |
 | Serving | vLLM InferenceServices, the KEDA ScaledObject, benchmark harness | `examples/llm-inference`, `scripts/benchmark` |
-
-The ECR repository (`modules/eks/ecr.tf`) is created but unused: images are on GHCR.
 
 ## Core Components
 
@@ -99,29 +97,22 @@ All three are pinned to Hub commit SHAs (`--revision`, and the `mlops.io/hf-revi
 
 They are applied by hand during a session (`kubectl apply`), not synced by ArgoCD and not deployed by CI.
 
-### 3. Karpenter and node groups
+### 3. Karpenter and the node group
 
 Karpenter provisions nodes for pending pods and removes them when they empty.
 
 | NodePool | Instance types | Capacity | Taints |
 |----------|---------------|----------|--------|
 | `gpu-workloads` | g5.xlarge only (expireAfter 4h, limit 2 GPUs) | spot only | `nvidia.com/gpu=true:NoSchedule` |
-| `training-workloads` | c, m, r (xlarge to 4xlarge) | spot only | `workload=training:NoSchedule` |
 | `general-workloads` | m, c, r (large to 2xlarge) | on-demand and spot | none |
-
-Nothing on `main` schedules onto `training-workloads` today; it is kept for the planned training side (roadmap).
 
 Spot interruption, rebalance and instance state-change events reach Karpenter through an SQS queue filled by EventBridge rules (`modules/eks/karpenter.tf`).
 
 The NVIDIA device plugin (`modules/aws-platform/gpu.tf`) runs only on the GPU pool and exposes `nvidia.com/gpu`; the AMI brings the driver.
 
-Managed node groups (`modules/eks/main.tf`, sizes from `environments/aws/dev/eks.tf`):
+One managed node group (`modules/eks/main.tf`, sizes from `environments/aws/dev/eks.tf`): **general**, t3.large x3, on-demand. It runs the platform controllers.
 
-- **General**: t3.large x3, on-demand. Runs the platform controllers.
-- **Training**: c5.2xlarge, spot, 0 to 5, desired 0.
-- **GPU**: g4dn.xlarge, spot, 0 to 2, desired 0. Dormant: GPU serving uses the Karpenter g5 pool.
-
-All node groups and the Karpenter EC2NodeClasses boot the same amazon-eks-ami release, pinned once in `environments/aws/dev/variables.tf` (`eks_ami_release`) and bumped by Renovate.
+The node group and the Karpenter EC2NodeClasses boot the same amazon-eks-ami release, pinned once in `environments/aws/dev/variables.tf` (`eks_ami_release`) and bumped by Renovate.
 
 ### 4. Autoscaling with KEDA (prepared, not yet run)
 
@@ -150,11 +141,11 @@ infrastructure/terraform/
 │   ├── secrets.tf         # Grafana password, optional Slack secret, SSM cluster params
 │   └── providers.tf       # AWS, Kubernetes, Helm, kubectl providers
 ├── modules/eks/           # AWS layer
-│   ├── main.tf            # VPC, EKS cluster, managed node groups
+│   ├── main.tf            # VPC, EKS cluster, managed node group
 │   ├── storage.tf         # S3 buckets for Loki and Tempo
 │   ├── iam.tf             # IRSA roles (EBS CSI, ALB controller, Loki, Tempo)
 │   ├── karpenter.tf       # Karpenter controller and node IAM, interruption queue
-│   └── kms.tf, ecr.tf, vpc-flow-logs.tf
+│   └── kms.tf, vpc-flow-logs.tf
 └── modules/aws-platform/  # Kubernetes layer (ADR-015)
     ├── helm-core.tf       # ALB controller, cert-manager, ArgoCD, KServe
     ├── karpenter.tf       # Karpenter release, NodePools, EC2NodeClasses
@@ -171,12 +162,11 @@ Module reference: [`modules/eks/README.md`](../infrastructure/terraform/modules/
 **AWS resources created:**
 
 - VPC with public and private subnets across 3 AZs, one NAT gateway
-- EKS cluster with managed node groups
+- EKS cluster with one managed node group
 - S3 buckets for Loki logs and Tempo traces (SSE-KMS)
-- One KMS key for S3, ECR and the flow-log group
+- One KMS key for S3 and the flow-log group
 - IAM roles with IRSA (full mapping: [IRSA access matrix](irsa-access-matrix.md))
 - SQS queue and EventBridge rules for Karpenter interruption handling
-- ECR repository (unused)
 - VPC Flow Logs to CloudWatch
 - AWS Load Balancer Controller installed; no Ingress objects are created
 
@@ -330,7 +320,7 @@ spec:
 
 The `mlops` LimitRange sets container defaults and maxima. It deliberately has no GPU entry (see the comment in the file).
 
-Cost levers in use: spot for GPU nodes, GPU nodes removed by Karpenter when empty, node groups for training and GPU at desired 0, one NAT gateway, and same-day teardown.
+Cost levers in use: spot for GPU nodes, GPU nodes removed by Karpenter when empty, one NAT gateway, and same-day teardown.
 
 ## Deployment workflow
 
@@ -413,4 +403,3 @@ Until 2026-11-29 this repository also held a classic MLOps loop: an Argo Workflo
 
 - **Routing.** There are no Ingress objects; the ALB controller is installed and unused. Gateway API with the Inference Extension is the planned routing layer (roadmap).
 - **Terragrunt.** Not used: [ADR-015](adr/015-shared-aws-platform-module.md) moved the platform layer into one shared module, and [ADR-017](adr/017-pivot-to-llm-inference-on-eks.md) removed the other clouds.
-- **Unused pieces.** The ECR repository, the dormant g4dn node group and the `training-workloads` NodePool have no workload on `main`.

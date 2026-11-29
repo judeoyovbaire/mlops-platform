@@ -1,4 +1,4 @@
-# Karpenter - GPU/Training Node Autoscaling
+# Karpenter - Node Autoscaling
 # IRSA, controller policy, node IAM role, instance profile, and EKS access entry
 
 # Karpenter - IRSA
@@ -220,8 +220,8 @@ resource "aws_eks_access_entry" "karpenter_node" {
 # interruption warnings, scheduled-change health events, instance
 # stopping/terminating and capacity-reservation interruptions; rebalance
 # recommendations only become a node event (v1.15.1
-# pkg/controllers/interruption/utils.go, actionForMessage). The GPU and
-# training NodePools are spot-only, so this matters for every benchmark and
+# pkg/controllers/interruption/utils.go, actionForMessage). The GPU
+# NodePool is spot-only, so this matters for every benchmark and
 # for any autoscaling or availability number (JDH-400).
 #
 # Queue, queue policy and rules follow Karpenter's v1.15 getting-started

@@ -448,7 +448,7 @@ resource "aws_iam_role_policy_attachment" "terraform_iam" {
   policy_arn = aws_iam_policy.terraform_iam.arn
 }
 
-# Policy 3: Storage services (S3, ECR)
+# Policy 3: Storage services (S3)
 resource "aws_iam_policy" "terraform_storage" {
   name = "${var.project_name}-gha-terraform-storage"
 
@@ -479,18 +479,6 @@ resource "aws_iam_policy" "terraform_storage" {
         Sid      = "S3ListBuckets"
         Effect   = "Allow"
         Action   = ["s3:ListAllMyBuckets", "s3:GetBucketLocation"]
-        Resource = "*"
-      },
-      {
-        Sid      = "ECRManagement"
-        Effect   = "Allow"
-        Action   = ["ecr:*"]
-        Resource = "arn:aws:ecr:${var.aws_region}:${data.aws_caller_identity.current.account_id}:repository/${var.project_name}*"
-      },
-      {
-        Sid      = "ECRGetToken"
-        Effect   = "Allow"
-        Action   = "ecr:GetAuthorizationToken"
         Resource = "*"
       }
     ]

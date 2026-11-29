@@ -208,52 +208,6 @@ resource "kubectl_manifest" "karpenter_gpu_nodepool" {
   depends_on = [helm_release.karpenter]
 }
 
-# Karpenter NodePool for training workloads (CPU)
-resource "kubectl_manifest" "karpenter_training_nodepool" {
-  yaml_body = <<-YAML
-    apiVersion: karpenter.sh/v1
-    kind: NodePool
-    metadata:
-      name: training-workloads
-    spec:
-      template:
-        metadata:
-          labels:
-            node-type: training
-            karpenter.sh/capacity-type: spot
-        spec:
-          nodeClassRef:
-            group: karpenter.k8s.aws
-            kind: EC2NodeClass
-            name: default
-          requirements:
-            - key: karpenter.k8s.aws/instance-category
-              operator: In
-              values: ["c", "m", "r"]
-            - key: karpenter.k8s.aws/instance-size
-              operator: In
-              values: ["xlarge", "2xlarge", "4xlarge"]
-            - key: karpenter.sh/capacity-type
-              operator: In
-              values: ["spot"]
-            - key: kubernetes.io/arch
-              operator: In
-              values: ["amd64"]
-          taints:
-            - key: workload
-              value: training
-              effect: NoSchedule
-      limits:
-        cpu: "200"
-        memory: 800Gi
-      disruption:
-        consolidationPolicy: WhenEmptyOrUnderutilized
-        consolidateAfter: 30s
-  YAML
-
-  depends_on = [helm_release.karpenter]
-}
-
 # Karpenter NodePool for general platform workloads (no taints)
 # Used for system pods like Prometheus, ArgoCD, etc.
 resource "kubectl_manifest" "karpenter_general_nodepool" {
@@ -308,7 +262,7 @@ resource "kubectl_manifest" "karpenter_gpu_nodeclass" {
       name: gpu
     spec:
       amiSelectorTerms:
-        - alias: al2023@${var.ami_release} # pinned for reproducible sessions (Karpenter advises against @latest); same release as the managed node groups
+        - alias: al2023@${var.ami_release} # pinned for reproducible sessions (Karpenter advises against @latest); same release as the managed node group
       role: ${var.eks.karpenter_node_role_name}
       subnetSelectorTerms:
         - tags:
@@ -332,7 +286,7 @@ resource "kubectl_manifest" "karpenter_gpu_nodeclass" {
   depends_on = [helm_release.karpenter]
 }
 
-# Karpenter EC2NodeClass for default/training instances
+# Karpenter EC2NodeClass for the general pool
 resource "kubectl_manifest" "karpenter_default_nodeclass" {
   yaml_body = <<-YAML
     apiVersion: karpenter.k8s.aws/v1
@@ -341,7 +295,7 @@ resource "kubectl_manifest" "karpenter_default_nodeclass" {
       name: default
     spec:
       amiSelectorTerms:
-        - alias: al2023@${var.ami_release} # pinned for reproducible sessions (Karpenter advises against @latest); same release as the managed node groups
+        - alias: al2023@${var.ami_release} # pinned for reproducible sessions (Karpenter advises against @latest); same release as the managed node group
       role: ${var.eks.karpenter_node_role_name}
       subnetSelectorTerms:
         - tags:
@@ -359,7 +313,7 @@ resource "kubectl_manifest" "karpenter_default_nodeclass" {
       tags:
         Environment: ${var.environment}
         Project: mlops-platform
-        NodeType: training
+        NodeType: general
   YAML
 
   depends_on = [helm_release.karpenter]
