@@ -92,7 +92,7 @@ repos:
         name: kubeconform
         entry: kubeconform
         language: system
-        files: ^(components|infrastructure/kubernetes|infrastructure/argocd)/.*\.ya?ml$
+        files: ^(infrastructure/kubernetes|infrastructure/argocd)/.*\.ya?ml$
         exclude: (^|/)kustomization\.ya?ml$
         args:
           - -strict

@@ -12,7 +12,7 @@ Runbooks for the AWS dev platform.
 | [AWS Burst Session](burst-session.md) | Deploy, check, collect evidence, tear down and sweep in one session; guardrails and the 2026-11-01 dry run |
 | [AWS Environment Teardown](teardown.md) | Destroy the AWS platform cleanly (`destroy-aws.sh` procedure) |
 
-Model rollback (deploy challenger, AnalysisRun verdict, `storageUri` rollback) is documented with its scripts in [scripts/demo/README.md](../../scripts/demo/README.md).
+Model rollback (deploy challenger, AnalysisRun verdict, `storageUri` rollback) belonged to the classic loop; its scripts and their README are at tag [`classic-loop-final`](https://github.com/judeoyovbaire/mlops-platform/tree/classic-loop-final/scripts/demo).
 
 ## Using These Runbooks
 

@@ -45,6 +45,7 @@ import re
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -188,7 +189,7 @@ def count_prompt_tokens(base_url: str, model: str, prompt: str, api_key: str | N
         f"{base_url}/v1/chat/completions", data=body, headers=request_headers(api_key)
     )
     try:
-        with urllib.request.urlopen(req, timeout=300) as resp:
+        with urllib.request.urlopen(req, timeout=300) as resp:  # nosec B310
             usage = json.loads(resp.read()).get("usage") or {}
     except (urllib.error.URLError, TimeoutError, ValueError) as e:
         raise RuntimeError(f"could not size the prompt: {describe_error(e)}") from e
@@ -233,7 +234,7 @@ def max_context_tokens(base_url: str, model: str, api_key: str | None = None) ->
     """The model's context length from /v1/models (vLLM's max_model_len), if offered."""
     req = urllib.request.Request(f"{base_url}/v1/models", headers=request_headers(api_key))
     try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
+        with urllib.request.urlopen(req, timeout=30) as resp:  # nosec B310
             models = json.loads(resp.read()).get("data") or []
     except (urllib.error.URLError, TimeoutError, ValueError):
         return None
@@ -250,7 +251,7 @@ def health_round_trip_ms(base_url: str, samples: int = 5) -> float | None:
     for _ in range(samples):
         start = time.monotonic()
         try:
-            with urllib.request.urlopen(f"{base_url}/health", timeout=10) as resp:
+            with urllib.request.urlopen(f"{base_url}/health", timeout=10) as resp:  # nosec B310
                 resp.read()
         except (urllib.error.URLError, TimeoutError):
             return None
@@ -262,7 +263,7 @@ def prefix_cache_counters(base_url: str) -> dict[str, float] | None:
     """vLLM's prefix-cache hit and query token counters from /metrics, summed
     over engines. None when the endpoint has no such metrics."""
     try:
-        with urllib.request.urlopen(f"{base_url}/metrics", timeout=10) as resp:
+        with urllib.request.urlopen(f"{base_url}/metrics", timeout=10) as resp:  # nosec B310
             text = resp.read().decode("utf-8", errors="replace")
     except (urllib.error.URLError, TimeoutError):
         return None
@@ -323,7 +324,7 @@ def one_request(
     usage: dict[str, Any] | None = None
     stream_error: str | None = None
     try:
-        with urllib.request.urlopen(req, timeout=300) as resp:
+        with urllib.request.urlopen(req, timeout=300) as resp:  # nosec B310
             for raw in resp:
                 line = raw.decode("utf-8", errors="replace").strip()
                 if not line.startswith("data:"):
@@ -624,11 +625,23 @@ def prepare_shape(
     return words
 
 
+def http_url(value: str) -> str:
+    """argparse type for --base-url: http or https only.
+
+    Every request goes through urllib, which would also open file: and ftp:
+    URLs. The scheme is fixed here, once, which is what the `nosec B310`
+    marks on the urlopen calls rely on.
+    """
+    if urllib.parse.urlsplit(value).scheme not in ("http", "https"):
+        raise argparse.ArgumentTypeError(f"not an http(s) URL: {value!r}")
+    return value.rstrip("/")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("--base-url", required=True)
+    parser.add_argument("--base-url", required=True, type=http_url)
     parser.add_argument("--model", required=True, help="served-model-name of the endpoint")
     parser.add_argument("--concurrency", default="1,4,8,16")
     parser.add_argument(

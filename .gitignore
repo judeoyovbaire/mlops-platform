@@ -75,13 +75,6 @@ mlruns/
 *.log
 logs/
 
-# Hypothesis database (property-based testing)
-.hypothesis/
-
-# Compiled pipeline outputs
-*.yaml.compiled
-ml_training_pipeline.yaml
-
 # AI assistant config (local only)
 CLAUDE.md
 .coverage

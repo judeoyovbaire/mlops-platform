@@ -5,6 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "benchmark"))
 
+import argparse
 import io
 import json
 import urllib.error
@@ -665,3 +666,16 @@ class TestEndpointProbes:
         )
         rtt = llm_bench.health_round_trip_ms("http://x")
         assert rtt is not None and 0 <= rtt < 1000
+
+
+@pytest.mark.parametrize("url", ["file:///etc/passwd", "ftp://host/x", "localhost:8080", ""])
+def test_base_url_must_be_http(url: str) -> None:
+    with pytest.raises(argparse.ArgumentTypeError):
+        llm_bench.http_url(url)
+
+
+def test_base_url_keeps_http_and_drops_the_trailing_slash() -> None:
+    assert llm_bench.http_url("http://svc.mlops.svc.cluster.local/") == (
+        "http://svc.mlops.svc.cluster.local"
+    )
+    assert llm_bench.http_url("https://example.test:8443") == "https://example.test:8443"

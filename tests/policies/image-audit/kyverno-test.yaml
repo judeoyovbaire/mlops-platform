@@ -4,8 +4,8 @@
 # rule performs live cosign/Rekor verification - not runnable hermetically.
 # scripts/test-policies.sh extracts audit-unsigned-images into
 # rendered/audit-policy.yaml so only the audit rule executes here;
-# verify-image-signatures is integration-tested by any real deploy (every
-# pipeline pod admission exercises it).
+# verify-image-signatures is integration-tested on a cluster, by admission of
+# a pod running an image from this repository's GHCR namespace.
 apiVersion: cli.kyverno.io/v1alpha1
 kind: Test
 metadata:

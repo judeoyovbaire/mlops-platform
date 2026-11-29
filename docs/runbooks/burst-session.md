@@ -133,6 +133,10 @@ Your IAM Identity Center admin role has a cluster-admin access entry
 
 ### Session 2 plan: CPU-only verification (planned for 2026-11-24 or later)
 
+*Record of a past session. Its steps use the deploy-model workflow and files
+under `pipelines/` and `examples/kserve/`, which left `main` on 2026-11-29;
+they are at tag `classic-loop-final`.*
+
 Twelve tickets left live checks behind after the 2026-11-01 cycle. This
 session closes them on the CPU platform, at about 0.5 USD per cluster-hour,
 and leaves the GPU work (JDH-376, JDH-399, JDH-421) for its own session on a

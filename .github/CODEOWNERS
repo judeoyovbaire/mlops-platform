@@ -10,8 +10,8 @@
 # Infrastructure (Terraform, Kubernetes, Helm)
 /infrastructure/        @judeoyovbaire
 
-# ML Pipelines and Training Code
-/pipelines/             @judeoyovbaire
+# Benchmark harness, dashboard generator and operational scripts
+/scripts/               @judeoyovbaire
 
 # CI/CD and GitHub Actions
 /.github/               @judeoyovbaire

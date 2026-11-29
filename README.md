@@ -40,9 +40,10 @@ session produced, loaded into Grafana by hand and rendered through a public view
 ## What is proven today
 
 The platform's first serving loop was run end to end on EKS in July 2026: a CI
-dispatch builds the cluster, a training pipeline registers a model, CI deploys it
-to KServe through Kyverno admission, and a metric-gated analysis rolls back a
-degraded version automatically.
+dispatch built the cluster, a training pipeline registered a model, CI deployed
+it to KServe through Kyverno admission, and a metric-gated analysis rolled back
+a degraded version automatically. That loop is reproducible from tag
+`classic-loop-final`, not from `main`.
 
 - [Deployment retrospective](docs/retros/aws-deploy-retro-2026-07.md): 38 defects
   found and fixed through the pipeline, and the green rebuild run.
@@ -56,8 +57,13 @@ The vLLM path got its first evidence on 2026-11-29
 ([session notes](docs/evidence/session-2026-11-29/README.md)): the benchmark above,
 GPU and request telemetry from a live spot node, and a route allowlist in front of
 vLLM checked from another namespace. The classic loop (sklearn pipeline, MLflow
-registry, MLServer) is next to leave ([ADR-017](docs/adr/017-pivot-to-llm-inference-on-eks.md)).
-The earlier multi-cloud version is preserved at tag
+registry, MLServer) is being removed
+([ADR-017, addendum](docs/adr/017-pivot-to-llm-inference-on-eks.md)): its
+pipelines, transformer, examples and tests left `main` on 2026-11-29 and are
+preserved at tag
+[`classic-loop-final`](https://github.com/judeoyovbaire/mlops-platform/tree/classic-loop-final);
+MLflow, its database and the Argo controllers are still installed and leave
+next. The earlier multi-cloud version is preserved at tag
 [`v1-classic-mlops`](https://github.com/judeoyovbaire/mlops-platform/tree/v1-classic-mlops).
 
 ## Architecture
@@ -72,7 +78,7 @@ graph LR
     ARGO -->|owns infrastructure/kubernetes| POL[Policies, quotas,<br/>SLO rules, dashboards]
     EKS --> KARP[Karpenter GPU pool<br/>g5 / A10G spot]
     KARP --> VLLM[vLLM on KServe]
-    GHCR -->|signature verified by Kyverno| PIPE[Pipeline and model<br/>server images]
+    GHCR -->|signature verified by Kyverno| PIPE[Benchmark harness<br/>image llm-bench]
     HUB[(vLLM image<br/>docker.io)] -->|registry allow-list,<br/>tag pinned| VLLM
     VLLM -->|/metrics scraped| PROM[Prometheus + Grafana<br/>DCGM exporter]
 ```
@@ -108,7 +114,9 @@ Known gaps, tracked openly:
 - NetworkPolicies are written but not enforced: the VPC CNI network policy agent
   is not enabled yet.
 - In-cluster access to MLflow is unauthenticated until MLflow is removed.
-- Dependency CVE gates (image scan, pip-audit) report but do not block yet.
+- The signed-image path has one subject, the benchmark harness image
+  (`llm-bench`), and no manifest on `main` runs it in the cluster yet; the
+  in-cluster benchmark Job is the next change.
 
 ## Run a session
 
@@ -136,8 +144,9 @@ covered in [docs/runbooks/teardown.md](docs/runbooks/teardown.md).
 infrastructure/terraform   bootstrap/aws, environments/aws/dev, modules/{eks,aws-platform}
 infrastructure/kubernetes  the ArgoCD-synced baseline
 infrastructure/helm        Helm values for AWS and shared charts
-examples/                  llm-inference, kserve
-pipelines/, components/    classic training loop and transformer (leaving with MLflow)
+examples/llm-inference     vLLM on KServe: manifests, autoscaling, benchmark results
+scripts/                   benchmark harness (a signed image), dashboard generator, deploy and teardown
+tests/                     manifest consistency tests, harness tests, Kyverno policy tests
 docs/                      ADRs, retro, evidence, runbooks
 ```
 

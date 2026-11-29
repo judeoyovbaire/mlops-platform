@@ -2,7 +2,7 @@
 
 ## Overview
 
-An LLM inference platform on **AWS EKS** (ADR-017): Karpenter GPU spot pools, vLLM on KServe, and GPU cost observability. The first vLLM benchmark results are in `examples/llm-inference/results/` (2026-11-29); the classic sklearn/MLflow serving loop is next to leave.
+An LLM inference platform on **AWS EKS** (ADR-017): Karpenter GPU spot pools, vLLM on KServe, and GPU cost observability. The first vLLM benchmark results are in `examples/llm-inference/results/` (2026-11-29); the classic sklearn/MLflow serving loop is being removed: its pipelines, transformer, examples and tests left `main` on 2026-11-29 (tag [`classic-loop-final`](https://github.com/judeoyovbaire/mlops-platform/tree/classic-loop-final)), and MLflow, its database and the Argo controllers are still installed and leave next. Sections below that describe them are marked.
 
 ## System Architecture
 
@@ -114,28 +114,7 @@ Argo Workflows orchestrates ML workflows as directed acyclic graphs (DAGs). Each
 - Caching and memoization for faster iteration
 - Integration with MLflow for experiment tracking
 
-```yaml
-# Example workflow structure
-apiVersion: argoproj.io/v1alpha1
-kind: Workflow
-metadata:
-  name: ml-training-pipeline
-spec:
-  entrypoint: ml-pipeline
-  templates:
-    - name: ml-pipeline
-      dag:
-        tasks:
-          - name: data-ingestion
-          - name: data-validation
-            dependencies: [data-ingestion]
-          - name: feature-engineering
-            dependencies: [data-validation]
-          - name: model-training
-            dependencies: [feature-engineering]
-          - name: model-evaluation
-            dependencies: [model-training]
-```
+The training WorkflowTemplate that ran on it left `main` with the classic loop; the controller is still installed and leaves next.
 
 ### 2. MLflow 3.x
 
@@ -177,10 +156,10 @@ KServe (CNCF Incubating) handles model serving with advanced deployment strategi
 - MLflow model integration
 - Autoscaling with HPA
 
-**Rollback flow** (ADR-016, [scripts/demo](../scripts/demo/README.md)):
-1. Deploy the challenger by patching the InferenceService `storageUri` (a full in-place rollout).
-2. `scripts/demo/run-canary-analysis.py` runs the `ml-model-canary-analysis` AnalysisTemplate as a standalone AnalysisRun against live traffic.
-3. On a Failed verdict it patches `storageUri` back to the champion (`--rollback-uri`).
+**Rollback flow** (ADR-016; the scripts left `main` with the classic loop and are at tag [`classic-loop-final`](https://github.com/judeoyovbaire/mlops-platform/tree/classic-loop-final/scripts/demo)):
+1. The challenger was deployed by patching the InferenceService `storageUri` (a full in-place rollout).
+2. `scripts/demo/run-canary-analysis.py` ran the `ml-model-canary-analysis` AnalysisTemplate as a standalone AnalysisRun against live traffic.
+3. On a Failed verdict it patched `storageUri` back to the champion (`--rollback-uri`).
 
 ### 4. LLM Inference with vLLM
 
@@ -201,18 +180,6 @@ The platform includes support for LLM inference using vLLM on GPU nodes:
 | `llm-qwen-1p5b` | `Qwen/Qwen2.5-1.5B-Instruct` | bfloat16 |
 
 All three are pinned to Hub commit SHAs (`--revision`). vLLM listens on loopback; an nginx sidecar on the pod's serving port forwards only `/v1/` (API key checked by vLLM), `GET /health` and `GET /metrics`, because vLLM serves several other routes without a token.
-
-### 5. HuggingFace Pretrained Model Pipeline
-
-In addition to training from scratch, the platform supports deploying pretrained models from HuggingFace Hub — a pattern used by many production teams who fine-tune or deploy existing models rather than training from scratch.
-
-**Pipeline Steps:**
-1. **Fetch Model** — Downloads model + tokenizer from HuggingFace Hub, runs sanity inference
-2. **Register Model** — Logs model to MLflow using `mlflow.transformers.log_model()`, sets alias
-
-**Serving:** KServe's native HuggingFace runtime (`modelFormat: huggingface`) serves models directly, handling tokenization and inference with no custom code.
-
-**Default Model:** `distilbert/distilbert-base-uncased-finetuned-sst-2-english` (sentiment analysis, ~260MB, CPU-only). The pipeline is parameterized so any HF model can be swapped in via workflow parameters.
 
 ### 6. GPU Autoscaling
 
@@ -359,7 +326,6 @@ The platform deploys these components:
 - ArgoCD for GitOps
 
 ### Layer 4: Applications
-- Training pipelines
 - Inference services
 - Monitoring dashboards
 
@@ -587,11 +553,10 @@ Push / pull request to main
     ├── test-policies (Kyverno)
     ├── validate-helm
     ├── security-scan (Trivy), checkov-scan, scan-container-images
-    ├── test-python, test-property, validate-optional-deps
-    ├── terraform-plan-aws
-    └── e2e-test (Kind; schedule, dispatch, or the e2e-test PR label)
+    ├── test-python
+    └── terraform-plan-aws
 
-workflow_dispatch: deploy-infra-aws (action=deploy-infra), deploy-model-aws (action=deploy-model)
+workflow_dispatch: deploy-infra-aws (action=deploy-infra)
 ```
 
 ## External Access
@@ -638,11 +603,11 @@ See [governance policies](../infrastructure/kubernetes/governance/) for implemen
 
 Drift-triggered retraining was **descoped** — see
 [ADR-013](adr/013-descope-drift-triggered-retraining.md). The statistical
-core (Kolmogorov-Smirnov, PSI, Jensen-Shannon, chi-squared/Cramér's V) is
-retained as a standalone, property-tested library in
-[components/drift-detection/](../components/drift-detection/); it is not
-deployed. Integration requires production inference-data capture first and
-can be revisited once real traffic exists.
+core (Kolmogorov-Smirnov, PSI, Jensen-Shannon, chi-squared/Cramér's V)
+was kept as a standalone, property-tested library until the classic loop
+left `main`; it is at tag
+[`classic-loop-final`](https://github.com/judeoyovbaire/mlops-platform/tree/classic-loop-final/components/drift-detection)
+and was never deployed.
 
 ## Component Versions
 
@@ -693,7 +658,7 @@ by port-forward. Gateway API (Inference Extension) is the planned routing layer 
 
 ### 3. KServe Transformer for Preprocessing
 
-The `build_serving_model.py` step bundles a ColumnTransformer into an MLflow pyfunc model.
-A transformer exists (`components/kserve-transformer`, built and signed in CI,
-`examples/kserve/transformer-inferenceservice.yaml`), but CI still deploys the bundled-pyfunc
-champion. Both leave with the classic loop.
+The classic loop bundled a ColumnTransformer into an MLflow pyfunc model, and a
+separate KServe transformer was built, signed and run on the cluster on
+2026-11-29. Both left `main` with the classic loop (tag
+[`classic-loop-final`](https://github.com/judeoyovbaire/mlops-platform/tree/classic-loop-final)).

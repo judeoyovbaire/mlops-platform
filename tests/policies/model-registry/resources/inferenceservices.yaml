@@ -1,6 +1,6 @@
 # Static InferenceService fixtures for the model-registry policy tests.
-# The valid-staging case is NOT here - it is the champion template itself,
-# rendered by scripts/test-policies.sh into rendered/champion-rendered.yaml.
+# The valid-staging cases are NOT here - they are the vLLM InferenceServices
+# in examples/llm-inference/kserve-vllm.yaml, as people apply them.
 ---
 # Production model with full approval, lineage, and metrics annotations:
 # every governance rule must admit this.

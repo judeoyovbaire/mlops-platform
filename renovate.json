@@ -38,18 +38,6 @@
   "pre-commit": {
     "enabled": true
   },
-  "pip_requirements": {
-    "description": "Disabled: requirements.txt files are uv-compiled lockfiles owned by the pip-compile manager below.",
-    "enabled": false
-  },
-  "pip-compile": {
-    "description": "Bump the human-edited requirements.in and regenerate the hashed requirements.txt with uv (command read from the file header). Replaces the old postUpgradeTasks, which the hosted Mend app does not run.",
-    "managerFilePatterns": [
-      "/^pipelines/training/requirements\\.txt$/",
-      "/^pipelines/pretrained/requirements\\.txt$/",
-      "/^components/kserve-transformer/requirements\\.txt$/"
-    ]
-  },
   "customManagers": [
     {
       "customType": "regex",
@@ -174,7 +162,7 @@
       ]
     },
     {
-      "description": "Auto-merge patch updates once CI is green (JDH-406, enabled 2026-11-21 after two observed batches). Later rules switch it off where a patch still needs a session or a human: image requirements (pip-compile), Terraform modules, vLLM, the node AMI. Everything else (Helm chart minors, kubectl/kind minors, lock file maintenance, digests outside GitHub Actions) stays manual because nothing automerges by default.",
+      "description": "Auto-merge patch updates once CI is green (JDH-406, enabled 2026-11-21 after two observed batches). Later rules switch it off where a patch still needs a session or a human: Terraform modules, vLLM, the node AMI. Everything else (Helm chart minors, lock file maintenance, digests outside GitHub Actions) stays manual because nothing automerges by default.",
       "matchUpdateTypes": [
         "patch"
       ],
@@ -193,22 +181,12 @@
       "matchPackageNames": [
         "pytest",
         "pytest-cov",
-        "pytest-mock",
-        "pytest-xdist",
-        "hypothesis"
+        "pytest-xdist"
       ],
       "groupName": "python-testing"
     },
     {
-      "description": "Image requirements: one grouped PR across the three images so pins shared between training and the transformer (joblib) move together. pandas, scikit-learn and cloudpickle are excluded below (serving-runtime contract).",
-      "matchManagers": [
-        "pip-compile"
-      ],
-      "groupName": "python-image-deps",
-      "automerge": false
-    },
-    {
-      "description": "Tool pins in workflows (terraform, kubeconform, kustomize, kind, kubectl)",
+      "description": "Tool pins in workflows (terraform, kubeconform, kustomize, uv)",
       "matchManagers": [
         "custom.regex"
       ],
@@ -309,40 +287,7 @@
       ]
     },
     {
-      "description": "kubectl in CI follows the EKS cluster_version (one minor of skew at most). Raise this cap together with cluster_version, the kubeconform -kubernetes-version and eks_ami_release (a tag published for the new minor).",
-      "matchPackageNames": [
-        "kubernetes/kubernetes"
-      ],
-      "allowedVersions": "<1.38.0"
-    },
-    {
-      "description": "pipelines/pretrained saves artifacts that KServe's huggingfaceserver loads; keep transformers on the minor that runtime ships (v0.21.0: 5.13, pipelines/serving-runtime-contract.yaml). Raise this cap together with helm_kserve_version and the contract.",
-      "matchPackageNames": [
-        "transformers"
-      ],
-      "matchFileNames": [
-        "pipelines/pretrained/**"
-      ],
-      "allowedVersions": "<5.14.0"
-    },
-    {
-      "description": "pandas, scikit-learn and cloudpickle in the training and transformer images are the serving-runtime contract (pipelines/serving-runtime-contract.yaml): MLServer unpickles what the training image pickles, so they move only with mlserver_version, through the contract file and tests/unit/test_serving_runtime_contract.py. Renovate never proposes them (#143 bundled scikit-learn 1.9.1, which also needs Python >= 3.11).",
-      "matchManagers": [
-        "pip-compile"
-      ],
-      "matchDepNames": [
-        "pandas",
-        "scikit-learn",
-        "cloudpickle"
-      ],
-      "matchFileNames": [
-        "pipelines/training/**",
-        "components/kserve-transformer/**"
-      ],
-      "enabled": false
-    },
-    {
-      "description": "Python interpreters follow the image lockfile headers (--python-version), not the latest python tag: 3.12 for pretrained, kserve-transformer, .python-version and the devcontainer (JDH-424). Raise this together with the lockfile headers, a recompile, and a live serve-smoke and model-save check (#142 proposed 3.15 for everything).",
+      "description": "Python stays on 3.12 everywhere it is pinned (.python-version, the devcontainer, scripts/benchmark/Dockerfile): move them together, by hand.",
       "matchDepNames": [
         "python",
         "mcr.microsoft.com/devcontainers/python"
@@ -351,29 +296,6 @@
       "matchDatasources": [
         "docker"
       ]
-    },
-    {
-      "description": "The training image's interpreter is MLServer's (serving-runtime-contract.yaml python_version: 3.10): the cloudpickled pyfunc must be unpickled by the same minor. Hold on 3.10 until the runtime changes (ADR-017). Must stay after the 3.12 rule (later rules win).",
-      "matchDepNames": [
-        "python"
-      ],
-      "matchFileNames": [
-        "pipelines/training/Dockerfile"
-      ],
-      "allowedVersions": "/^3\\.10([.-]|$)/"
-    },
-    {
-      "description": "shap in the training image: 0.50+ needs Python >= 3.11 and 0.52+ needs 3.12, while the image stays on 3.10 with MLServer (serving-runtime-contract.yaml, JDH-424). Hold on 0.49.x until the runtime moves; Renovate #143 proposed 0.54.1 and the 3.10 lockfile could not resolve it.",
-      "matchManagers": [
-        "pip-compile"
-      ],
-      "matchDepNames": [
-        "shap"
-      ],
-      "matchFileNames": [
-        "pipelines/training/**"
-      ],
-      "allowedVersions": "<0.50.0"
     },
     {
       "description": "EKS node AMI: the awslabs/amazon-eks-ami vYYYYMMDD tag pinned in environments/aws/dev/variables.tf (eks_ami_release) drives Karpenter's al2023@ alias and the managed node groups' release_version. The regex versioning on the annotation reads the tag as year.month.day, so a new month is a minor and a new year a major (this rule replaces the helm-major labels). Never automerge: the NVIDIA driver and kernel change, validate on a GPU session (JDH-416). The PR's Terraform plan is red with ParameterNotFound for two to three days after the GitHub release, until AWS publishes the per-image SSM parameters; retry then. Raise together with cluster_version: a new Kubernetes minor only has parameters for tags released after its GA.",
