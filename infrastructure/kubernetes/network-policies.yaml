@@ -107,6 +107,41 @@ spec:
           port: 8080
 
 ---
+# Let the benchmark Jobs (examples/llm-inference/bench-job.yaml) reach the
+# predictors they measure. default-deny-egress above allows only DNS and 443
+# out of mlops; allow-inference-internal already admits the traffic on the
+# predictor side.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-bench-egress
+  namespace: mlops
+spec:
+  podSelector:
+    matchLabels:
+      mlops.io/role: llm-bench
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        # The predictor pods, by the label KServe puts on all of them.
+        - podSelector:
+            matchExpressions:
+              - key: serving.kserve.io/inferenceservice
+                operator: Exists
+        # The same pods again, by the exact label set their Service selects
+        # on. The Jobs call the Service, and the VPC CNI policy controller
+        # adds a ClusterIP to an egress rule only when the peer selector
+        # equals the Service's selector (read from its source, not tested:
+        # check this when enforcement is turned on).
+        - podSelector:
+            matchLabels:
+              app: isvc.llm-qwen-1p5b-predictor
+      ports:
+        - protocol: TCP
+          port: 8080
+
+---
 # Allow Prometheus to scrape inference pods: vLLM /metrics through the pod's
 # route-allowlist sidecar on 8080 (ScrapeConfig vllm-inference, JDH-399). The
 # scrape works today only because the VPC CNI does not enforce NetworkPolicy;

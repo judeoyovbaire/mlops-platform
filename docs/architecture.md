@@ -7,7 +7,7 @@ An LLM inference platform on **AWS EKS** (ADR-017). Terraform builds the cluster
 What has run on a cluster and what has not:
 
 - **Run (2026-11-29):** the three vLLM InferenceServices on g5.xlarge spot nodes, the benchmark in `examples/llm-inference/results/`, DCGM and vLLM metrics in Prometheus, the route allowlist in front of vLLM. Evidence: [`docs/evidence/session-2026-11-29/`](evidence/session-2026-11-29/README.md).
-- **Prepared, not yet run:** KEDA autoscaling of the vLLM predictor, the generated LLM serving board as ArgoCD syncs it (the session's board was loaded by hand), Kyverno signature verification of the `llm-bench` image inside the cluster (no manifest on `main` runs that image as a pod yet), the pinned-revision admission rule (checked by the Kyverno CLI in CI only), and a deploy of this stack at all: every deploy so far included RDS, MLflow, the Argo controllers and the KServe ClusterServingRuntimes.
+- **Prepared, not yet run:** KEDA autoscaling of the vLLM predictor, the generated LLM serving board as ArgoCD syncs it (the session's board was loaded by hand), Kyverno signature verification of the `llm-bench` image inside the cluster (the benchmark Jobs in `examples/llm-inference/bench-job.yaml` have not run yet), the pinned-revision admission rule (checked by the Kyverno CLI in CI only), and a deploy of this stack at all: every deploy so far included RDS, MLflow, the Argo controllers and the KServe ClusterServingRuntimes.
 - **Not enforced:** NetworkPolicies (the VPC CNI network policy agent is off).
 
 ## System Architecture
@@ -243,7 +243,7 @@ The first five are applied by Terraform (`modules/aws-platform/kyverno.tf`). The
 
 `build-sign-publish` builds the benchmark harness image (`ghcr.io/judeoyovbaire/mlops-platform/llm-bench`), signs it by digest with keyless Cosign and attaches SLSA v1 Build L2 provenance ([ADR-008](adr/008-supply-chain-security.md)). `verify-image-signatures` admits images under that path in `mlops` only with a signature from this repository's workflow on `main`.
 
-The policy is tested without a cluster for its pinned identity (`tests/unit/test_supply_chain_policy.py`). It has not yet verified `llm-bench` at admission, because no manifest on `main` runs that image in the cluster; the in-cluster benchmark Job is a later change.
+The policy is tested without a cluster for its pinned identity (`tests/unit/test_supply_chain_policy.py`). It has not yet verified `llm-bench` at admission, because the Jobs that run that image in the cluster (`examples/llm-inference/bench-job.yaml`) have not run yet.
 
 Third-party images, including vLLM and the nginx sidecar, are limited to the registry allowlist and pinned by tag or digest. They are not signature-verified.
 

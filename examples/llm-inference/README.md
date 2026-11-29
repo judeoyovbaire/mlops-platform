@@ -178,29 +178,51 @@ kubectl get scaledobject,hpa -n mlops   # READY True; keda-hpa-llm-qwen-1p5b, mi
 to a pod or to the Service, pins to one pod: all the clients would stay on
 the first replica and the second would start and serve nothing. Through the
 ClusterIP the harness is balanced, because it opens a new connection for
-every request. The in-cluster Job that runs the harness arrives with the
-benchmark image (`scripts/benchmark/Dockerfile`, a separate change); until it
-exists this procedure cannot be run as written. Its three runs, each with
-its own `--output-json`:
+every request. `bench-job.yaml` runs the harness as a Job from the signed
+`llm-bench` image, four runs picked by label and run one at a time:
 
 ```bash
-BASE=http://llm-qwen-1p5b-predictor.mlops.svc.cluster.local
-# 1. Below the target, about 5 minutes: stays at one replica.
-llm_bench.py --base-url $BASE --model qwen25-1.5b --shapes 512:256 \
-  --concurrency 16 --requests-per-level 1760
-# 2. Above it, until the second replica is Ready: 32 run and 16 wait on the
-#    first replica. Sized for at least 15 minutes; stop it once both serve.
-llm_bench.py --base-url $BASE --model qwen25-1.5b --shapes 512:256 \
-  --concurrency 48 --requests-per-level 12000
-# 3. The same load on two replicas, about 5 minutes.
-llm_bench.py --base-url $BASE --model qwen25-1.5b --shapes 512:256 \
-  --concurrency 48 --requests-per-level 2880
+# 1. 16 clients, under the target, about 5 minutes: stays at one replica.
+kubectl apply -f bench-job.yaml -l mlops.io/bench-run=below-target
+kubectl logs -n mlops -f --timestamps job/llm-bench-below-target
+# 2. 48 clients, across the scale-out: 32 run and 16 wait on the first
+#    replica until the second serves.
+kubectl apply -f bench-job.yaml -l mlops.io/bench-run=scale-out
+# 3. The same 48 clients once both replicas are Ready.
+kubectl apply -f bench-job.yaml -l mlops.io/bench-run=two-replicas
+# 4. 16 clients, straight after run 3: the second replica is removed about
+#    five minutes in, while requests are in flight.
+kubectl apply -f bench-job.yaml -l mlops.io/bench-run=scale-in
+
+# The run document, from the Job's log, into results/:
+kubectl logs -n mlops job/llm-bench-two-replicas \
+  | sed -n '/^--- run.json ---$/,$p' | tail -n +2 > results/autoscaling-two-replicas.json
 ```
 
-The request counts come from the one measured rate there is: 5.7 requests
-per second at 512:256 and 16 clients on 2026-11-29. The rate at 48 clients
-is not measured, and the harness has no duration option, so check the wall
-clock rather than trust the counts.
+`kubectl logs -f` fails for a few seconds while the container is being
+created; run it again. With `--timestamps`, the harness's first line for the
+level is the time the load started.
+
+Kyverno verifies the image's signature when the Job is created, so a
+verification failure is an error from `kubectl apply`, and it is a finding
+about the supply chain, not about the benchmark. After a successful apply
+the Job's pod template carries the image by digest:
+
+```bash
+kubectl get job -n mlops llm-bench-below-target \
+  -o jsonpath='{.spec.template.spec.containers[0].image}{"\n"}'
+```
+
+The request counts (1,760, 12,000, 4,512 and 4,000) are sized from the one
+measured rate there is, 5.7 requests per second at 512:256 and 16 clients on
+2026-11-29, and from extrapolations of it for 48 clients: about 10 per
+second on one replica and 15 on two. Those two are guesses, and the harness
+has no duration option, so check the wall clock rather than trust the
+counts. Run 2 reports one set of numbers for a period that starts on one
+replica and ends on two; the board's latency panels show the two phases
+apart. With two replicas the "cache hit" column is not meaningful: the
+harness reads the counters before and after from whichever replica the
+Service picks.
 
 What to expect: the scale-out decision within about 30 seconds of the load
 rising (15 s scrape, 15 s autoscaler sync), then about ten minutes before
@@ -208,7 +230,7 @@ the second replica serves (on 2026-11-29 a cold start took that long, half
 of it the image pull), during which requests wait on the first. Scale-in
 comes five minutes after load drops to the target or under. Requests in
 flight on the removed pod may be cut off (the pod gets the default 30
-seconds to stop); the harness's failure count shows whether they were.
+seconds to stop); run 4's failure count shows whether they were.
 
 ## Session economics
 
@@ -225,6 +247,7 @@ seconds to stop); the harness's failure count shows whether they were.
 ## Cleanup
 
 ```bash
+kubectl delete -f bench-job.yaml --ignore-not-found
 kubectl delete -f autoscaling.yaml --ignore-not-found   # before the InferenceService
 kubectl delete -f kserve-vllm.yaml
 kubectl delete secret vllm-api-key -n mlops
