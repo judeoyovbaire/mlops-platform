@@ -510,6 +510,40 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      - name: Build llm-bench image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: ./scripts/benchmark
+          file: ./scripts/benchmark/Dockerfile
+          load: true
+          push: false
+          tags: mlops-platform/llm-bench:test
+          # No layer cache: the image is one apt-get upgrade and one COPY, and
+          # a cached upgrade layer would hide a Debian fix from the CVE gate
+          # below for as long as the base digest stays the same.
+          no-cache: true
+
+      # The harness has no dependencies, so the image either runs or it does
+      # not: start it as it will run in the cluster (non-root, read-only root
+      # filesystem, no capabilities) against an address nothing listens on.
+      # It must get as far as sending requests and exit 1 with its own
+      # message, not die on an import or a write.
+      - name: Run-smoke the llm-bench image
+        run: |
+          set -euo pipefail
+          img=mlops-platform/llm-bench:test
+          [ "$(docker run --rm --entrypoint id "$img" -u)" = "1000" ] || { echo "image does not run as uid 1000"; exit 1; }
+          usage=$(docker run --rm "$img" --help)
+          grep -q -- "--shapes" <<<"$usage" || { echo "--help did not list --shapes"; exit 1; }
+          # The harness exits 1 here by design; keep errexit from ending the
+          # step before the exit code and the message are checked.
+          code=0
+          out=$(docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
+            "$img" --base-url http://127.0.0.1:9 --model smoke --concurrency 1 --requests-per-level 1 2>&1) || code=$?
+          echo "$out"
+          [ "$code" = "1" ] || { echo "expected exit 1 from an unreachable endpoint, got $code"; exit 1; }
+          echo "$out" | grep -q "no request succeeded" || { echo "harness did not report the failed level"; exit 1; }
+
       # The unit tests stub kserve (tests/kserve_stub.py), so an SDK API break
       # (0.14 -> 0.21 removed ModelServer.parser) passes them. Start the real
       # image with the args KServe injects, behind a stub predictor, and send
@@ -659,6 +693,39 @@ jobs:
         # Report-only until JDH-406 refreshes the image lockfiles; then drop this.
         continue-on-error: true
 
+      - name: Scan llm-bench image
+        if: ${{ !cancelled() }}
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: "mlops-platform/llm-bench:test"
+          format: "sarif"
+          output: "trivy-llm-bench-image.sarif"
+          severity: "HIGH,CRITICAL"
+          ignore-unfixed: true
+          exit-code: "0"
+
+      # A gate, not a report: this image carries nothing but the base image.
+      # terraform-plan-aws needs this job, so a red gate also holds deploys.
+      # Ways out: a base digest bump (Renovate, or by hand in the Dockerfile),
+      # or a dated entry in .trivyignore when the finding does not apply.
+      - name: Gate on fixable CRITICAL CVEs (llm-bench)
+        if: ${{ !cancelled() }}
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: "mlops-platform/llm-bench:test"
+          format: "table"
+          severity: "CRITICAL"
+          ignore-unfixed: true
+          trivyignores: ".trivyignore"
+          exit-code: "1"
+
+      - name: Upload llm-bench image scan results
+        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4
+        if: always()
+        with:
+          sarif_file: "trivy-llm-bench-image.sarif"
+          category: "trivy-llm-bench-image"
+
       - name: Upload training image scan results
         uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4
         if: always()
@@ -707,6 +774,15 @@ jobs:
           output: "sbom-transformer-image.spdx.json"
           exit-code: "0"
 
+      - name: Generate SBOM for llm-bench image
+        if: ${{ !cancelled() }}
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: "mlops-platform/llm-bench:test"
+          format: "spdx-json"
+          output: "sbom-llm-bench-image.spdx.json"
+          exit-code: "0"
+
       - name: Upload SBOMs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
@@ -718,6 +794,7 @@ jobs:
             sbom-training-image.spdx.json
             sbom-pretrained-image.spdx.json
             sbom-transformer-image.spdx.json
+            sbom-llm-bench-image.spdx.json
           retention-days: 30
           if-no-files-found: warn
 
