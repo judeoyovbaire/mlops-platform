@@ -39,7 +39,7 @@ env:
   # renovate: datasource=github-releases depName=hashicorp/terraform extractVersion=^v(?<version>.*)$
   TERRAFORM_VERSION: "1.17.2"
   # renovate: datasource=github-releases depName=astral-sh/uv
-  UV_VERSION: "0.13.9"
+  UV_VERSION: "0.13.10"
   AWS_REGION: "eu-west-1"
 
 concurrency:
