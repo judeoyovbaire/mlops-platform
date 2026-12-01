@@ -3,7 +3,7 @@
 # digest is pinned in git (fetch_weights.py). build-sign-publish.yaml signs
 # and attests it like every image under this repository's GHCR path, which is
 # what Kyverno checks at admission.
-FROM python:3.12-slim@sha256:aa943ce411423c7582288f18707ff66eddcbaeb510502d747a72aeb34f30d159
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
 LABEL maintainer="mlops-platform" \
       description="Fetch model weights from S3 and verify them against a pinned manifest (scripts/weights/fetch_weights.py)"
