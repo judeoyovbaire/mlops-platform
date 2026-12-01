@@ -95,7 +95,7 @@ variable "helm_aws_lb_controller_version" {
   description = "AWS Load Balancer Controller Helm chart version"
   type        = string
   # renovate: datasource=helm depName=aws-load-balancer-controller registryUrl=https://aws.github.io/eks-charts
-  default = "1.17.1"
+  default = "3.7.0"
 
   validation {
     condition     = can(regex("^v?[0-9]+\\.[0-9]+\\.[0-9]+$", var.helm_aws_lb_controller_version))
