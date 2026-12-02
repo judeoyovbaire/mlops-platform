@@ -18,7 +18,7 @@ plugin "terraform" {
 # AWS rules
 plugin "aws" {
   enabled = true
-  version = "0.28.0"
+  version = "0.50.0"
   source  = "github.com/terraform-linters/tflint-ruleset-aws"
 }
 
