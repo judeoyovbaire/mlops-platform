@@ -6,7 +6,7 @@
 # renovate: datasource=helm depName=cert-manager registryUrl=https://charts.jetstack.io
 helm_cert_manager_version = "v1.21.3"
 # renovate: datasource=helm depName=argo-cd registryUrl=https://argoproj.github.io/argo-helm
-helm_argocd_version = "10.20.0"
+helm_argocd_version = "10.20.4"
 # One version for the kserve-crd and kserve-resources charts.
 # renovate: datasource=docker depName=ghcr.io/kserve/charts/kserve-resources
 helm_kserve_version = "v0.21.0"
