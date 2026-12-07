@@ -268,8 +268,8 @@ uv run --with huggingface_hub python scripts/weights/stage_weights.py --manifest
   --revision 989aa7980e4cf806f80c7fef2b1adb7bc71aa306 --name qwen25-1.5b
 ```
 
-The digest in the file is all zeros until that has been done once and the
-value reviewed. Zeros match no manifest, so until then the pod fails closed.
+The digest in the file was computed this way on 2026-12-07. A manifest in the
+bucket that does not match it makes the pod fail closed.
 
 In a session (cluster up, Secret `vllm-api-key` and the shared ConfigMap
 applied as above), from `examples/llm-inference`:
@@ -283,8 +283,8 @@ uv run --with huggingface_hub --with boto3 python ../../scripts/weights/stage_we
   --repo Qwen/Qwen2.5-1.5B-Instruct \
   --revision 989aa7980e4cf806f80c7fef2b1adb7bc71aa306 --name qwen25-1.5b --bucket "$BUCKET"
 # prints "manifest sha256: <digest>". It must equal the digest in
-# kserve-vllm-s3.yaml (annotation and --manifest-sha256). If the file still
-# has zeros, put the digest in both places and commit it after the session.
+# kserve-vllm-s3.yaml (annotation and --manifest-sha256). If it differs,
+# stop: the Hub revision or the manifest format has changed.
 
 # 2. Apply, with the account id filled in.
 sed "s/ACCOUNT_ID/$ACCOUNT_ID/" kserve-vllm-s3.yaml | kubectl apply -f -

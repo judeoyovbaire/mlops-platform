@@ -20,8 +20,8 @@
 #
 # Before applying (README, "Serving from staged weights"):
 #   1. stage the revision:  scripts/weights/stage_weights.py
-#   2. put the printed manifest digest in the annotation and the init
-#      container argument below (both, same value), through a reviewed commit
+#   2. check that the manifest digest it prints equals the one pinned in the
+#      annotation and the init container argument below
 #   3. replace ACCOUNT_ID in the bucket name
 # Uses the ConfigMap vllm-route-allowlist from kserve-vllm.yaml
 # (-l mlops.io/bench-config=shared) and the Secret mlops/vllm-api-key.
@@ -42,10 +42,10 @@ metadata:
     mlops.io/hf-revision: "989aa7980e4cf806f80c7fef2b1adb7bc71aa306"  # pragma: allowlist secret
     # SHA-256 of models/qwen25-1.5b/<hf-revision>/manifest.json in the weights
     # bucket. The same value is the init container's --manifest-sha256; a test
-    # keeps the two equal. All zeros until the revision has been staged once
-    # and the digest reviewed: zeros match no manifest, so the pod cannot
-    # start on unpinned weights.
-    mlops.io/weights-manifest-sha256: "0000000000000000000000000000000000000000000000000000000000000000"  # pragma: allowlist secret
+    # keeps the two equal. Computed on 2026-12-07 from the Hub's published
+    # hashes (stage_weights.py --manifest-only, twice, same value); recompute
+    # it the same way to check.
+    mlops.io/weights-manifest-sha256: "6a3394dc35284077ba17cf427681b41c51c427195e29f4396221117403142d84"  # pragma: allowlist secret
 spec:
   predictor:
     # The only identity that can read the weights bucket, and it can only
@@ -78,7 +78,7 @@ spec:
         args:
           - --bucket=mlops-platform-dev-model-weights-ACCOUNT_ID
           - --prefix=models/qwen25-1.5b/989aa7980e4cf806f80c7fef2b1adb7bc71aa306
-          - --manifest-sha256=0000000000000000000000000000000000000000000000000000000000000000
+          - --manifest-sha256=6a3394dc35284077ba17cf427681b41c51c427195e29f4396221117403142d84
           - --dest=/models/qwen25-1.5b
         resources:
           requests:
