@@ -103,7 +103,41 @@ rows that rest on it say so.
 
 ## Cost
 
-To be read from Cost Explorer once billing data settles (it lags by a day);
-the figure goes into `docs/runbooks/burst-session.md`. GPU node time was
-about 33 minutes on two g5.xlarge at 0.72 USD/hour each, plus one g5.2xlarge
-from 04:50 until it finished shutting down some minutes after 04:56.
+Cost Explorer for 2026-11-29 (unblended, read on 2026-12-07, final): **5.74
+USD**. A day without a session costs 0.03 USD, and November came to 17.48 USD
+in total.
+
+| Line | USD | Usage |
+|---|---|---|
+| NAT gateway, data processed | 3.28 | 68.2 GB |
+| GPU nodes (spot) | 0.87 | g5.xlarge 1.09 h (0.79), g5.2xlarge 0.07 h (0.09) |
+| Regional data transfer (between zones) | 0.77 | 76.9 GB |
+| t3.large (general nodes) | 0.32 | |
+| EKS control plane | 0.13 | |
+| NAT gateway, hours | 0.10 | 2 h |
+| c6a.large | 0.09 | |
+| EBS gp3 | 0.05 | |
+| RDS db.t3.small | 0.05 | |
+| Cost Explorer API | 0.04 | |
+| KMS | 0.03 | |
+
+Lines under a cent are left out, so the rows come to 5.73 USD.
+
+The GPUs were 15 % of the day. NAT gateway data and regional transfer were
+70 %: 4.04 USD. The session of 2026-11-21 put 20.6 GB through the NAT gateway
+(0.99 USD of 2.38 USD).
+
+What the 68 GB was has not been measured. The likely bulk is what the GPU
+nodes pulled: the vLLM image from Docker Hub on each of three nodes (the pull
+on the g5.2xlarge was cut off) and the weights for three models from the
+Hugging Face Hub. The 3.9 GB billed as transfer in from the internet does not
+account for it; how that line meters traffic behind a NAT gateway was not
+checked. The regional transfer is probably mostly the path to the single NAT
+gateway, which serves every zone, but at 76.9 GB it is more than the NAT
+gateway processed, so not all of it. To settle at the next session: the NAT
+gateway's CloudWatch metrics per hour against the timeline above.
+
+The VPC has no endpoints. An S3 gateway endpoint costs nothing and would keep
+the S3-staged weights (JDH-401) off the NAT gateway; it would not have changed
+this session, where the weights came from the Hub. Image pulls would need a
+pull-through cache, which the repository does not have.

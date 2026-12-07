@@ -358,9 +358,10 @@ must be off for the staging step (the Hub). Record each result in
    `mlops:vllm-weights` with its role annotation
    (`kubectl get sa vllm-weights -n mlops -o yaml`).
 2. Staging: `stage_weights.py` finishes and prints the manifest digest.
-   Running it with `--manifest-only` prints the same digest. If
-   `kserve-vllm-s3.yaml` still has zeros, that digest goes into both places
-   in the file and is committed with the evidence.
+   Running it with `--manifest-only` prints the same digest, and both equal
+   the one pinned in `kserve-vllm-s3.yaml` (pinned on 2026-12-07). A
+   difference means the Hub revision or the manifest format changed: stop and
+   find out which before applying.
 3. Admission: a pod appears, so Kyverno accepted the `weights-fetch`
    signature on the Deployment KServe made (a refusal shows in the
    InferenceService's events, not at `kubectl apply`). The Deployment's
@@ -430,6 +431,10 @@ Lessons from the 2026-11-29 session:
 - Sign in again (`aws sso login --profile mlops`) before the teardown even if
   the AWS CLI still answers: it runs on cached role credentials after the SSO
   token has expired, and Terraform does not.
+- The day cost 5.74 USD, and the GPUs were 0.87 USD of it. NAT gateway data
+  (68 GB) and regional transfer were 4.04 USD; the breakdown is in
+  `docs/evidence/session-2026-11-29/README.md`. Read the NAT gateway's
+  CloudWatch metrics during the next session to see which pulls cause it.
 
 ## Evidence
 

@@ -4,7 +4,7 @@ Cluster `mlops-platform-dev` (EKS 1.37, AMI release `1.37.1-20261031`, eu-west-1
 deployed through the GitHub Actions OIDC role, checked from a laptop outside
 the corporate proxy with the `mlops` SSO profile. Cluster time about 2 h 45 min
 (17:47 UTC to the teardown), with two on-demand c6a.large Karpenter nodes for
-most of it. Cost Explorer lags a day; the figure goes on JDH-409.
+most of it. Cost Explorer for the day (read on 2026-12-07): 2.38 USD.
 
 Figures below that have no file in this directory were read live from
 `kubectl` and `aws` output during the session and not captured.
