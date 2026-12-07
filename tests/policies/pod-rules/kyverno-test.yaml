@@ -63,7 +63,7 @@ results:
   - policy: restrict-image-registries
     rule: validate-registries
     kind: Pod
-    resources: [bad-registry-main, bad-registry-init, bad-registry-second-init, bad-registry-ephemeral]
+    resources: [bad-registry-main, bad-registry-init, bad-registry-second-init, bad-registry-ephemeral, registry-with-amazonaws-in-path, ecr-image]
     result: fail
   - policy: restrict-image-registries
     rule: autogen-validate-registries
