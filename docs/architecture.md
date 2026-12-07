@@ -219,7 +219,7 @@ Namespace labels (`modules/aws-platform/namespaces.tf`, `monitoring.tf`, `kyvern
 |--------|-------|--------|---------|
 | `require-resource-limits` | mlops, kserve | Enforce | CPU and memory limits on every container and init container |
 | `disallow-latest-tag` | mlops, kserve | Enforce | No `:latest` and no image without a tag or digest, on containers, init containers and ephemeral containers |
-| `restrict-image-registries` | mlops, kserve | Enforce | Registry allowlist for third-party images, on containers, init containers and ephemeral containers |
+| `restrict-image-registries` | mlops, kserve | Enforce | Publisher allowlist (this repository on ghcr.io, `quay.io/nginx`, `quay.io/brancz`, `kserve` and `vllm` on docker.io), on containers, init containers and ephemeral containers |
 | `disallow-privileged-containers` | mlops, kserve | Enforce | No privileged container, init container or ephemeral container |
 | `require-mlops-labels` | mlops | Audit | Labels on pods |
 | `verify-image-signatures` | mlops | Enforce | Keyless Cosign signature on `ghcr.io/judeoyovbaire/mlops-platform/*` |
@@ -235,7 +235,7 @@ The first five are applied by Terraform (`modules/aws-platform/kyverno.tf`). The
 
 The policy is tested without a cluster for its pinned identity (`tests/unit/test_supply_chain_policy.py`). It has not yet verified `llm-bench` at admission, because the Jobs that run that image in the cluster (`examples/llm-inference/bench-job.yaml`) have not run yet.
 
-Third-party images, including vLLM and the nginx sidecar, are limited to the registry allowlist and pinned by tag or digest. They are not signature-verified.
+Third-party images, including vLLM and the nginx sidecar, are limited to the publisher allowlist and pinned by tag or digest. They are not signature-verified.
 
 **Model weights (prepared, not yet run).** The three benchmark services download their weights from the Hugging Face Hub at start, pinned to a commit. A fourth, `llm-qwen-1p5b-s3` (`examples/llm-inference/kserve-vllm-s3.yaml`), serves from a verified copy instead. None of this has run on a cluster:
 

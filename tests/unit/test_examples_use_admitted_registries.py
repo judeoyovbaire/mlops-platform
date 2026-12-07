@@ -30,16 +30,19 @@ def allowed_patterns() -> list[str]:
 
 
 def example_images() -> list[tuple[str, str]]:
-    """(id, image) for every container of an InferenceService in a policy namespace."""
+    """(id, image) for every container of an InferenceService or a Job in a policy namespace."""
     found = []
     for path in EXAMPLES:
         for doc in yaml.safe_load_all(path.read_text()):
-            if not doc or doc.get("kind") != "InferenceService":
+            if not doc or doc.get("kind") not in ("InferenceService", "Job"):
                 continue
             if doc["metadata"].get("namespace", "default") not in POLICY_NAMESPACES:
                 continue
-            for component in ("predictor", "transformer"):
-                spec = doc["spec"].get(component) or {}
+            if doc["kind"] == "Job":
+                pod_specs = [doc["spec"]["template"]["spec"]]
+            else:
+                pod_specs = [doc["spec"].get(c) or {} for c in ("predictor", "transformer")]
+            for spec in pod_specs:
                 for container in (spec.get("initContainers") or []) + (
                     spec.get("containers") or []
                 ):
@@ -57,7 +60,8 @@ def admitted(image: str, patterns: list[str]) -> bool:
 
 def test_the_policy_pattern_is_read() -> None:
     patterns = allowed_patterns()
-    assert "ghcr.io/*" in patterns and "quay.io/*" in patterns
+    assert "ghcr.io/judeoyovbaire/mlops-platform/*" in patterns and "quay.io/nginx/*" in patterns
+    assert not admitted("ghcr.io/someone-else/anything:1.0", patterns)
     assert admitted("vllm/vllm-openai:v0.32.0", patterns)
     assert not admitted("nginxinc/nginx-unprivileged:1.31.7-alpine", patterns)
     assert not admitted("docker.io/library/nginx:1.31", patterns)
@@ -65,6 +69,10 @@ def test_the_policy_pattern_is_read() -> None:
 
 def test_the_scan_finds_the_vllm_pods() -> None:
     assert any(name.endswith(":route-allowlist") for name, _ in IMAGES), IMAGES
+
+
+def test_the_scan_finds_the_bench_jobs() -> None:
+    assert any(name.startswith("bench-job.yaml:") for name, _ in IMAGES), IMAGES
 
 
 @pytest.mark.parametrize("image", [pytest.param(image, id=name) for name, image in IMAGES])

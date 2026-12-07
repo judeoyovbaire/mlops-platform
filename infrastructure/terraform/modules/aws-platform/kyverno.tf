@@ -263,7 +263,7 @@ resource "kubectl_manifest" "kyverno_restrict_registries" {
         policies.kyverno.io/category: Security
         policies.kyverno.io/severity: high
         policies.kyverno.io/description: >-
-          Only allow container images from trusted registries.
+          Only allow container images from the publishers this platform uses.
           Prevents supply chain attacks in ML pipelines.
     spec:
       validationFailureAction: Enforce
@@ -279,7 +279,7 @@ resource "kubectl_manifest" "kyverno_restrict_registries" {
                     - mlops
                     - kserve
           validate:
-            message: "Images must come from approved registries (ghcr.io, quay.io and allow-listed docker.io orgs)"
+            message: "Images must come from this repository on ghcr.io, quay.io/nginx, quay.io/brancz, or the kserve and vllm organisations on docker.io."
             pattern:
               spec:
                 # The same list three times: init and ephemeral containers
@@ -290,12 +290,21 @@ resource "kubectl_manifest" "kyverno_restrict_registries" {
                 # admitted any registry whose path contained the rest. No
                 # workload here pulls from ECR since the repository was
                 # removed; the EKS add-ons that do run in kube-system.
+                # The list names publishers, not registries: "ghcr.io/*"
+                # admitted anyone's image on ghcr.io. In use: this
+                # repository's images, the nginx sidecar (quay.io/nginx), the
+                # KServe controller (kserve) with its kube-rbac-proxy
+                # (quay.io/brancz), and vLLM. The containers KServe can
+                # inject (storage-initializer, agent, router) are kserve/*
+                # too. A chart that moves an image to another publisher is
+                # denied at deploy until the list follows; Renovate does not
+                # automerge the KServe chart for that reason.
                 =(ephemeralContainers):
-                  - image: "ghcr.io/* | quay.io/* | docker.io/kserve/* | kserve/* | docker.io/curlimages/* | curlimages/* | docker.io/seldonio/* | seldonio/* | docker.io/tensorflow/* | tensorflow/* | docker.io/pytorch/* | pytorch/* | docker.io/huggingface/* | huggingface/* | docker.io/vllm/* | vllm/*"
+                  - image: "ghcr.io/judeoyovbaire/mlops-platform/* | quay.io/nginx/* | quay.io/brancz/* | docker.io/kserve/* | kserve/* | docker.io/vllm/* | vllm/*"
                 =(initContainers):
-                  - image: "ghcr.io/* | quay.io/* | docker.io/kserve/* | kserve/* | docker.io/curlimages/* | curlimages/* | docker.io/seldonio/* | seldonio/* | docker.io/tensorflow/* | tensorflow/* | docker.io/pytorch/* | pytorch/* | docker.io/huggingface/* | huggingface/* | docker.io/vllm/* | vllm/*"
+                  - image: "ghcr.io/judeoyovbaire/mlops-platform/* | quay.io/nginx/* | quay.io/brancz/* | docker.io/kserve/* | kserve/* | docker.io/vllm/* | vllm/*"
                 containers:
-                  - image: "ghcr.io/* | quay.io/* | docker.io/kserve/* | kserve/* | docker.io/curlimages/* | curlimages/* | docker.io/seldonio/* | seldonio/* | docker.io/tensorflow/* | tensorflow/* | docker.io/pytorch/* | pytorch/* | docker.io/huggingface/* | huggingface/* | docker.io/vllm/* | vllm/*"
+                  - image: "ghcr.io/judeoyovbaire/mlops-platform/* | quay.io/nginx/* | quay.io/brancz/* | docker.io/kserve/* | kserve/* | docker.io/vllm/* | vllm/*"
   YAML
 
   depends_on = [helm_release.kyverno]
