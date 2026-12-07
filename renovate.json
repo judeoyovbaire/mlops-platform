@@ -249,6 +249,13 @@
       ]
     },
     {
+      "description": "The KServe chart sets the images of the controller and of the containers it injects, and restrict-image-registries (Kyverno, namespaces mlops and kserve) admits them by publisher: kserve/* and quay.io/brancz/*. CI never renders the chart, so a bump that moves an image to another publisher would merge green and the controller would be denied at the next deploy. Never automerge; render the chart and compare its images with the list in modules/aws-platform/kyverno.tf.",
+      "matchPackageNames": [
+        "ghcr.io/kserve/charts/kserve-resources"
+      ],
+      "automerge": false
+    },
+    {
       "description": "dcgm-exporter defines the metric names and units behind the GPU alerts and the LLM serving board (4.9.0 renamed 23 of them), and CI never runs it. Never automerge; check the series on a GPU session and raise the lists in tests/unit/test_gpu_metric_names.py with the pin.",
       "matchDatasources": [
         "helm"

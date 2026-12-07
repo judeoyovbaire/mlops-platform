@@ -438,3 +438,62 @@ spec:
         limits:
           cpu: 100m
           memory: 64Mi
+---
+# "ghcr.io/*" used to admit any publisher on the registry.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: ghcr-other-publisher
+  namespace: mlops
+spec:
+  containers:
+    - name: main
+      image: ghcr.io/someone-else/anything:1.0
+      resources:
+        limits:
+          cpu: 100m
+          memory: 64Mi
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: quay-other-publisher
+  namespace: mlops
+spec:
+  containers:
+    - name: main
+      image: quay.io/someone-else/anything:1.0
+      resources:
+        limits:
+          cpu: 100m
+          memory: 64Mi
+---
+# On the list until the classic loop left; nothing uses it now.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: dropped-docker-hub-org
+  namespace: mlops
+spec:
+  containers:
+    - name: main
+      image: pytorch/pytorch:2.5.1
+      resources:
+        limits:
+          cpu: 100m
+          memory: 64Mi
+---
+# The KServe controller's second container.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: kube-rbac-proxy
+  namespace: kserve
+spec:
+  containers:
+    - name: main
+      image: quay.io/brancz/kube-rbac-proxy:v0.18.0
+      resources:
+        limits:
+          cpu: 100m
+          memory: 64Mi

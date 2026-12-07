@@ -58,12 +58,12 @@ results:
   - policy: restrict-image-registries
     rule: validate-registries
     kind: Pod
-    resources: [good-pod-with-init, good-pod-no-init, ephemeral-without-limits]
+    resources: [good-pod-with-init, good-pod-no-init, ephemeral-without-limits, kube-rbac-proxy, digest-only-pod]
     result: pass
   - policy: restrict-image-registries
     rule: validate-registries
     kind: Pod
-    resources: [bad-registry-main, bad-registry-init, bad-registry-second-init, bad-registry-ephemeral, registry-with-amazonaws-in-path, ecr-image]
+    resources: [bad-registry-main, bad-registry-init, bad-registry-second-init, bad-registry-ephemeral, registry-with-amazonaws-in-path, ecr-image, ghcr-other-publisher, quay-other-publisher, dropped-docker-hub-org]
     result: fail
   - policy: restrict-image-registries
     rule: autogen-validate-registries

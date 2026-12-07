@@ -396,7 +396,7 @@ must be off for the staging step (the Hub). Record each result in
    that match Pods, so the denial is expected at admission; if the busybox
    container is admitted, the rule only shows in background reports. Keep the
    message either way. A debug container in `mlops` or `kserve` then needs an
-   image from an admitted registry. The registry list no longer admits
+   image from an admitted publisher. The list no longer admits
    `*.amazonaws.com`. A denied pod is never created, so look for the denial,
    not the pod: `kubectl get deploy,pod -n kserve` is Ready, and
    `kubectl get events -n mlops` and `-n kserve` show no
