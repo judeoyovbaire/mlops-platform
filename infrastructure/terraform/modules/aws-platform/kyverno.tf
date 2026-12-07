@@ -279,18 +279,23 @@ resource "kubectl_manifest" "kyverno_restrict_registries" {
                     - mlops
                     - kserve
           validate:
-            message: "Images must come from approved registries (ECR/ghcr/quay + allow-listed docker.io orgs)"
+            message: "Images must come from approved registries (ghcr.io, quay.io and allow-listed docker.io orgs)"
             pattern:
               spec:
                 # The same list three times: init and ephemeral containers
                 # (kubectl debug) are held to it as well. A test keeps the
-                # three equal.
+                # three equal. Every entry starts with a literal registry or
+                # Docker Hub organisation: "*" also matches "/" and ":", so an
+                # entry that began with it (the former "*.amazonaws.com/*")
+                # admitted any registry whose path contained the rest. No
+                # workload here pulls from ECR since the repository was
+                # removed; the EKS add-ons that do run in kube-system.
                 =(ephemeralContainers):
-                  - image: "*.amazonaws.com/* | ghcr.io/* | quay.io/* | docker.io/kserve/* | kserve/* | docker.io/curlimages/* | curlimages/* | docker.io/seldonio/* | seldonio/* | docker.io/tensorflow/* | tensorflow/* | docker.io/pytorch/* | pytorch/* | docker.io/huggingface/* | huggingface/* | docker.io/vllm/* | vllm/*"
+                  - image: "ghcr.io/* | quay.io/* | docker.io/kserve/* | kserve/* | docker.io/curlimages/* | curlimages/* | docker.io/seldonio/* | seldonio/* | docker.io/tensorflow/* | tensorflow/* | docker.io/pytorch/* | pytorch/* | docker.io/huggingface/* | huggingface/* | docker.io/vllm/* | vllm/*"
                 =(initContainers):
-                  - image: "*.amazonaws.com/* | ghcr.io/* | quay.io/* | docker.io/kserve/* | kserve/* | docker.io/curlimages/* | curlimages/* | docker.io/seldonio/* | seldonio/* | docker.io/tensorflow/* | tensorflow/* | docker.io/pytorch/* | pytorch/* | docker.io/huggingface/* | huggingface/* | docker.io/vllm/* | vllm/*"
+                  - image: "ghcr.io/* | quay.io/* | docker.io/kserve/* | kserve/* | docker.io/curlimages/* | curlimages/* | docker.io/seldonio/* | seldonio/* | docker.io/tensorflow/* | tensorflow/* | docker.io/pytorch/* | pytorch/* | docker.io/huggingface/* | huggingface/* | docker.io/vllm/* | vllm/*"
                 containers:
-                  - image: "*.amazonaws.com/* | ghcr.io/* | quay.io/* | docker.io/kserve/* | kserve/* | docker.io/curlimages/* | curlimages/* | docker.io/seldonio/* | seldonio/* | docker.io/tensorflow/* | tensorflow/* | docker.io/pytorch/* | pytorch/* | docker.io/huggingface/* | huggingface/* | docker.io/vllm/* | vllm/*"
+                  - image: "ghcr.io/* | quay.io/* | docker.io/kserve/* | kserve/* | docker.io/curlimages/* | curlimages/* | docker.io/seldonio/* | seldonio/* | docker.io/tensorflow/* | tensorflow/* | docker.io/pytorch/* | pytorch/* | docker.io/huggingface/* | huggingface/* | docker.io/vllm/* | vllm/*"
   YAML
 
   depends_on = [helm_release.kyverno]

@@ -408,3 +408,33 @@ spec:
             limits:
               cpu: "4"
               memory: 14Gi
+---
+# "*.amazonaws.com/*" used to admit this: its "*" matched "evil.example:5000/x".
+apiVersion: v1
+kind: Pod
+metadata:
+  name: registry-with-amazonaws-in-path
+  namespace: mlops
+spec:
+  containers:
+    - name: main
+      image: evil.example:5000/x.amazonaws.com/img:1.0
+      resources:
+        limits:
+          cpu: 100m
+          memory: 64Mi
+---
+# ECR is not on the list any more: nothing in mlops or kserve pulls from it.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: ecr-image
+  namespace: mlops
+spec:
+  containers:
+    - name: main
+      image: 602401143452.dkr.ecr.eu-west-1.amazonaws.com/eks/pause:3.10
+      resources:
+        limits:
+          cpu: 100m
+          memory: 64Mi

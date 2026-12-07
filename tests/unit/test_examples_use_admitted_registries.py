@@ -94,3 +94,18 @@ def test_example_image_has_a_tag_or_a_digest(image: str) -> None:
     neither: it would be pulled as :latest."""
     last_part = image.rsplit("/", 1)[-1]
     assert ":" in last_part or "@" in last_part, f"{image} has no tag and no digest"
+
+
+def test_every_registry_entry_starts_with_a_literal() -> None:
+    """Kyverno's `*` also matches `/` and `:`. An entry that begins with it,
+    like the former `*.amazonaws.com/*`, admits any registry whose image path
+    contains the rest (`evil.example:5000/x.amazonaws.com/img`). So: no
+    wildcard except one `*` at the very end, after a `/` or a `:`; an entry
+    with none names one image exactly."""
+    for pattern in allowed_patterns():
+        assert pattern[0].isalnum(), f"{pattern}: must start with a registry or organisation name"
+        assert "?" not in pattern, f"{pattern}: no single-character wildcard"
+        if "*" in pattern:
+            prefix, _, rest = pattern.partition("*")
+            assert rest == "", f"{pattern}: the only wildcard must be the last character"
+            assert prefix[-1] in "/:", f"{pattern}: the wildcard must follow a '/' or a ':'"
