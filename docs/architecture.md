@@ -217,10 +217,10 @@ Namespace labels (`modules/aws-platform/namespaces.tf`, `monitoring.tf`, `kyvern
 
 | Policy | Scope | Action | Purpose |
 |--------|-------|--------|---------|
-| `require-resource-limits` | mlops, kserve | Enforce | CPU and memory limits on every container |
-| `disallow-latest-tag` | mlops, kserve | Enforce | No `:latest` |
-| `restrict-image-registries` | mlops, kserve | Enforce | Registry allowlist for third-party images |
-| `disallow-privileged-containers` | mlops, kserve | Enforce | No privileged pods |
+| `require-resource-limits` | mlops, kserve | Enforce | CPU and memory limits on every container and init container |
+| `disallow-latest-tag` | mlops, kserve | Enforce | No `:latest`, on containers, init containers and ephemeral containers |
+| `restrict-image-registries` | mlops, kserve | Enforce | Registry allowlist for third-party images, on containers, init containers and ephemeral containers |
+| `disallow-privileged-containers` | mlops, kserve | Enforce | No privileged container, init container or ephemeral container |
 | `require-mlops-labels` | mlops | Audit | Labels on pods |
 | `verify-image-signatures` | mlops | Enforce | Keyless Cosign signature on `ghcr.io/judeoyovbaire/mlops-platform/*` |
 | `audit-unsigned-images` | mlops | Audit | Reports images from outside this repository |

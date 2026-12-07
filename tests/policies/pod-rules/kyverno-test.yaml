@@ -1,0 +1,62 @@
+# Kyverno CLI tests for the pod rules Terraform applies
+# (infrastructure/terraform/modules/aws-platform/kyverno.tf).
+#
+# Run via scripts/test-policies.sh, which extracts the policies from their
+# Terraform heredocs into rendered/policies.yaml. Until JDH-401 these rules
+# read spec.containers only, so an init or ephemeral container could come
+# from any registry, carry :latest or run privileged, and an init container
+# needed no limits.
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: pod-rules
+policies:
+  - rendered/policies.yaml
+resources:
+  - resources/pods.yaml
+results:
+  - policy: require-resource-limits
+    rule: validate-resources
+    kind: Pod
+    resources: [good-pod-with-init, good-pod-no-init, ephemeral-without-limits]
+    result: pass
+  - policy: require-resource-limits
+    rule: validate-resources
+    kind: Pod
+    resources: [no-limits-main, no-limits-init]
+    result: fail
+  - policy: disallow-latest-tag
+    rule: validate-image-tag
+    kind: Pod
+    resources: [good-pod-with-init, good-pod-no-init]
+    result: pass
+  - policy: disallow-latest-tag
+    rule: validate-image-tag
+    kind: Pod
+    resources: [latest-tag-main, latest-tag-init, latest-tag-ephemeral]
+    result: fail
+  - policy: restrict-image-registries
+    rule: validate-registries
+    kind: Pod
+    resources: [good-pod-with-init, good-pod-no-init, ephemeral-without-limits]
+    result: pass
+  - policy: restrict-image-registries
+    rule: validate-registries
+    kind: Pod
+    resources: [bad-registry-main, bad-registry-init, bad-registry-second-init, bad-registry-ephemeral]
+    result: fail
+  - policy: restrict-image-registries
+    rule: autogen-validate-registries
+    kind: Deployment
+    resources: [bad-registry-init-deployment]
+    result: fail
+  - policy: disallow-privileged-containers
+    rule: privileged-containers
+    kind: Pod
+    resources: [good-pod-with-init, good-pod-no-init]
+    result: pass
+  - policy: disallow-privileged-containers
+    rule: privileged-containers
+    kind: Pod
+    resources: [privileged-main, privileged-init, privileged-ephemeral]
+    result: fail

@@ -1,0 +1,312 @@
+# Pod fixtures for the pod rules Terraform applies (modules/aws-platform/kyverno.tf):
+# require-resource-limits, disallow-latest-tag, restrict-image-registries and
+# disallow-privileged-containers. Each bad pod breaks one rule in one place.
+---
+# The shape of the S3 weights service: an init container and a main container,
+# both from admitted registries, tagged, with limits, unprivileged.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: good-pod-with-init
+  namespace: mlops
+spec:
+  initContainers:
+    - name: init
+      image: ghcr.io/judeoyovbaire/mlops-platform/weights-fetch:730ba66
+      resources:
+        limits:
+          cpu: 100m
+          memory: 64Mi
+      securityContext:
+        runAsNonRoot: true
+  containers:
+    - name: main
+      image: vllm/vllm-openai:v0.32.0
+      resources:
+        limits:
+          cpu: "4"
+          memory: 14Gi
+---
+# No init containers at all: the rules must not require them.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: good-pod-no-init
+  namespace: mlops
+spec:
+  containers:
+    - name: main
+      image: quay.io/nginx/nginx-unprivileged:1.31.7-alpine
+      resources:
+        limits:
+          cpu: 100m
+          memory: 64Mi
+      securityContext:
+        privileged: false
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-registry-main
+  namespace: mlops
+spec:
+  containers:
+    - name: main
+      image: docker.io/library/busybox:1.37
+      resources:
+        limits:
+          cpu: 100m
+          memory: 64Mi
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-registry-init
+  namespace: mlops
+spec:
+  initContainers:
+    - name: init
+      image: docker.io/library/busybox:1.37
+      resources:
+        limits:
+          cpu: 100m
+          memory: 64Mi
+  containers:
+    - name: main
+      image: vllm/vllm-openai:v0.32.0
+      resources:
+        limits:
+          cpu: "4"
+          memory: 14Gi
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-registry-ephemeral
+  namespace: mlops
+spec:
+  ephemeralContainers:
+    - name: debugger
+      image: docker.io/library/busybox:1.37
+  containers:
+    - name: main
+      image: vllm/vllm-openai:v0.32.0
+      resources:
+        limits:
+          cpu: "4"
+          memory: 14Gi
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: latest-tag-init
+  namespace: mlops
+spec:
+  initContainers:
+    - name: init
+      image: ghcr.io/judeoyovbaire/mlops-platform/weights-fetch:latest
+      resources:
+        limits:
+          cpu: 100m
+          memory: 64Mi
+  containers:
+    - name: main
+      image: vllm/vllm-openai:v0.32.0
+      resources:
+        limits:
+          cpu: "4"
+          memory: 14Gi
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: latest-tag-ephemeral
+  namespace: mlops
+spec:
+  ephemeralContainers:
+    - name: debugger
+      image: ghcr.io/judeoyovbaire/mlops-platform/weights-fetch:latest
+  containers:
+    - name: main
+      image: vllm/vllm-openai:v0.32.0
+      resources:
+        limits:
+          cpu: "4"
+          memory: 14Gi
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: no-limits-main
+  namespace: mlops
+spec:
+  containers:
+    - name: main
+      image: vllm/vllm-openai:v0.32.0
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: no-limits-init
+  namespace: mlops
+spec:
+  initContainers:
+    - name: init
+      image: ghcr.io/judeoyovbaire/mlops-platform/weights-fetch:730ba66
+  containers:
+    - name: main
+      image: vllm/vllm-openai:v0.32.0
+      resources:
+        limits:
+          cpu: "4"
+          memory: 14Gi
+---
+# An ephemeral container cannot carry resources, so the limits rule leaves it alone.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: ephemeral-without-limits
+  namespace: mlops
+spec:
+  ephemeralContainers:
+    - name: debugger
+      image: quay.io/nginx/nginx-unprivileged:1.31.7-alpine
+  containers:
+    - name: main
+      image: vllm/vllm-openai:v0.32.0
+      resources:
+        limits:
+          cpu: "4"
+          memory: 14Gi
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: privileged-main
+  namespace: mlops
+spec:
+  containers:
+    - name: main
+      image: vllm/vllm-openai:v0.32.0
+      resources:
+        limits:
+          cpu: "4"
+          memory: 14Gi
+      securityContext:
+        privileged: true
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: privileged-init
+  namespace: mlops
+spec:
+  initContainers:
+    - name: init
+      image: ghcr.io/judeoyovbaire/mlops-platform/weights-fetch:730ba66
+      resources:
+        limits:
+          cpu: 100m
+          memory: 64Mi
+      securityContext:
+        privileged: true
+  containers:
+    - name: main
+      image: vllm/vllm-openai:v0.32.0
+      resources:
+        limits:
+          cpu: "4"
+          memory: 14Gi
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: privileged-ephemeral
+  namespace: mlops
+spec:
+  ephemeralContainers:
+    - name: debugger
+      image: quay.io/nginx/nginx-unprivileged:1.31.7-alpine
+      securityContext:
+        privileged: true
+  containers:
+    - name: main
+      image: vllm/vllm-openai:v0.32.0
+      resources:
+        limits:
+          cpu: "4"
+          memory: 14Gi
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: latest-tag-main
+  namespace: mlops
+spec:
+  containers:
+    - name: main
+      image: vllm/vllm-openai:latest
+      resources:
+        limits:
+          cpu: "4"
+          memory: 14Gi
+---
+# The second init container is the bad one: every element is checked.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-registry-second-init
+  namespace: mlops
+spec:
+  initContainers:
+    - name: first
+      image: ghcr.io/judeoyovbaire/mlops-platform/weights-fetch:730ba66
+      resources:
+        limits:
+          cpu: 100m
+          memory: 64Mi
+    - name: second
+      image: docker.io/library/busybox:1.37
+      resources:
+        limits:
+          cpu: 100m
+          memory: 64Mi
+  containers:
+    - name: main
+      image: vllm/vllm-openai:v0.32.0
+      resources:
+        limits:
+          cpu: "4"
+          memory: 14Gi
+---
+# What KServe creates is a Deployment: Kyverno's generated rule for pod
+# controllers must read the init containers of the pod template too.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bad-registry-init-deployment
+  namespace: mlops
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: fixture
+  template:
+    metadata:
+      labels:
+        app: fixture
+    spec:
+      initContainers:
+        - name: init
+          image: docker.io/library/busybox:1.37
+          resources:
+            limits:
+              cpu: 100m
+              memory: 64Mi
+      containers:
+        - name: main
+          image: vllm/vllm-openai:v0.32.0
+          resources:
+            limits:
+              cpu: "4"
+              memory: 14Gi

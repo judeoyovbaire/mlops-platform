@@ -95,7 +95,12 @@ resource "helm_release" "kyverno" {
 
 # Kyverno Cluster Policies - MLOps Best Practices
 
-# Policy: Require resource limits on all pods
+# The four pod rules below (limits, latest tag, registries, privileged) cover
+# init containers as well as containers, and the image and privileged rules
+# cover ephemeral containers too (JDH-401): until then an init container
+# bypassed all four. tests/policies/pod-rules runs them with the Kyverno CLI.
+
+# Policy: Require resource limits on containers and init containers
 resource "kubectl_manifest" "kyverno_require_limits" {
   yaml_body = <<-YAML
     apiVersion: kyverno.io/v1
@@ -123,9 +128,16 @@ resource "kubectl_manifest" "kyverno_require_limits" {
                     - mlops
                     - kserve
           validate:
-            message: "CPU and memory limits are required for containers in ML namespaces."
+            message: "CPU and memory limits are required for containers and init containers in ML namespaces."
             pattern:
               spec:
+                # =(key): checked when present. Ephemeral containers are left
+                # out: the API does not let them carry resources.
+                =(initContainers):
+                  - resources:
+                      limits:
+                        memory: "?*"
+                        cpu: "?*"
                 containers:
                   - resources:
                       limits:
@@ -167,6 +179,10 @@ resource "kubectl_manifest" "kyverno_disallow_latest_tag" {
             message: "Using 'latest' tag is not allowed. Specify a version tag for reproducibility."
             pattern:
               spec:
+                =(ephemeralContainers):
+                  - image: "!*:latest"
+                =(initContainers):
+                  - image: "!*:latest"
                 containers:
                   - image: "!*:latest"
   YAML
@@ -242,6 +258,13 @@ resource "kubectl_manifest" "kyverno_restrict_registries" {
             message: "Images must come from approved registries (ECR/ghcr/quay + allow-listed docker.io orgs)"
             pattern:
               spec:
+                # The same list three times: init and ephemeral containers
+                # (kubectl debug) are held to it as well. A test keeps the
+                # three equal.
+                =(ephemeralContainers):
+                  - image: "*.amazonaws.com/* | ghcr.io/* | quay.io/* | docker.io/kserve/* | kserve/* | docker.io/curlimages/* | curlimages/* | docker.io/seldonio/* | seldonio/* | docker.io/tensorflow/* | tensorflow/* | docker.io/pytorch/* | pytorch/* | docker.io/huggingface/* | huggingface/* | docker.io/vllm/* | vllm/*"
+                =(initContainers):
+                  - image: "*.amazonaws.com/* | ghcr.io/* | quay.io/* | docker.io/kserve/* | kserve/* | docker.io/curlimages/* | curlimages/* | docker.io/seldonio/* | seldonio/* | docker.io/tensorflow/* | tensorflow/* | docker.io/pytorch/* | pytorch/* | docker.io/huggingface/* | huggingface/* | docker.io/vllm/* | vllm/*"
                 containers:
                   - image: "*.amazonaws.com/* | ghcr.io/* | quay.io/* | docker.io/kserve/* | kserve/* | docker.io/curlimages/* | curlimages/* | docker.io/seldonio/* | seldonio/* | docker.io/tensorflow/* | tensorflow/* | docker.io/pytorch/* | pytorch/* | docker.io/huggingface/* | huggingface/* | docker.io/vllm/* | vllm/*"
   YAML
@@ -278,12 +301,17 @@ resource "kubectl_manifest" "kyverno_disallow_privileged" {
                     - kserve
           validate:
             message: "Privileged mode is not allowed. Set securityContext.privileged to false or omit it."
-            deny:
-              conditions:
-                any:
-                  - key: "{{ request.object.spec.containers[].securityContext.privileged || 'false' }}"
-                    operator: AnyIn
-                    value: ["true"]
+            pattern:
+              spec:
+                =(ephemeralContainers):
+                  - =(securityContext):
+                      =(privileged): "false"
+                =(initContainers):
+                  - =(securityContext):
+                      =(privileged): "false"
+                containers:
+                  - =(securityContext):
+                      =(privileged): "false"
   YAML
 
   depends_on = [helm_release.kyverno]

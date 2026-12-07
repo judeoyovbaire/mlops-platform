@@ -3,9 +3,12 @@ set -euo pipefail
 
 # Kyverno policy tests - see tests/policies/*/kyverno-test.yaml.
 #
-# One generated fixture: audit-unsigned-images is extracted from
-# image-signature-policy.yaml so the CLI never executes its file-mate
-# verify-image-signatures (live cosign/Rekor verification - not hermetic).
+# Two generated fixtures:
+# - audit-unsigned-images is extracted from image-signature-policy.yaml so the
+#   CLI never executes its file-mate verify-image-signatures (live
+#   cosign/Rekor verification - not hermetic).
+# - the ClusterPolicies that Terraform applies (modules/aws-platform/kyverno.tf)
+#   are extracted from their heredocs, so the pod rules are tested as written.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
@@ -17,7 +20,7 @@ command -v kyverno >/dev/null || {
 }
 
 # Extract the audit policy from the shared file.
-mkdir -p "${POLICY_TESTS}/image-audit/rendered"
+mkdir -p "${POLICY_TESTS}/image-audit/rendered" "${POLICY_TESTS}/pod-rules/rendered"
 PYTHON_BIN="${PYTHON_BIN:-python3}"
 "$PYTHON_BIN" - "$PROJECT_ROOT" <<'EOF'
 import sys
@@ -34,10 +37,58 @@ audit = [d for d in docs if d["metadata"]["name"] == "audit-unsigned-images"]
 assert audit, f"audit-unsigned-images not found in {src}"
 with open(dst, "w") as f:
     yaml.safe_dump(audit[0], f, sort_keys=False)
+
+# The policies in kyverno.tf: every `yaml_body = <<-YAML ... YAML` heredoc.
+import re
+import textwrap
+
+src = f"{root}/infrastructure/terraform/modules/aws-platform/kyverno.tf"
+dst = f"{root}/tests/policies/pod-rules/rendered/policies.yaml"
+with open(src) as f:
+    terraform = f.read()
+bodies = re.findall(r"yaml_body = <<-YAML\n(.*?)\n\s*YAML\n", terraform, flags=re.S)
+manifests = len(re.findall(r'^resource "kubectl_manifest"', terraform, flags=re.M))
+assert len(bodies) == manifests, (
+    f"{manifests} kubectl_manifest resources in {src} but {len(bodies)} `<<-YAML` heredocs: "
+    "a policy written another way would go untested"
+)
+assert all("${" not in body and "%{" not in body for body in bodies), (
+    "Terraform interpolation in a policy heredoc"
+)
+policies = [yaml.safe_load(textwrap.dedent(body)) for body in bodies]
+names = {policy["metadata"]["name"] for policy in policies}
+expected = {
+    "require-resource-limits",
+    "disallow-latest-tag",
+    "require-mlops-labels",
+    "restrict-image-registries",
+    "disallow-privileged-containers",
+}
+assert names == expected, f"policies in {src} changed: {sorted(names ^ expected)}"
+with open(dst, "w") as f:
+    yaml.safe_dump_all(policies, f, sort_keys=False)
+
+# The CLI drops a result row whose resource does not exist and still exits 0,
+# so a renamed fixture would remove coverage silently. Every name a test file
+# expects must be a resource in its fixture files.
+import glob
+import os
+
+for test_file in sorted(glob.glob(f"{root}/tests/policies/*/kyverno-test.yaml")):
+    with open(test_file) as f:
+        test = yaml.safe_load(f)
+    present = set()
+    for resource_file in test["resources"]:
+        with open(os.path.join(os.path.dirname(test_file), resource_file)) as f:
+            present |= {doc["metadata"]["name"] for doc in yaml.safe_load_all(f) if doc}
+    wanted = {name for row in test["results"] for name in row["resources"]}
+    missing = sorted(wanted - present)
+    assert not missing, f"{test_file} expects resources its fixtures do not have: {missing}"
 EOF
 
 kyverno test "${POLICY_TESTS}/model-registry"
 kyverno test "${POLICY_TESTS}/image-audit"
 kyverno test "${POLICY_TESTS}/image-tags"
+kyverno test "${POLICY_TESTS}/pod-rules"
 
 echo "All policy tests passed"

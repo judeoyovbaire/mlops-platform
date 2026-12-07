@@ -72,3 +72,17 @@ def test_example_image_comes_from_an_admitted_registry(image: str) -> None:
     assert admitted(image, allowed_patterns()), (
         f"{image} matches none of the registries restrict-image-registries allows"
     )
+
+
+def test_init_and_ephemeral_containers_are_held_to_the_same_list() -> None:
+    """The policy repeats the list for containers, initContainers and
+    ephemeralContainers; a registry added to one and not the others would
+    admit an image in one place and deny it in another."""
+    text = POLICY_FILE.read_text()
+    start = text.index("name: restrict-image-registries")
+    policy = text[start : text.index("YAML", start)]
+    lists = re.findall(r'- image: "([^"]+)"', policy)
+    assert len(lists) == 3, f"expected the list three times, found {len(lists)}"
+    assert len(set(lists)) == 1, "the three registry lists differ"
+    for key in ("=(ephemeralContainers):", "=(initContainers):", "containers:"):
+        assert key in policy, f"{key} missing from restrict-image-registries"
