@@ -40,6 +40,8 @@ env:
   TERRAFORM_VERSION: "1.17.3"
   # renovate: datasource=github-releases depName=astral-sh/uv
   UV_VERSION: "0.13.12"
+  # renovate: datasource=github-releases depName=terraform-linters/tflint
+  TFLINT_VERSION: "v0.66.0"
   AWS_REGION: "eu-west-1"
 
 concurrency:
@@ -96,8 +98,9 @@ jobs:
   # Guard for .pre-commit-config.yaml itself: a hook repo without a
   # .pre-commit-hooks.yaml (kubeconform, until JDH-422) silently disabled
   # every local hook for months because nothing ran pre-commit in CI.
-  # Tool-dependent hooks (terraform validate/tflint/docs, pytest) have their
-  # own jobs and are skipped here.
+  # Tool-dependent hooks are skipped here: terraform validate and tflint run
+  # in validate-terraform, pytest in test-python; terraform_docs runs
+  # locally only.
   pre-commit:
     name: Pre-commit
     runs-on: ubuntu-latest
@@ -202,6 +205,28 @@ jobs:
         run: |
           terraform init -backend=false
           terraform validate
+
+      # After the validate steps: call_module_type = "all" in .tflint.hcl
+      # reads the modules that terraform init downloaded. The token only
+      # raises the GitHub API rate limit for the plugin download.
+      - name: Setup TFLint
+        uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
+        with:
+          tflint_version: ${{ env.TFLINT_VERSION }}
+
+      - name: TFLint
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          tflint --init --config="$GITHUB_WORKSPACE/.tflint.hcl"
+          # Lint every directory before failing, so one run shows all findings.
+          rc=0
+          for dir in modules/eks modules/aws-platform bootstrap/aws environments/aws/dev; do
+            echo "::group::tflint $dir"
+            tflint --config="$GITHUB_WORKSPACE/.tflint.hcl" --chdir="infrastructure/terraform/$dir" || rc=1
+            echo "::endgroup::"
+          done
+          exit "$rc"
 
   validate-kubernetes:
     name: Validate Kubernetes

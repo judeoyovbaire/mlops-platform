@@ -85,21 +85,80 @@ variable "argocd_extra_values_files" {
 # --- Helm chart versions (single source: helm-versions.auto.tfvars at root,
 # --- passed through by the calling environment) ---
 
-variable "helm_alloy_version" { type = string }
-variable "helm_argocd_version" { type = string }
-variable "helm_aws_lb_controller_version" { type = string }
-variable "helm_cert_manager_version" { type = string }
-variable "helm_dcgm_exporter_version" { type = string }
-variable "helm_external_secrets_version" { type = string }
-variable "helm_karpenter_version" { type = string }
-variable "helm_keda_version" { type = string }
-variable "helm_kserve_version" { type = string }
-variable "helm_kyverno_version" { type = string }
-variable "helm_loki_version" { type = string }
-variable "helm_opencost_version" { type = string }
-variable "helm_otel_collector_version" { type = string }
-variable "helm_prometheus_stack_version" { type = string }
-variable "helm_tempo_version" { type = string }
+variable "helm_alloy_version" {
+  description = "Grafana Alloy Helm chart version"
+  type        = string
+}
+
+variable "helm_argocd_version" {
+  description = "Argo CD Helm chart version"
+  type        = string
+}
+
+variable "helm_aws_lb_controller_version" {
+  description = "AWS Load Balancer Controller Helm chart version"
+  type        = string
+}
+
+variable "helm_cert_manager_version" {
+  description = "cert-manager Helm chart version"
+  type        = string
+}
+
+variable "helm_dcgm_exporter_version" {
+  description = "NVIDIA DCGM exporter Helm chart version"
+  type        = string
+}
+
+variable "helm_external_secrets_version" {
+  description = "External Secrets Operator Helm chart version"
+  type        = string
+}
+
+variable "helm_karpenter_version" {
+  description = "Karpenter Helm chart version"
+  type        = string
+}
+
+variable "helm_keda_version" {
+  description = "KEDA Helm chart version"
+  type        = string
+}
+
+variable "helm_kserve_version" {
+  description = "KServe (kserve-crd and kserve-resources) Helm chart version"
+  type        = string
+}
+
+variable "helm_kyverno_version" {
+  description = "Kyverno Helm chart version"
+  type        = string
+}
+
+variable "helm_loki_version" {
+  description = "Loki Helm chart version"
+  type        = string
+}
+
+variable "helm_opencost_version" {
+  description = "OpenCost Helm chart version"
+  type        = string
+}
+
+variable "helm_otel_collector_version" {
+  description = "OpenTelemetry Collector Helm chart version"
+  type        = string
+}
+
+variable "helm_prometheus_stack_version" {
+  description = "kube-prometheus-stack Helm chart version"
+  type        = string
+}
+
+variable "helm_tempo_version" {
+  description = "Tempo Helm chart version"
+  type        = string
+}
 
 variable "grafana_admin_password" {
   description = "Grafana admin password (generated in the environment's secrets.tf)"

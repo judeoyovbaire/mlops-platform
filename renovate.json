@@ -38,6 +38,14 @@
   "pre-commit": {
     "enabled": true
   },
+  "pip-compile": {
+    "managerFilePatterns": [
+      "/^scripts/weights/requirements\\.txt$/"
+    ]
+  },
+  "pip_requirements": {
+    "enabled": false
+  },
   "customManagers": [
     {
       "customType": "regex",
@@ -176,7 +184,7 @@
       "groupName": "python-testing"
     },
     {
-      "description": "Tool pins in workflows (terraform, kubeconform, kustomize, uv)",
+      "description": "Tool pins in workflows (terraform, tflint, kubeconform, kustomize, uv)",
       "matchManagers": [
         "custom.regex"
       ],
