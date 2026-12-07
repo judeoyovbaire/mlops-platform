@@ -67,6 +67,9 @@ AVD-AWS-0041
 #   they test.
 # .trivyignore cannot scope an ID to a path; the YAML ignore format can, if
 # this list grows.
+# tests/policies/pod-rules/resources/pods.yaml is not covered here: its pods are
+# wrong on purpose, privileged ones included, and the scan skips the file
+# (skip-files in ci-cd.yaml) instead of ignoring KSV017 everywhere.
 
 # HIGH: Root filesystem not read-only
 KSV014
