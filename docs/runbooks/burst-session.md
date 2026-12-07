@@ -382,6 +382,21 @@ must be off for the staging step (the Hub). Record each result in
    startedAt to Ready is the load. Compare on a warm node with the Hub-path
    figure for the same model (1 min 33 s from apply to Ready on 2026-11-29).
 7. One request through the sidecar returns a completion from `qwen25-1.5b`.
+8. The pod rules now read init containers (limits, `:latest`, registries,
+   privileged) and ephemeral containers (all but limits). They are CLI-tested
+   in `tests/policies/pod-rules` and have never run on a cluster. The S3 pod
+   starting is the positive case. For the negative case, with `POD` the
+   service's pod (`kubectl get pod -n mlops -l
+   serving.kserve.io/inferenceservice=llm-qwen-1p5b-s3 -o name`):
+   `kubectl debug -n mlops "$POD" --image=busybox:1.37
+   --target=kserve-container -- sleep 300` should be denied by
+   `restrict-image-registries`, and the same with
+   `--image=quay.io/nginx/nginx-unprivileged:1.31.7-alpine` should be
+   admitted. Kyverno 1.19 registers `pods/ephemeralcontainers` for policies
+   that match Pods, so the denial is expected at admission; if the busybox
+   container is admitted, the rule only shows in background reports. Keep the
+   message either way. A debug container in `mlops` or `kserve` then needs an
+   image from an admitted registry.
 
 Not covered by this: blocking Hub egress at the network (NetworkPolicy
 enforcement is off) and a node-local cache.
