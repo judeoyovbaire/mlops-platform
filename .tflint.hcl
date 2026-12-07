@@ -2,8 +2,9 @@
 # https://github.com/terraform-linters/tflint
 
 config {
-  # Enable module inspection
-  module = true
+  # Inspect module calls, remote ones included (what `module = true` meant
+  # before TFLint 0.54 removed it). Needs `terraform init` in the directory.
+  call_module_type = "all"
 
   # Force all rules to emit errors
   force = false
@@ -43,9 +44,11 @@ rule "terraform_deprecated_interpolation" {
   enabled = true
 }
 
-# Standard module structure
+# Standard module structure: off. This repository splits a module into one
+# file per concern (helm-core.tf, karpenter.tf, ...) with no main.tf, and
+# bootstrap/aws is a single file.
 rule "terraform_standard_module_structure" {
-  enabled = true
+  enabled = false
 }
 
 # Unused declarations

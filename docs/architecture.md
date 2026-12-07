@@ -348,7 +348,7 @@ Push / pull request to main (ci-cd.yaml)
     │
     ├── pre-commit (every hook in .pre-commit-config.yaml except the Terraform validate/tflint/docs and pytest ones)
     ├── lint-python (ruff, mypy, bandit)
-    ├── validate-terraform
+    ├── validate-terraform (fmt, validate, tflint)
     ├── validate-kubernetes (kubeconform, kustomize build)
     ├── test-policies (Kyverno CLI)
     ├── validate-helm
