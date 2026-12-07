@@ -160,7 +160,8 @@ resource "kubectl_manifest" "kyverno_disallow_latest_tag" {
         policies.kyverno.io/category: Best Practices
         policies.kyverno.io/severity: medium
         policies.kyverno.io/description: >-
-          Container images must use explicit version tags, not 'latest'.
+          Container images must use explicit version tags, not 'latest'
+          and not an image name with neither a tag nor a digest.
           Ensures reproducibility of ML model deployments.
     spec:
       validationFailureAction: Enforce
@@ -185,6 +186,29 @@ resource "kubectl_manifest" "kyverno_disallow_latest_tag" {
                   - image: "!*:latest"
                 containers:
                   - image: "!*:latest"
+        # An image with no tag is pulled as :latest, and "!*:latest" does not
+        # see it. A digest (name@sha256:...) has a colon and passes. A
+        # registry port (host:5000/name) also has one, so an untagged image
+        # behind a port still slips through.
+        - name: require-image-tag
+          match:
+            any:
+              - resources:
+                  kinds:
+                    - Pod
+                  namespaces:
+                    - mlops
+                    - kserve
+          validate:
+            message: "An image tag or digest is required: an image without one is pulled as 'latest'."
+            pattern:
+              spec:
+                =(ephemeralContainers):
+                  - image: "*:*"
+                =(initContainers):
+                  - image: "*:*"
+                containers:
+                  - image: "*:*"
   YAML
 
   depends_on = [helm_release.kyverno]
