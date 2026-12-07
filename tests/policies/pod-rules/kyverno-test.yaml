@@ -35,6 +35,26 @@ results:
     kind: Pod
     resources: [latest-tag-main, latest-tag-init, latest-tag-ephemeral]
     result: fail
+  - policy: disallow-latest-tag
+    rule: require-image-tag
+    kind: Pod
+    resources: [good-pod-with-init, good-pod-no-init, ephemeral-without-limits, digest-only-pod]
+    result: pass
+  - policy: disallow-latest-tag
+    rule: require-image-tag
+    kind: Pod
+    resources: [untagged-main, untagged-init, untagged-ephemeral]
+    result: fail
+  - policy: disallow-latest-tag
+    rule: autogen-require-image-tag
+    kind: Deployment
+    resources: [untagged-init-deployment]
+    result: fail
+  - policy: disallow-latest-tag
+    rule: validate-image-tag
+    kind: Pod
+    resources: [untagged-main, digest-only-pod]
+    result: pass
   - policy: restrict-image-registries
     rule: validate-registries
     kind: Pod

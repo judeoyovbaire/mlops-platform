@@ -310,3 +310,101 @@ spec:
             limits:
               cpu: "4"
               memory: 14Gi
+---
+# No tag at all: pulled as :latest.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: untagged-main
+  namespace: mlops
+spec:
+  containers:
+    - name: main
+      image: vllm/vllm-openai
+      resources:
+        limits:
+          cpu: "4"
+          memory: 14Gi
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: untagged-init
+  namespace: mlops
+spec:
+  initContainers:
+    - name: init
+      image: ghcr.io/judeoyovbaire/mlops-platform/weights-fetch
+      resources:
+        limits:
+          cpu: 100m
+          memory: 64Mi
+  containers:
+    - name: main
+      image: vllm/vllm-openai:v0.32.0
+      resources:
+        limits:
+          cpu: "4"
+          memory: 14Gi
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: untagged-ephemeral
+  namespace: mlops
+spec:
+  ephemeralContainers:
+    - name: debugger
+      image: quay.io/nginx/nginx-unprivileged
+  containers:
+    - name: main
+      image: vllm/vllm-openai:v0.32.0
+      resources:
+        limits:
+          cpu: "4"
+          memory: 14Gi
+---
+# A digest without a tag names one image exactly: admitted.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: digest-only-pod
+  namespace: mlops
+spec:
+  containers:
+    - name: main
+      image: ghcr.io/judeoyovbaire/mlops-platform/llm-bench@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  # pragma: allowlist secret
+      resources:
+        limits:
+          cpu: 100m
+          memory: 64Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: untagged-init-deployment
+  namespace: mlops
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: fixture
+  template:
+    metadata:
+      labels:
+        app: fixture
+    spec:
+      initContainers:
+        - name: init
+          image: ghcr.io/judeoyovbaire/mlops-platform/weights-fetch
+          resources:
+            limits:
+              cpu: 100m
+              memory: 64Mi
+      containers:
+        - name: main
+          image: vllm/vllm-openai:v0.32.0
+          resources:
+            limits:
+              cpu: "4"
+              memory: 14Gi

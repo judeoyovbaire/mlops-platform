@@ -86,3 +86,11 @@ def test_init_and_ephemeral_containers_are_held_to_the_same_list() -> None:
     assert len(set(lists)) == 1, "the three registry lists differ"
     for key in ("=(ephemeralContainers):", "=(initContainers):", "containers:"):
         assert key in policy, f"{key} missing from restrict-image-registries"
+
+
+@pytest.mark.parametrize("image", [pytest.param(image, id=name) for name, image in IMAGES])
+def test_example_image_has_a_tag_or_a_digest(image: str) -> None:
+    """`disallow-latest-tag` (rule require-image-tag) denies an image name with
+    neither: it would be pulled as :latest."""
+    last_part = image.rsplit("/", 1)[-1]
+    assert ":" in last_part or "@" in last_part, f"{image} has no tag and no digest"
