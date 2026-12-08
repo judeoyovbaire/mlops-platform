@@ -127,6 +127,9 @@ spec:
     # (infrastructure/kubernetes/monitoring.yaml): /metrics on the API port.
     labels:
       mlops.io/serving-runtime: vllm
+      # Selected by the allow-weights-from-hub NetworkPolicy: HTTPS out, for
+      # the download from the Hub at start.
+      mlops.io/weights-source: hub
     timeout: 1800
     containers:
       - name: kserve-container
@@ -280,6 +283,9 @@ spec:
     # (infrastructure/kubernetes/monitoring.yaml): /metrics on the API port.
     labels:
       mlops.io/serving-runtime: vllm
+      # Selected by the allow-weights-from-hub NetworkPolicy: HTTPS out, for
+      # the download from the Hub at start.
+      mlops.io/weights-source: hub
     timeout: 1800
     containers:
       - name: kserve-container
@@ -436,6 +442,9 @@ spec:
     # (infrastructure/kubernetes/monitoring.yaml): /metrics on the API port.
     labels:
       mlops.io/serving-runtime: vllm
+      # Selected by the allow-weights-from-hub NetworkPolicy: HTTPS out, for
+      # the download from the Hub at start.
+      mlops.io/weights-source: hub
     timeout: 1800
     containers:
       - name: kserve-container

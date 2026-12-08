@@ -47,6 +47,16 @@ output "public_subnets" {
   value       = module.vpc.public_subnets
 }
 
+output "s3_cidr_blocks" {
+  description = "S3 address ranges of the region, from the gateway endpoint"
+  value       = aws_vpc_endpoint.s3.cidr_blocks
+}
+
+output "sts_endpoint_ips" {
+  description = "Private addresses of the STS interface endpoint; empty without NetworkPolicy enforcement"
+  value       = data.aws_network_interface.sts_endpoint[*].private_ip
+}
+
 # Observability storage outputs
 output "loki_s3_bucket" {
   description = "S3 bucket for Loki logs"

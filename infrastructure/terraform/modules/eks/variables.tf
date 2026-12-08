@@ -75,6 +75,18 @@ variable "single_nat_gateway" {
   default     = true
 }
 
+variable "enable_network_policy" {
+  description = <<-EOT
+    Enforce Kubernetes NetworkPolicy with the VPC CNI network policy agent, and
+    create the STS interface endpoint that the S3-weights pod needs once its
+    egress is restricted. Off until a session has shown the platform healthy
+    with it on (JDH-401): every NetworkPolicy in the baseline takes effect at
+    once, and none has ever been enforced.
+  EOT
+  type        = bool
+  default     = false
+}
+
 # General node group
 variable "general_instance_types" {
   description = "Instance types for general node group"

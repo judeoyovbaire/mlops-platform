@@ -404,8 +404,74 @@ must be off for the staging step (the Hub). Record each result in
    on the InferenceService). No image listing for `kserve` was ever recorded:
    keep `kubectl get pods -n kserve -o jsonpath='{..image}'` with the evidence.
 
-Not covered by this: blocking Hub egress at the network (NetworkPolicy
-enforcement is off) and a node-local cache.
+Not covered by this: a node-local cache. Blocking Hub egress at the network
+is the next list.
+
+**NetworkPolicy checks (JDH-401 part 2), after everything above has passed.**
+Enforcement is off by default and has never run. Turning it on enforces every
+policy in `infrastructure/kubernetes/network-policies.yaml`, the KEDA chart's
+own, and `allow-weights-from-s3` at once. Do it on a healthy platform, so that
+what breaks is the policies' doing:
+
+1. Before: note `kubectl get pods -A | grep -v Running` (should be empty apart
+   from completed Jobs), Prometheus targets up
+   (`count by (job) (up == 0)` returns nothing), and one request through the
+   S3 service.
+2. Turn it on: dispatch the deploy again with `network_policy` ticked (it sets
+   `enable_network_policy`). Terraform updates the VPC CNI add-on, creates the
+   STS interface endpoint and adds the STS rule to `allow-weights-from-s3`.
+   Every later dispatch needs the tick too: one without it turns enforcement
+   off and removes the endpoint.
+   If the endpoint fails with a Route 53 authorisation error, the deploy role
+   needs `route53:AssociateVPCWithHostedZone` (bootstrap stack, applied by
+   hand): whether creating an endpoint with private DNS needs it is not
+   documented and was not tested.
+3. The agent is on: `kubectl get ds aws-node -n kube-system -o
+   jsonpath='{.spec.template.spec.containers[*].args}'` shows
+   `--enable-network-policy=true`, and `kubectl get policyendpoints -A` lists
+   an object per policy.
+4. The proof (the ticket's exit criterion). Restart the S3 service's pod so it
+   starts under enforcement, and wait for Ready. That alone proves little: the
+   init container calls STS and S3 in the pod's first seconds, possibly before
+   the policy is attached. So test from the running pod, with `POD` as in
+   check 8 and `probe() { kubectl exec -n mlops "$POD" -c kserve-container --
+   python3 -c "import urllib.request,sys;
+   urllib.request.urlopen(sys.argv[1], timeout=10)" "$1"; }`:
+   `probe https://huggingface.co` times out;
+   `probe https://sts.eu-west-1.amazonaws.com` and
+   `probe https://s3.eu-west-1.amazonaws.com` answer (an HTTP error status
+   counts: the connection was made). From a Hub-path pod, the Hub answers.
+   `kubectl get policyendpoints -n mlops -o yaml` shows the S3 ranges and
+   three /32 addresses for STS. Keep all of it.
+5. The Hub-path services still start (restart one): `allow-weights-from-hub`.
+6. A bench Job still reaches its predictor through the Service
+   (`allow-bench-egress`; the VPC CNI allows a ClusterIP only when the rule's
+   selector matches the Service's selector, so the rule names each predictor
+   Service). `kubectl get policyendpoints -n mlops -o yaml` should list the
+   predictor's ClusterIP.
+7. Control-plane calls into pods, which AWS does not document as exempt:
+   apply and delete a trivial `PrometheusRule` (Prometheus operator webhook,
+   `monitoring`), an `InferenceService` with `--dry-run=server` (KServe
+   webhook, `kserve`), and `kubectl get --raw
+   /apis/external.metrics.k8s.io/v1beta1` (KEDA, aggregated API). Time each
+   one. The Prometheus operator's webhook ignores failures, so a blocked call
+   shows as a delay of about ten seconds and then success, not as an error;
+   the KServe one fails. A delay means the VPC range rule did not match. For
+   KEDA, `kubectl get policyendpoints -n keda -o yaml` and the operator's log
+   show whether it reaches the API server.
+8. Prometheus targets again: the same query returns nothing. Expect kubelet,
+   node-exporter, CoreDNS and OpenCost to be the ones at risk; they were added
+   to `allow-monitoring-egress` unverified.
+9. Step 1's pod listing again, and `kubectl get applications -n argocd`:
+   Synced and Healthy.
+10. If something is broken and not quickly explained, turn it off (dispatch
+    without the tick), record what failed, and fix it in a PR. Denied flows:
+    add `nodeAgent.enablePolicyEventLogs` to the add-on configuration for a
+    run (it takes about one vCPU per node, so not by default) and read
+    `/var/log/aws-routed-eni/network-policy-agent.log` on the node.
+
+Standard mode leaves a new pod open until its policies are attached, a second
+or two. The curl in step 4 proves the steady state, not the first moments.
 
 **JDH-421 checks on that session** (route allowlist and first v0.32 start).
 Record each result in `examples/llm-inference/results/`:

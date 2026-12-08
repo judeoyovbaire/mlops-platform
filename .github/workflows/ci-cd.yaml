@@ -33,6 +33,11 @@ on:
         options:
           - validate-only
           - deploy-infra
+      network_policy:
+        description: "Enforce NetworkPolicy (VPC CNI agent, STS endpoint). Off until a session has proven it."
+        required: false
+        default: false
+        type: boolean
 
 env:
   PYTHON_VERSION: "3.12"
@@ -622,6 +627,9 @@ jobs:
     name: Terraform Plan (AWS)
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      # The same value the deploy job applies; 'false' on a push or a PR.
+      TF_VAR_enable_network_policy: ${{ github.event.inputs.network_policy || 'false' }}
     permissions:
       contents: read
       id-token: write
@@ -787,6 +795,11 @@ jobs:
     needs: [terraform-plan-aws]
     if: github.event_name == 'workflow_dispatch' && github.event.inputs.cloud == 'aws' && github.event.inputs.action == 'deploy-infra'
     environment: ${{ github.event.inputs.environment }}
+    env:
+      # enable_network_policy in environments/aws/dev: the VPC CNI policy
+      # agent and the STS endpoint. A dispatch without the tick turns it off
+      # again and removes the endpoint.
+      TF_VAR_enable_network_policy: ${{ github.event.inputs.network_policy || 'false' }}
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

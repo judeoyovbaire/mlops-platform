@@ -47,6 +47,12 @@ variable "vpc_cidr" {
   default     = "10.0.0.0/16"
 }
 
+variable "enable_network_policy" {
+  description = "Enforce NetworkPolicy with the VPC CNI agent (see modules/eks). The deploy workflow sets it from its network_policy input."
+  type        = bool
+  default     = false
+}
+
 variable "private_subnets" {
   description = "Private subnet CIDRs"
   type        = list(string)

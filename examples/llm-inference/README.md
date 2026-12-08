@@ -327,9 +327,11 @@ Benchmark it like the Hub-path service (same served model name,
 `qwen25-1.5b`): point `BASE_URL` at `llm-qwen-1p5b-s3-predictor`. It takes
 one of the two GPU slots.
 
-What this does not do yet: traffic to the Hub is refused by the client
-library's offline switches, not by the network. Blocking it at the network
-needs NetworkPolicy enforcement, which is off (JDH-401, next part).
+Traffic to the Hub is refused twice: by the client library's offline
+switches, and, once NetworkPolicy is enforced, by the network. The pod's label
+`mlops.io/weights-source: s3` selects a policy that allows S3 and STS only
+(`allow-weights-from-s3`, Terraform). Enforcement is behind a flag that is off
+by default and has not run on a cluster (runbook, "NetworkPolicy checks").
 
 ## Session economics
 

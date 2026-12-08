@@ -8,7 +8,7 @@ What has run on a cluster and what has not:
 
 - **Run (2026-11-29):** the three vLLM InferenceServices on g5.xlarge spot nodes, the benchmark in `examples/llm-inference/results/`, DCGM and vLLM metrics in Prometheus, the route allowlist in front of vLLM. Evidence: [`docs/evidence/session-2026-11-29/`](evidence/session-2026-11-29/README.md).
 - **Prepared, not yet run:** KEDA autoscaling of the vLLM predictor, the generated LLM serving board as ArgoCD syncs it (the session's board was loaded by hand), Kyverno signature verification of the `llm-bench` image inside the cluster (the benchmark Jobs in `examples/llm-inference/bench-job.yaml` have not run yet), the pinned-revision admission rule (checked by the Kyverno CLI in CI only), and a deploy of this stack at all: every deploy so far included RDS, MLflow, the Argo controllers and the KServe ClusterServingRuntimes.
-- **Not enforced:** NetworkPolicies (the VPC CNI network policy agent is off).
+- **Not enforced by default:** NetworkPolicies (the VPC CNI network policy agent is behind the `enable_network_policy` flag, off until a session has proven it).
 
 ## System Architecture
 
@@ -244,7 +244,7 @@ Third-party images, including vLLM and the nginx sidecar, are limited to the pub
 - The bucket and a read-only role for the ServiceAccount `mlops:vllm-weights` are in Terraform (`modules/eks/storage.tf`, `iam.tf`; `modules/aws-platform/weights.tf`).
 - `kserve-vllm-s3.yaml` runs the fetcher as an init container under that ServiceAccount, mounts the result read-only into vLLM and sets the Hub client offline. Only the init container receives the role's credentials. Its manifest digest was pinned on 2026-12-07 from the hashes the Hub publishes for that commit; a manifest in the bucket that differs makes the pod fail closed.
 
-Still to come: a first run, blocking egress to the Hub at the network (needs NetworkPolicy enforcement), and cold-start numbers before and after.
+Still to come: a first run, the first session with NetworkPolicy enforcement on (the S3 service's egress is then S3 and STS only, which keeps it from the Hub), and cold-start numbers before and after.
 
 ### Model governance
 
@@ -268,7 +268,7 @@ IRSA: pod-level IAM roles, no static credentials. Roles exist for the EBS CSI dr
 
 ### Network policies
 
-**NetworkPolicies are not enforced today.** The VPC CNI network policy agent is off (`enableNetworkPolicy` is unset in `modules/eks/main.tf`). The policies in `infrastructure/kubernetes/network-policies.yaml` (default deny in `mlops`, `monitoring` and `argocd`, with the allowed paths listed) are synced by ArgoCD and have no effect until it is enabled.
+**NetworkPolicies are not enforced by default.** The VPC CNI network policy agent is behind `enable_network_policy` in `modules/eks` (the deploy workflow's `network_policy` input), off until a session has run the platform with it on. The policies in `infrastructure/kubernetes/network-policies.yaml` (default deny in `mlops`, `monitoring` and `argocd`, with the allowed paths listed) are synced by ArgoCD either way. In `mlops` a pod gets DNS and nothing else unless a policy selects it: the Hub-path vLLM services get HTTPS to everywhere, and the S3-weights service gets S3 and STS only (`allow-weights-from-s3`, in Terraform because the addresses are only known there), which is how it is kept from the Hugging Face Hub. The agent runs in standard mode, so a new pod is open until its policies are attached. None of this has run on a cluster.
 
 ## Observability
 

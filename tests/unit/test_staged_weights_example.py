@@ -67,7 +67,10 @@ def test_it_is_the_base_service_plus_the_listed_differences() -> None:
     assert s.pop("annotations") == {"eks.amazonaws.com/skip-containers": app_containers}
     assert [c["name"] for c in s.pop("initContainers")] == ["weights-fetch"]
 
-    # Where the model comes from.
+    # Where the model comes from. The label picks the egress NetworkPolicy:
+    # HTTPS to everywhere for the Hub, S3 and STS only for the staged copy.
+    assert b["labels"].pop("mlops.io/weights-source") == "hub"
+    assert s["labels"].pop("mlops.io/weights-source") == "s3"
     b_args, s_args = b["containers"][0]["args"], s["containers"][0]["args"]
     b_args.remove("--model=Qwen/Qwen2.5-1.5B-Instruct")
     b_args.remove(f"--revision={BASE['metadata']['annotations']['mlops.io/hf-revision']}")
@@ -75,7 +78,7 @@ def test_it_is_the_base_service_plus_the_listed_differences() -> None:
     s["containers"][0]["env"] = [
         e
         for e in s["containers"][0]["env"]
-        if e["name"] not in ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE")
+        if e["name"] not in ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE", "VLLM_NO_USAGE_STATS")
     ]
     s["containers"][0]["volumeMounts"].remove(
         {"name": "weights", "mountPath": "/models", "readOnly": True}

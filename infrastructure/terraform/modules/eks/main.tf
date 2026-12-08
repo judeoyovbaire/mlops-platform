@@ -157,6 +157,9 @@ module "eks" {
           ENABLE_PREFIX_DELEGATION = "true"
           WARM_PREFIX_TARGET       = "1"
         }
+        # A string, not a boolean: the add-on schema wants "true" or "false".
+        # Standard mode: a new pod is open until its policies are attached.
+        enableNetworkPolicy = tostring(var.enable_network_policy)
       })
     }
     # Resource metrics API for the KServe and future HPAs; without it every

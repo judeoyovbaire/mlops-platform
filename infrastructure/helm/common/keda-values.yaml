@@ -49,12 +49,14 @@ prometheus:
 
 # The chart's own policies: ingress on the gRPC, webhook and aggregated-API
 # ports, egress to DNS and to any pod in the cluster (which covers the
-# operator's query to Prometheus). The Kyverno-generated default-deny-ingress
-# in this namespace is additive with these. Like every NetworkPolicy here, not
-# enforced until the VPC CNI network policy agent is enabled (README, known
-# gaps). When it is: the chart allows the API server through a namespace
-# selector, which matches pods, and the EKS control-plane endpoints are not
-# pods, so that rule needs checking first.
+# operator's query to Prometheus). Kyverno generates no default-deny-ingress
+# here (the namespace is excluded in default-networkpolicy.yaml): these
+# policies already isolate all three components. Like every NetworkPolicy here,
+# enforced only with enable_network_policy on (modules/eks). The chart allows
+# egress to the API server through a namespace selector, which matches pods,
+# and the EKS control-plane endpoints are not pods: allow-apiserver-egress in
+# infrastructure/kubernetes/network-policies.yaml adds HTTPS to everywhere for
+# that. Ingress on the webhook and aggregated-API ports is open to any source.
 networkPolicy:
   enabled: true
   flavor: kubernetes
