@@ -2,7 +2,7 @@
 
 Common issues and their solutions for the MLOps platform.
 
-> **NetworkPolicies are synced but NOT enforced.** The VPC CNI network policy agent is off (`enableNetworkPolicy` is unset in `modules/eks/main.tf`). Do not chase "network policy blocking" symptoms on EKS today; those steps below apply only once enforcement is enabled.
+> **NetworkPolicies are synced but enforced only with the flag on.** The VPC CNI network policy agent is behind `enable_network_policy` (`modules/eks`; the deploy workflow's `network_policy` input), off by default. Check `kubectl get ds aws-node -n kube-system -o yaml | grep -i network-policy` before chasing "network policy blocking" symptoms; the steps below apply only when it is on. With it on, a debug pod in `default` cannot reach the predictors in `mlops` (only `mlops`, `monitoring` and `kube-system` may), and a pod in `mlops` without a `mlops.io/weights-source` label gets DNS and nothing else.
 >
 > **Ad-hoc test pods:** in `mlops` and `kserve`, Kyverno enforces resource limits and rejects `:latest` tags and images outside the publisher allow-list (`restrict-image-registries`). Run throwaway debug pods in `default` (no Kyverno scope) with a pinned tag, as below.
 

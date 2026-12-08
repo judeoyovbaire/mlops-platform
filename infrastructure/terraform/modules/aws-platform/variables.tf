@@ -24,7 +24,8 @@ variable "eks" {
     vpc_id, karpenter_irsa_role_arn, karpenter_node_role_name,
     karpenter_interruption_queue_name,
     aws_lb_controller_irsa_role_arn, loki/tempo IRSA role ARNs,
-    loki/tempo S3 bucket ids, model_weights_irsa_role_arn.
+    loki/tempo S3 bucket ids, model_weights_irsa_role_arn, s3_cidr_blocks,
+    sts_endpoint_ips.
   EOT
   type        = any
 }

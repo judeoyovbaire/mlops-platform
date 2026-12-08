@@ -1,8 +1,23 @@
 # Network Policies for MLOps Platform
 # Namespace isolation and controlled traffic flow.
-# NOT enforced on EKS until the VPC CNI network policy agent is enabled
-# (modules/eks/main.tf vpc-cni configuration_values: enableNetworkPolicy is
-# unset). ArgoCD syncs these objects, but they have no effect today.
+#
+# Enforced only when the VPC CNI network policy agent is on:
+# enable_network_policy in modules/eks, off by default (the deploy workflow's
+# network_policy input sets it). ArgoCD syncs these objects either way. None
+# of them has been enforced on a cluster yet; the first session with the flag
+# on is the test (docs/runbooks/burst-session.md, "NetworkPolicy checks").
+#
+# 10.0.0.0/16 below is the VPC (vpc_cidr in modules/eks; a unit test keeps the
+# two equal). It stands for what a pod selector cannot name: the EKS control
+# plane calling an admission webhook (ingress), and host-network targets on
+# the nodes (kubelet, node-exporter). AWS does not document whether
+# control-plane calls are exempt from policy, so the webhook rules allow them
+# explicitly. It is not used for egress to the Kubernetes API: clients dial
+# the kubernetes Service address, which is outside the VPC range, so those
+# rules allow 443 to everywhere.
+#
+# One more policy lives in Terraform because its addresses are only known
+# there: allow-weights-from-s3 (modules/aws-platform/weights.tf).
 
 ---
 # Default deny all ingress traffic in mlops namespace
@@ -41,11 +56,30 @@ spec:
           port: 53
         - protocol: TCP
           port: 53
-    # Allows HTTPS egress to any destination - required for S3, whose IP
-    # ranges vary by region. Restricting to S3 CIDRs (or a VPC endpoint
-    # prefix list) is not done here.
-    - to: []
-      ports:
+    # Nothing else. HTTPS to everywhere used to be allowed here for every pod
+    # in the namespace; a pod now gets it from a policy that selects it:
+    # allow-weights-from-hub below, or allow-weights-from-s3 (Terraform), which
+    # allows S3 and STS only.
+
+---
+# Pods that download their weights from the Hugging Face Hub at start (the
+# three services in examples/llm-inference/kserve-vllm.yaml) need HTTPS to the
+# Hub and its CDN, whose addresses are not published: HTTPS to everywhere.
+# The S3-weights service carries mlops.io/weights-source: s3 instead, is not
+# selected here, and so cannot reach the Hub (JDH-401).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-weights-from-hub
+  namespace: mlops
+spec:
+  podSelector:
+    matchLabels:
+      mlops.io/weights-source: hub
+  policyTypes:
+    - Egress
+  egress:
+    - ports:
         - protocol: TCP
           port: 443
 
@@ -129,14 +163,25 @@ spec:
             matchExpressions:
               - key: serving.kserve.io/inferenceservice
                 operator: Exists
-        # The same pods again, by the exact label set their Service selects
-        # on. The Jobs call the Service, and the VPC CNI policy controller
-        # adds a ClusterIP to an egress rule only when the peer selector
-        # equals the Service's selector (read from its source, not tested:
-        # check this when enforcement is turned on).
+        # The same pods again, by the label each predictor Service selects
+        # on. The Jobs call a Service, egress is checked before the ClusterIP
+        # is translated, and the VPC CNI policy controller adds a ClusterIP to
+        # a rule only when the peer selector matches the Service's selector
+        # (read from its source, not tested: check this when enforcement is
+        # turned on). One peer per example service, the S3 one included: the
+        # README benchmarks it the same way. A test keeps the list complete.
+        - podSelector:
+            matchLabels:
+              app: isvc.llm-qwen-bf16-predictor
+        - podSelector:
+            matchLabels:
+              app: isvc.llm-qwen-awq-predictor
         - podSelector:
             matchLabels:
               app: isvc.llm-qwen-1p5b-predictor
+        - podSelector:
+            matchLabels:
+              app: isvc.llm-qwen-1p5b-s3-predictor
       ports:
         - protocol: TCP
           port: 8080
@@ -188,11 +233,15 @@ spec:
     - Ingress
     - Egress
   ingress:
-    # Webhook calls from API server (proxied through kube-system)
+    # Webhook calls from the API server. On EKS they come from the control
+    # plane's network interfaces in the cluster subnets, not from a pod in
+    # kube-system, so the VPC range is allowed as well.
     - from:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: kube-system
+        - ipBlock:
+            cidr: 10.0.0.0/16
       ports:
         - protocol: TCP
           port: 9443
@@ -208,8 +257,7 @@ spec:
           port: 8081
   egress:
     # Kubernetes API
-    - to: []
-      ports:
+    - ports:
         - protocol: TCP
           port: 443
         - protocol: TCP
@@ -327,6 +375,29 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: keda
+        # OpenCost exporter (chart ServiceMonitor)
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: opencost
+    # CoreDNS metrics (chart ServiceMonitor coredns)
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: TCP
+          port: 9153
+    # Host-network targets on the nodes: kubelet and cAdvisor (10250) and
+    # node-exporter (9100). They answer on node addresses, which no pod
+    # selector matches.
+    - to:
+        - ipBlock:
+            cidr: 10.0.0.0/16
+      ports:
+        - protocol: TCP
+          port: 10250
+        - protocol: TCP
+          port: 9100
     # HTTPS egress for cloud APIs (remote write, alerts, etc.)
     - ports:
         - protocol: TCP
@@ -357,9 +428,37 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: keda
+        # OpenCost reads its usage figures from Prometheus
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: opencost
       ports:
         - protocol: TCP
           port: 9090
+
+---
+# The Prometheus operator's admission webhook (PrometheusRule validation and
+# mutation), called by the EKS control plane from the cluster subnets.
+# Without this, default-deny-ingress above would make every PrometheusRule
+# apply fail or hang, the baseline's own rules included.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-prometheus-operator-webhook
+  namespace: monitoring
+spec:
+  podSelector:
+    matchLabels:
+      app: kube-prometheus-stack-operator
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: 10.0.0.0/16
+      ports:
+        - protocol: TCP
+          port: 10250
 
 ---
 # Allow Grafana access from kube-system and monitoring (no Ingress objects
@@ -501,3 +600,29 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: argocd
+
+---
+# KEDA namespace policies
+---
+# The KEDA chart ships its own policies (keda-values.yaml, networkPolicy). Their
+# egress to the API server is written as "443 to pods in any namespace", and
+# the EKS control plane is not a pod. The policy controller's source suggests
+# that rule still covers the kubernetes Service, but that is a reading, not a
+# test, and a KEDA that cannot reach the API scales nothing. So HTTPS to
+# everywhere is allowed here outright, as for the KServe controller and the
+# monitoring namespace. In-cluster clients dial the Service address, which is
+# outside the VPC range, and egress is checked before it is translated: an
+# ipBlock for the VPC would not match.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-apiserver-egress
+  namespace: keda
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - ports:
+        - protocol: TCP
+          port: 443

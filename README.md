@@ -111,8 +111,9 @@ What is enforced:
 
 Known gaps, tracked openly:
 
-- NetworkPolicies are written but not enforced: the VPC CNI network policy agent
-  is not enabled yet.
+- NetworkPolicies are written but not enforced by default: the VPC CNI network
+  policy agent is behind a flag (`enable_network_policy`) until a session has
+  run the platform with it on.
 - Model weights still come from the Hugging Face Hub at pod start, pinned to a
   commit. A verified copy in S3 is prepared (staging script, a
   `weights-fetch` image that checks every file against a pinned manifest, a

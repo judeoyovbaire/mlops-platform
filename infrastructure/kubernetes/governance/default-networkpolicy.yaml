@@ -11,8 +11,17 @@
 # an object of the same name would give it two owners (Kyverno synchronize and
 # ArgoCD self-heal).
 #
-# Note: NetworkPolicies are not enforced until the VPC CNI network policy agent
-# is enabled (README, known gaps).
+# keda and opencost are excluded because Terraform may create them after this
+# policy is admitted (their releases do not wait for the baseline), and whether
+# they got a default-deny would then depend on timing. With enforcement on,
+# one in opencost would stop Prometheus scraping it. The KEDA chart brings its
+# own policies.
+#
+# Note: NetworkPolicies are enforced only with enable_network_policy on
+# (modules/eks, off by default). With it on, a namespace created after this
+# policy exists gets default-deny ingress: a workload there with an admission
+# webhook needs its own allow rule for the control plane (see
+# network-policies.yaml).
 apiVersion: kyverno.io/v1
 kind: ClusterPolicy
 metadata:
@@ -48,6 +57,8 @@ spec:
                 - mlops
                 - monitoring
                 - argocd
+                - keda
+                - opencost
       generate:
         apiVersion: networking.k8s.io/v1
         kind: NetworkPolicy

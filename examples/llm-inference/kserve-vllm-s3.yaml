@@ -65,6 +65,12 @@ spec:
     # (infrastructure/kubernetes/monitoring.yaml): /metrics on the API port.
     labels:
       mlops.io/serving-runtime: vllm
+      # Selected by the allow-weights-from-s3 NetworkPolicy (Terraform,
+      # modules/aws-platform/weights.tf): HTTPS to S3 and STS only. Not
+      # "hub", so the policy that opens HTTPS to everywhere does not apply
+      # and the pod cannot reach the Hugging Face Hub once NetworkPolicy is
+      # enforced.
+      mlops.io/weights-source: s3
     timeout: 1800
     initContainers:
       # Downloads the files of one model revision from S3 and checks each
@@ -133,6 +139,11 @@ spec:
           - name: HF_HUB_OFFLINE
             value: "1"
           - name: TRANSFORMERS_OFFLINE
+            value: "1"
+          # vLLM reports usage statistics to stats.vllm.ai from a background
+          # thread. The pod's egress is S3 and STS only, so the call would
+          # only time out; this stops it being made.
+          - name: VLLM_NO_USAGE_STATS
             value: "1"
         ports:
           # The pod's serving port, which KServe points the Service at. The
