@@ -78,7 +78,14 @@ repos:
     rev: v1.5.0
     hooks:
       - id: detect-secrets
-        args: ["--baseline", ".secrets.baseline"]
+        # --no-verify: several detectors confirm a match by calling the
+        # service (Telegram, AWS, Slack, ...). The result then depended on
+        # the network: a failed call kept a false positive that a successful
+        # one dropped, and CI failed at random on an account id followed by
+        # a queue name in docs/evidence (2026-12-07). Without verification
+        # every match is reported, and false positives go in the baseline.
+        # It also stops matched strings being sent to third parties.
+        args: ["--baseline", ".secrets.baseline", "--no-verify"]
         exclude: "infrastructure/terraform/.*/terraform.tfstate.*"
 
   - repo: local
