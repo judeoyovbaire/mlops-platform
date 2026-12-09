@@ -1,0 +1,23 @@
+# node CPU and memory requests, 13:27Z (JDH-431: under 85 % CPU on every general node)
+Name:               ip-10-0-1-252.eu-west-1.compute.internal
+  cpu                1380m (71%)   5400m (279%)
+  memory             3502Mi (49%)  9426Mi (133%)
+Name:               ip-10-0-2-174.eu-west-1.compute.internal
+  cpu                1500m (77%)   5200m (269%)
+  memory             4042Mi (57%)  9968Mi (140%)
+Name:               ip-10-0-3-99.eu-west-1.compute.internal
+  cpu                1250m (64%)   3300m (170%)
+  memory             2504Mi (35%)  7946Mi (112%)
+
+# pods per namespace
+   6 argocd
+   3 cert-manager
+   3 external-secrets
+   2 karpenter
+   3 keda
+   1 kserve
+  20 kube-system
+   5 kyverno
+   1 mlops
+  14 monitoring
+   1 opencost

@@ -1,0 +1,32 @@
+# Enforcement proof from pod mlops/probe (no mlops.io/weights-source label: DNS only), 2026-12-08T13:42Z
+
+$ nslookup huggingface.co 2>&1 | tail -2
+    Address: 2600:9000:2022:2600:17:b174:6d00:93a1
+
+    exit=0
+$ wget -q -T 8 -O /dev/null https://huggingface.co && echo REACHED || echo NOT-REACHED
+    wget: download timed out
+    NOT-REACHED
+    exit=0
+$ wget -q -T 8 -O /dev/null https://s3.eu-west-1.amazonaws.com; echo wget-exit=$?
+    wget-exit=1
+    wget: download timed out
+    exit=0
+$ wget -q -T 8 -O /dev/null http://llm-qwen-1p5b-predictor.mlops.svc.cluster.local/health; echo wget-exit=$?
+    wget: download timed out
+    wget-exit=1
+    exit=0
+$ wget -q -T 8 -O- http://prometheus-kube-prometheus-prometheus.monitoring.svc:9090/-/ready; echo wget-exit=$?
+    wget: download timed out
+    wget-exit=1
+    exit=0
+
+## Contrast: the two labels (14:02Z). hub-probe carries mlops.io/weights-source: hub, probe carries no such label.
+$ [hub-probe] wget https://huggingface.co
+    exit=0
+$ [hub-probe] wget http://prometheus-kube-prometheus-prometheus.monitoring.svc:9090/-/ready
+    wget: download timed out
+    exit=1
+$ [probe] wget https://huggingface.co
+    wget: download timed out
+    exit=1

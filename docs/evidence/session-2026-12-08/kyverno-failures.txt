@@ -1,0 +1,56 @@
+# Kyverno failures by policy, 2026-12-08T13:30Z (JDH-434).
+# State: platform only, plus one vLLM pod (llm-qwen-1p5b) Pending for want of a GPU node.
+# sum by (policy_name, rule_name, policy_validation_mode, rule_execution_cause, resource_kind, resource_namespace) (kyverno_policy_results_total{rule_result="fail"})
+5 policy_name=audit-unsigned-images policy_validation_mode=audit resource_kind=Deployment resource_namespace=mlops rule_execution_cause=admission_request rule_name=autogen-audit-external-images
+5 policy_name=require-mlops-labels policy_validation_mode=audit resource_kind=Deployment resource_namespace=mlops rule_execution_cause=admission_request rule_name=autogen-check-labels
+1 policy_name=audit-unsigned-images policy_validation_mode=audit resource_kind=Deployment resource_namespace=mlops rule_execution_cause=background_scan rule_name=autogen-audit-external-images
+1 policy_name=require-mlops-labels policy_validation_mode=audit resource_kind=Deployment resource_namespace=mlops rule_execution_cause=background_scan rule_name=autogen-check-labels
+1 policy_name=audit-unsigned-images policy_validation_mode=audit resource_kind=Pod resource_namespace=mlops rule_execution_cause=admission_request rule_name=audit-external-images
+1 policy_name=require-mlops-labels policy_validation_mode=audit resource_kind=Pod resource_namespace=mlops rule_execution_cause=admission_request rule_name=check-labels
+1 policy_name=audit-unsigned-images policy_validation_mode=audit resource_kind=Pod resource_namespace=mlops rule_execution_cause=background_scan rule_name=audit-external-images
+1 policy_name=audit-unsigned-images policy_validation_mode=audit resource_kind=ReplicaSet resource_namespace=mlops rule_execution_cause=background_scan rule_name=autogen-audit-external-images
+1 policy_name=require-mlops-labels policy_validation_mode=audit resource_kind=Pod resource_namespace=mlops rule_execution_cause=background_scan rule_name=check-labels
+1 policy_name=require-mlops-labels policy_validation_mode=audit resource_kind=ReplicaSet resource_namespace=mlops rule_execution_cause=background_scan rule_name=autogen-check-labels
+(10 series)
+
+# results by outcome
+107 rule_result=pass
+18 rule_result=fail
+13 rule_result=skip
+(3 series)
+
+# ALERTS{alertstate="firing"}
+1 alertname=Watchdog alertstate=firing severity=none
+1 alertname=InfoInhibitor alertstate=firing namespace=kyverno severity=none
+1 alertname=KubeCPUQuotaOvercommit alertstate=firing severity=warning
+1 alertname=KubeMemoryQuotaOvercommit alertstate=firing severity=warning
+(4 series)
+
+# ALERTS{alertstate="pending"}
+1 alertname=KubeCPUOvercommit alertstate=pending severity=warning
+1 alertname=InferenceServiceNotReady alertstate=pending container=kube-state-metrics deployment=llm-qwen-1p5b-predictor endpoint=http instance=10.0.1.56:8080 job=kube-state-metrics namespace=mlops pod=prometheus-kube-state-metrics-54db49778b-d5xfs service=prometheus-kube-state-metrics severity=warning
+1 alertname=KubePodNotReady alertstate=pending job=kube-state-metrics namespace=mlops pod=llm-qwen-1p5b-predictor-6b97dd6d8d-fd667 severity=warning
+1 alertname=KyvernoPolicyViolations alertstate=pending container=kyverno dry_run=true endpoint=metrics-port instance=10.0.3.184:8000 job=kyverno-svc-metrics namespace=kyverno otel_scope_name=kyverno pod=kyverno-admission-controller-87c5cb4f5-5czhs policy_background_mode=true policy_name=audit-unsigned-images policy_namespace=- policy_type=cluster policy_validation_mode=audit resource_kind=Deployment resource_namespace=mlops resource_request_operation=update rule_execution_cause=admission_request rule_name=autogen-audit-external-images rule_result=fail rule_type=validate service=kyverno-svc-metrics severity=info
+1 alertname=KyvernoPolicyViolations alertstate=pending container=kyverno dry_run=true endpoint=metrics-port instance=10.0.3.184:8000 job=kyverno-svc-metrics namespace=kyverno otel_scope_name=kyverno pod=kyverno-admission-controller-87c5cb4f5-5czhs policy_background_mode=true policy_name=require-mlops-labels policy_namespace=- policy_type=cluster policy_validation_mode=audit resource_kind=Deployment resource_namespace=mlops resource_request_operation=update rule_execution_cause=admission_request rule_name=autogen-check-labels rule_result=fail rule_type=validate service=kyverno-svc-metrics severity=info
+1 alertname=KubeMemoryOvercommit alertstate=pending severity=warning
+(6 series)
+
+# The same breakdown at 14:08Z, after the session's probes (dry runs, probe pods, kubectl debug).
+7 policy_name=audit-unsigned-images policy_validation_mode=audit resource_kind=Pod resource_namespace=mlops rule_execution_cause=admission_request rule_name=audit-external-images
+6 policy_name=audit-unsigned-images policy_validation_mode=audit resource_kind=Deployment resource_namespace=mlops rule_execution_cause=admission_request rule_name=autogen-audit-external-images
+6 policy_name=require-mlops-labels policy_validation_mode=audit resource_kind=Deployment resource_namespace=mlops rule_execution_cause=admission_request rule_name=autogen-check-labels
+6 policy_name=restrict-image-registries policy_validation_mode=enforce resource_kind=Pod resource_namespace=mlops rule_execution_cause=admission_request rule_name=validate-registries
+4 policy_name=audit-unsigned-images policy_validation_mode=audit resource_kind=Pod resource_namespace=mlops rule_execution_cause=background_scan rule_name=audit-external-images
+2 policy_name=verify-image-signatures policy_validation_mode=enforce resource_kind=Pod resource_namespace=mlops rule_execution_cause=admission_request rule_name=verify-cosign-signature
+2 policy_name=restrict-image-registries policy_validation_mode=enforce resource_kind=Deployment resource_namespace=mlops rule_execution_cause=admission_request rule_name=autogen-validate-registries
+2 policy_name=disallow-latest-tag policy_validation_mode=enforce resource_kind=Pod resource_namespace=mlops rule_execution_cause=admission_request rule_name=require-image-tag
+1 policy_name=audit-unsigned-images policy_validation_mode=audit resource_kind=Deployment resource_namespace=mlops rule_execution_cause=background_scan rule_name=autogen-audit-external-images
+1 policy_name=require-mlops-labels policy_validation_mode=audit resource_kind=Deployment resource_namespace=mlops rule_execution_cause=background_scan rule_name=autogen-check-labels
+1 policy_name=require-mlops-labels policy_validation_mode=audit resource_kind=Pod resource_namespace=mlops rule_execution_cause=admission_request rule_name=check-labels
+1 policy_name=audit-unsigned-images policy_validation_mode=audit resource_kind=ReplicaSet resource_namespace=mlops rule_execution_cause=background_scan rule_name=autogen-audit-external-images
+1 policy_name=require-mlops-labels policy_validation_mode=audit resource_kind=Pod resource_namespace=mlops rule_execution_cause=background_scan rule_name=check-labels
+1 policy_name=require-mlops-labels policy_validation_mode=audit resource_kind=ReplicaSet resource_namespace=mlops rule_execution_cause=background_scan rule_name=autogen-check-labels
+1 policy_name=disallow-latest-tag policy_validation_mode=enforce resource_kind=Pod resource_namespace=mlops rule_execution_cause=admission_request rule_name=validate-image-tag
+1 policy_name=require-immutable-image-tags policy_validation_mode=enforce resource_kind=Pod resource_namespace=mlops rule_execution_cause=admission_request rule_name=reject-mutable-tags-init-containers
+1 policy_name=require-resource-limits policy_validation_mode=enforce resource_kind=Deployment resource_namespace=mlops rule_execution_cause=admission_request rule_name=autogen-validate-resources
+(17 series)

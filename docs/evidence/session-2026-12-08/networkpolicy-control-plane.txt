@@ -1,0 +1,33 @@
+# Control-plane calls into pods under enforcement (NetworkPolicy check 7), 2026-12-08T13:44Z
+
+## Prometheus operator webhook (monitoring, failurePolicy Ignore): apply and delete a PrometheusRule, timed
+    prometheusrule.monitoring.coreos.com/session-probe-rule created
+    prometheusrule.monitoring.coreos.com "session-probe-rule" deleted from monitoring namespace
+
+## KServe webhook (kserve, failurePolicy Fail): InferenceService server dry run, timed
+    inferenceservice.serving.kserve.io/llm-qwen-awq created (server dry run)
+
+## KEDA aggregated API (keda): external metrics, timed
+    {"kind":"APIResourceList","apiVersion":"v1","groupVersion":"external.metrics.k8s.io/v1beta1","resources":[{"name":"externalmetrics","singularName":"","namespaced":true,"kind":"ExternalMetricValueList"
+    v1beta1.external.metrics.k8s.io   keda/keda-operator-metrics-apiserver   True   23m
+
+## KEDA webhook (keda): ScaledObject server dry run, timed
+    scaledobject.keda.sh/llm-qwen-1p5b created (server dry run)
+
+## KEDA operator reaches the API server? recent errors in its log
+    error-like lines in the last 6 min: 0
+
+## Kyverno webhook (no policy in kyverno namespace): still answering
+    Error from server: error when creating "STDIN": admission webhook "validate.kyverno.svc-fail" denied the request:
+
+    resource Pod/mlops/probe-x was blocked due to the following policies
+
+    restrict-image-registries:
+      validate-registries: 'validation error: Images must come from this repository on ghcr.io, quay.io/nginx, quay.io/brancz, or the kserve and vllm organisations on docker.io. rule validate-registri
+
+## Timings (13:48Z), wall clock of kubectl from the laptop, which spends about 4 to 6 s per call on its own (EKS token plus a slow link)
+    configmap create in monitoring:  6.3 s   delete: 4.2 s   (no webhook: the baseline)
+    PrometheusRule apply:            8.4 s   delete: 8.3 s   (mutating and validating webhook, timeout 10 s each, failurePolicy Ignore)
+    A blocked webhook would add about 10 s per webhook call (20 s on apply). It adds about 2 s: the control plane reaches the operator on 10250.
+    PolicyEndpoint for allow-prometheus-operator-webhook: ingress cidr 10.0.0.0/16 port 10250, attached to the operator pod.
+    KServe's webhooks have failurePolicy Fail and the server dry run above succeeded: the control plane reaches 9443.

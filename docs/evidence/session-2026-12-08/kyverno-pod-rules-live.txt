@@ -1,0 +1,122 @@
+# Kyverno pod rules on the live cluster, 2026-12-08T13:35Z, kubectl apply --dry-run=server
+# NetworkPolicy enforcement: off at this point (it does not bear on admission).
+
+### good pod, no init container (expected: admitted)
+    pod/probe-good created (server dry run)
+
+### good init container (expected: admitted)
+    pod/probe-good-init created (server dry run)
+
+### init container from a registry off the list (docker.io/library/busybox:1.37) (expected: denied by restrict-image-registries)
+    Error from server: error when creating "STDIN": admission webhook "validate.kyverno.svc-fail" denied the request:
+
+    resource Pod/mlops/probe-bad-registry-init was blocked due to the following policies
+
+    restrict-image-registries:
+      validate-registries: 'validation error: Images must come from this repository on ghcr.io, quay.io/nginx, quay.io/brancz, or the kserve and vllm organisations on docker.io. rule validate-registries failed at path /spec/initContainers/0/image/'
+
+### init container from another publisher on ghcr.io (expected: denied by restrict-image-registries)
+    Error from server: error when creating "STDIN": admission webhook "validate.kyverno.svc-fail" denied the request:
+
+    resource Pod/mlops/probe-other-publisher was blocked due to the following policies
+
+    restrict-image-registries:
+      validate-registries: 'validation error: Images must come from this repository on ghcr.io, quay.io/nginx, quay.io/brancz, or the kserve and vllm organisations on docker.io. rule validate-registries failed at path /spec/initContainers/0/image/'
+
+### init container from ECR (expected: denied by restrict-image-registries)
+    Error from server: error when creating "STDIN": admission webhook "validate.kyverno.svc-fail" denied the request:
+
+    resource Pod/mlops/probe-ecr was blocked due to the following policies
+
+    restrict-image-registries:
+      validate-registries: 'validation error: Images must come from this repository on ghcr.io, quay.io/nginx, quay.io/brancz, or the kserve and vllm organisations on docker.io. rule validate-registries failed at path /spec/initContainers/0/image/'
+
+### init container with :latest (expected: denied by disallow-latest-tag)
+    Error from server: error when creating "STDIN": admission webhook "validate.kyverno.svc-fail" denied the request:
+
+    resource Pod/mlops/probe-latest-init was blocked due to the following policies
+
+    disallow-latest-tag:
+      validate-image-tag: 'validation error: Using ''latest'' tag is not allowed. Specify a version tag for reproducibility. rule validate-image-tag failed at path /spec/initContainers/0/image/'
+    require-immutable-image-tags:
+      reject-mutable-tags-init-containers: 'validation failure: Init container image uses a mutable tag (:main or :latest). Use an immutable Git-SHA tag, digest, or release version.'
+
+### init container with no tag (expected: denied by disallow-latest-tag / require-image-tag)
+    Error from server: error when creating "STDIN": admission webhook "validate.kyverno.svc-fail" denied the request:
+
+    resource Pod/mlops/probe-untagged-init was blocked due to the following policies
+
+    disallow-latest-tag:
+      require-image-tag: 'validation error: An image tag or digest is required: an image without one is pulled as ''latest''. rule require-image-tag failed at path /spec/initContainers/0/image/'
+
+### init container without limits (expected: denied by require-resource-limits)
+    pod/probe-no-limits-init created (server dry run)
+
+### privileged init container (expected: denied (Kyverno and Pod Security))
+    Error from server (Forbidden): error when creating "STDIN": pods "probe-privileged-init" is forbidden: violates PodSecurity "baseline:latest": privileged (container "init" must not set securityContext.privileged=true)
+
+### main container from a dropped organisation (pytorch/pytorch:2.5.1) (expected: denied by restrict-image-registries)
+    Error from server: error when creating "STDIN": admission webhook "validate.kyverno.svc-fail" denied the request:
+
+    resource Pod/mlops/probe-dropped-org was blocked due to the following policies
+
+    restrict-image-registries:
+      validate-registries: 'validation error: Images must come from this repository on ghcr.io, quay.io/nginx, quay.io/brancz, or the kserve and vllm organisations on docker.io. rule validate-registries failed at path /spec/containers/0/image/'
+
+### Deployment whose pod template has an init container off the list (expected: denied by the generated rule)
+    Error from server: error when creating "STDIN": admission webhook "validate.kyverno.svc-fail" denied the request:
+
+    resource Deployment/mlops/probe-deploy was blocked due to the following policies
+
+    restrict-image-registries:
+      autogen-validate-registries: 'validation error: Images must come from this repository on ghcr.io, quay.io/nginx, quay.io/brancz, or the kserve and vllm organisations on docker.io. rule autogen-validate-registries failed at path /spec/template/spec/initContainers/0/image/'
+
+### Deployment whose init container has no limits (expected: denied by the generated rule; a bare Pod is admitted above because the LimitRange mlops-limits fills in default limits before Kyverno sees it)
+    Error from server: error when creating "STDIN": admission webhook "validate.kyverno.svc-fail" denied the request:
+
+    resource Deployment/mlops/probe-deploy-nolimits was blocked due to the following policies
+
+    require-resource-limits:
+      autogen-validate-resources: 'validation error: CPU and memory limits are required for containers and init containers in ML namespaces. rule autogen-validate-resources failed at path /spec/template/spec/initContainers/0/resources/limits/'
+
+### Signed image at admission: bench Job, server dry run (expected: created, image rewritten to a digest)
+    ghcr.io/judeoyovbaire/mlops-platform/llm-bench:bd714ef@sha256:eb45c3f91212dbc804e0d102d745576c09891847295f67feca70bc88bf3f0951
+    verify-image-signatures Ready=True
+
+### kubectl debug (ephemeral container) with busybox:1.37 on a running pod in mlops (expected: denied at admission by restrict-image-registries)
+    Targeting container "main". If you don't see processes from this container it may be because the container runtime doesn't support this feature.
+    Defaulting debug container name to debugger-nf9gb.
+    Error from server (Forbidden): pods "probe" is forbidden: violates PodSecurity "baseline:latest": non-default capabilities (container "debugger-nf9gb" must not include "SYS_PTRACE" in securityContext.capabilities.add)
+
+### kubectl debug with quay.io/nginx/nginx-unprivileged:1.31.7-alpine (expected: admitted)
+    Targeting container "main". If you don't see processes from this container it may be because the container runtime doesn't support this feature.
+    Error from server (Forbidden): pods "probe" is forbidden: violates PodSecurity "baseline:latest": non-default capabilities (container "dbg" must not include "SYS_PTRACE" in securityContext.capabilities.add)
+    ephemeral containers:
+    states:
+
+### kubectl debug with an untagged image (expected: denied by require-image-tag)
+    Targeting container "main". If you don't see processes from this container it may be because the container runtime doesn't support this feature.
+    Error from server (Forbidden): pods "probe" is forbidden: violates PodSecurity "baseline:latest": non-default capabilities (container "dbg2" must not include "SYS_PTRACE" in securityContext.capabilities.add)
+
+### The three kubectl debug cases above never reached Kyverno: with --target, kubectl's default debug profile adds the SYS_PTRACE capability, and Pod Security (baseline) in mlops refuses that first.
+### Again with --profile=restricted, which adds no capability (14:04Z):
+
+### kubectl debug --profile=restricted --image=busybox:1.37 (expected: denied by restrict-image-registries)
+    Error from server: admission webhook "validate.kyverno.svc-fail" denied the request:
+
+    resource Pod/mlops/probe was blocked due to the following policies
+
+    restrict-image-registries:
+      validate-registries: 'validation error: Images must come from this repository on ghcr.io, quay.io/nginx, quay.io/brancz, or the kserve and vllm organisations on docker.io. rule validate-registries failed at path /spec/ephemeralContainers/0/image/'
+
+### kubectl debug --profile=restricted --image=quay.io/nginx/nginx-unprivileged (no tag; expected: denied by require-image-tag)
+    Error from server: admission webhook "validate.kyverno.svc-fail" denied the request:
+
+    resource Pod/mlops/probe was blocked due to the following policies
+
+    disallow-latest-tag:
+      require-image-tag: 'validation error: An image tag or digest is required: an image without one is pulled as ''latest''. rule require-image-tag failed at path /spec/ephemeralContainers/0/image/'
+
+### kubectl debug --profile=restricted --image=quay.io/nginx/nginx-unprivileged:1.31.7-alpine (expected: admitted)
+    ephemeral containers: dbg-c=quay.io/nginx/nginx-unprivileged:1.31.7-alpine
+    running: dbg-c:2026-12-08T14:04:47Z

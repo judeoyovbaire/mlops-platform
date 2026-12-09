@@ -1,0 +1,9 @@
+# KEDA check 1 (JDH-400), 2026-12-08T13:30Z
+NAME                                              READY   STATUS    RESTARTS        AGE
+keda-admission-webhooks-bb9f4b8f4-4wrz9           1/1     Running   0               8m42s
+keda-operator-fd764946-m5bvf                      1/1     Running   1 (8m35s ago)   8m42s
+keda-operator-metrics-apiserver-c49cddc85-bcxf9   1/1     Running   0               8m42s
+NAME                              SERVICE                                AVAILABLE   AGE
+v1beta1.external.metrics.k8s.io   keda/keda-operator-metrics-apiserver   True        8m44s
+Server Version: v1.37.1-eks-91f89a9
+ghcr.io/kedacore/keda:2.21.1

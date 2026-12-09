@@ -1,0 +1,43 @@
+# NetworkPolicy and endpoint state before enforcement, 2026-12-08T13:30Z
+
+$ kubectl get networkpolicy -A
+NAMESPACE    NAME                                      POD-SELECTOR                                AGE
+argocd       allow-argocd-internal                     <none>                                      8m35s
+argocd       allow-argocd-repo-server                  app.kubernetes.io/name=argocd-repo-server   8m35s
+argocd       allow-argocd-server                       app.kubernetes.io/name=argocd-server        8m35s
+argocd       default-deny-ingress                      <none>                                      8m35s
+keda         allow-apiserver-egress                    <none>                                      8m35s
+keda         keda-admission-webhooks                   app=keda-admission-webhooks                 8m39s
+keda         keda-operator                             app=keda-operator                           8m39s
+keda         keda-operator-metrics-apiserver           app=keda-operator-metrics-apiserver         8m39s
+kserve       allow-kserve-controller                   control-plane=kserve-controller-manager     8m35s
+kserve       allow-kserve-internal                     <none>                                      8m35s
+mlops        allow-bench-egress                        mlops.io/role=llm-bench                     8m35s
+mlops        allow-inference-ingress                   serving.kserve.io/inferenceservice          8m35s
+mlops        allow-inference-internal                  serving.kserve.io/inferenceservice          8m35s
+mlops        allow-inference-metrics-from-monitoring   serving.kserve.io/inferenceservice          8m35s
+mlops        allow-weights-from-hub                    mlops.io/weights-source=hub                 8m35s
+mlops        allow-weights-from-s3                     mlops.io/weights-source=s3                  13m
+mlops        default-deny-egress                       <none>                                      8m35s
+mlops        default-deny-ingress                      <none>                                      8m35s
+monitoring   allow-alertmanager                        app.kubernetes.io/name=alertmanager         8m35s
+monitoring   allow-grafana-ingress                     app.kubernetes.io/name=grafana              8m35s
+monitoring   allow-monitoring-egress                   <none>                                      8m35s
+monitoring   allow-monitoring-internal                 <none>                                      8m35s
+monitoring   allow-prometheus-operator-webhook         app=kube-prometheus-stack-operator          8m35s
+monitoring   allow-prometheus-scrape                   app.kubernetes.io/name=prometheus           8m35s
+monitoring   default-deny-egress                       <none>                                      8m35s
+monitoring   default-deny-ingress                      <none>                                      8m35s
+
+$ aws-node network policy args
+aws-node:
+aws-eks-nodeagent: ["--enable-ipv6=false","--enable-network-policy=false","--enable-cloudwatch-logs=false","--enable-policy-event-logs=false","--log-file=/var/log/aws-routed-eni/network-policy-agent.log","--metrics-bind-addr=:8162","--health-probe-bind-addr=:8163","--conntrack-cache-cleanup-period=300","--conntrack-cache-table-size=524288","--log-level=debug"]
+
+$ kubectl get policyendpoints -A
+No resources found
+
+$ VPC endpoints
+com.amazonaws.eu-west-1.s3	Gateway	available
+
+$ allow-weights-from-s3 egress
+{"egress":[{"ports":[{"port":443,"protocol":"TCP"}],"to":[{"ipBlock":{"cidr":"3.5.64.0/21"}},{"ipBlock":{"cidr":"3.5.72.0/22"}},{"ipBlock":{"cidr":"3.5.96.0/22"}},{"ipBlock":{"cidr":"52.92.0.0/17"}},{"ipBlock":{"cidr":"52.218.0.0/17"}},{"ipBlock":{"cidr":"3.5.94.0/23"}}]}],"podSelector":{"matchLabels":{"mlops.io/weights-source":"s3"}},"policyTypes":["Egress"]}

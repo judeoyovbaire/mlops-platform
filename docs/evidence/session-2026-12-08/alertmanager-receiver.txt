@@ -1,0 +1,21 @@
+# Alertmanager cannot deliver (found 2026-12-08). Not caused by NetworkPolicy: the first failure is at 13:28:14Z, enforcement came on at about 13:37Z.
+# Receivers critical-alerts and warning-alerts post to http://alertmanager-webhook-logger.monitoring:9095/webhook; no such Service exists.
+    alertmanager-operated
+    alloy
+    dcgm-exporter
+    loki
+    loki-headless
+    loki-memberlist
+    otel-collector-opentelemetry-collector
+    prometheus-grafana
+    prometheus-kube-prometheus-alertmanager
+    prometheus-kube-prometheus-operator
+    prometheus-kube-prometheus-prometheus
+    prometheus-kube-state-metrics
+    prometheus-operated
+    prometheus-prometheus-node-exporter
+    tempo
+    tempo-headless
+
+time=2026-12-08T13:28:14.363Z level=WARN source=retry_stage.go:165 msg="Notify attempt failed, will retry later" component=dispatcher receiver=warning-alerts integration=webhook[0] aggrGroup="{}/{severity=\"warning\"}:{alertname=\"KubeMemoryQuotaOvercommit\", severity=\"warning\"}" attempts=1 err="Post \"<redacted>\": dial tcp: lookup alertmanager-webhook-logger.monitoring on 172.20.0.10:53: no such host"
+time=2026-12-08T13:28:14.363Z level=WARN source=retry_stage.go:165 msg="Notify attempt failed, will retry later" component=dispatcher receiver=warning-alerts integration=webhook[0] aggrGroup="{}/{severity=\"warning\"}:{alertname=\"KubeCPUQuotaOvercommit\", severity=\"warning\"}" attempts=1 err="Post \"<redacted>\": dial tcp: lookup alertmanager-webhook-logger.monitoring on 172.20.0.10:53: no such host"
