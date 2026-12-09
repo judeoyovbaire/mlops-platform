@@ -1,0 +1,22 @@
+# platform baseline, 2026-12-08T13:24Z
+
+$ kubectl get nodes -o wide
+NAME                                       STATUS   ROLES    AGE     VERSION               INTERNAL-IP   EXTERNAL-IP   OS-IMAGE                        KERNEL-VERSION                            CONTAINER-RUNTIME
+ip-10-0-1-252.eu-west-1.compute.internal   Ready    <none>   9m27s   v1.37.1-eks-9adbfea   10.0.1.252    <none>        Amazon Linux 2023.12.20261118   6.18.62-127.179.amzn2023.x86_64 (amd64)   containerd://2.3.7+unknown
+ip-10-0-2-174.eu-west-1.compute.internal   Ready    <none>   9m28s   v1.37.1-eks-9adbfea   10.0.2.174    <none>        Amazon Linux 2023.12.20261118   6.18.62-127.179.amzn2023.x86_64 (amd64)   containerd://2.3.7+unknown
+ip-10-0-3-99.eu-west-1.compute.internal    Ready    <none>   9m23s   v1.37.1-eks-9adbfea   10.0.3.99     <none>        Amazon Linux 2023.12.20261118   6.18.62-127.179.amzn2023.x86_64 (amd64)   containerd://2.3.7+unknown
+
+$ kubectl -n argocd get application platform-baseline
+NAME                SYNC STATUS   HEALTH STATUS
+platform-baseline   Synced        Healthy
+
+$ out-of-sync resources
+
+$ kubectl get pods -A --field-selector=status.phase!=Running,status.phase!=Succeeded
+No resources found
+
+$ kubectl get nodeclaims
+No resources found
+
+$ kubectl get pods -A (not fully ready)
+(none above = all ready)

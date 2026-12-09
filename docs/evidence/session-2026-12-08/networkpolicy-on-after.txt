@@ -1,0 +1,46 @@
+# After 25 minutes of enforcement, 2026-12-08T14:03Z (NetworkPolicy checks 8 and 9)
+
+# up == 0
+(0 series)
+
+# count(up == 1)
+34
+(1 series)
+
+# ALERTS{alertstate="firing"}
+1 alertname=Watchdog alertstate=firing severity=none
+1 alertname=InfoInhibitor alertstate=firing namespace=kyverno severity=none
+1 alertname=KubeCPUQuotaOvercommit alertstate=firing severity=warning
+1 alertname=KubeMemoryQuotaOvercommit alertstate=firing severity=warning
+1 alertname=InferenceServiceNotReady alertstate=firing container=kube-state-metrics deployment=llm-qwen-1p5b-predictor endpoint=http instance=10.0.1.56:8080 job=kube-state-metrics namespace=mlops pod=prometheus-kube-state-metrics-54db49778b-d5xfs service=prome
+1 alertname=KyvernoPolicyViolations alertstate=firing container=kyverno dry_run=true endpoint=metrics-port instance=10.0.3.184:8000 job=kyverno-svc-metrics namespace=kyverno otel_scope_name=kyverno pod=kyverno-admission-controller-87c5cb4f5-5czhs policy_backgr
+1 alertname=KyvernoPolicyViolations alertstate=firing container=kyverno dry_run=true endpoint=metrics-port instance=10.0.3.184:8000 job=kyverno-svc-metrics namespace=kyverno otel_scope_name=kyverno pod=kyverno-admission-controller-87c5cb4f5-5czhs policy_backgr
+1 alertname=KubeCPUOvercommit alertstate=firing severity=warning
+1 alertname=KubeMemoryOvercommit alertstate=firing severity=warning
+1 alertname=AlertmanagerFailedToSendAlerts alertstate=firing container=alertmanager endpoint=http-web instance=10.0.3.193:9093 integration=webhook job=prometheus-kube-prometheus-alertmanager namespace=monitoring pod=alertmanager-prometheus-kube-prometheus-aler
+1 alertname=AlertmanagerClusterFailedToSendAlerts alertstate=firing integration=webhook namespace=monitoring service=prometheus-kube-prometheus-alertmanager severity=critical
+1 alertname=KubePodNotReady alertstate=firing job=kube-state-metrics namespace=mlops pod=llm-qwen-1p5b-predictor-6b97dd6d8d-fd667 severity=warning
+1 alertname=KyvernoPolicyViolations alertstate=firing container=kyverno dry_run=true endpoint=metrics-port instance=10.0.3.184:8000 job=kyverno-svc-metrics namespace=kyverno otel_scope_name=kyverno pod=kyverno-admission-controller-87c5cb4f5-5czhs policy_backgr
+1 alertname=KyvernoPolicyViolations alertstate=firing container=kyverno dry_run=true endpoint=metrics-port instance=10.0.3.184:8000 job=kyverno-svc-metrics namespace=kyverno otel_scope_name=kyverno pod=kyverno-admission-controller-87c5cb4f5-5czhs policy_backgr
+1 alertname=KyvernoPolicyViolations alertstate=firing container=kyverno dry_run=true endpoint=metrics-port instance=10.0.2.40:8000 job=kyverno-svc-metrics namespace=kyverno otel_scope_name=kyverno pod=kyverno-admission-controller-87c5cb4f5-fq8wj policy_backgro
+1 alertname=KyvernoPolicyViolations alertstate=firing container=kyverno dry_run=false endpoint=metrics-port instance=10.0.2.40:8000 job=kyverno-svc-metrics namespace=kyverno otel_scope_name=kyverno pod=kyverno-admission-controller-87c5cb4f5-fq8wj policy_backgr
+1 alertname=KyvernoPolicyViolations alertstate=firing container=controller dry_run=false endpoint=metrics-port instance=10.0.3.183:8000 job=kyverno-reports-controller-metrics namespace=kyverno otel_scope_name=kyverno pod=kyverno-reports-controller-7866559564-4
+1 alertname=KubeDeploymentReplicasMismatch alertstate=firing container=kube-state-metrics deployment=llm-qwen-1p5b-predictor endpoint=http instance=10.0.1.56:8080 job=kube-state-metrics namespace=mlops pod=prometheus-kube-state-metrics-54db49778b-d5xfs service
+1 alertname=KubeDeploymentRolloutStuck alertstate=firing condition=Progressing container=kube-state-metrics deployment=llm-qwen-1p5b-predictor endpoint=http instance=10.0.1.56:8080 job=kube-state-metrics namespace=mlops pod=prometheus-kube-state-metrics-54db49
+1 alertname=KyvernoPolicyViolations alertstate=firing container=kyverno dry_run=true endpoint=metrics-port instance=10.0.2.40:8000 job=kyverno-svc-metrics namespace=kyverno otel_scope_name=kyverno pod=kyverno-admission-controller-87c5cb4f5-fq8wj policy_backgro
+(20 series)
+
+$ pods not Running/Succeeded
+NAMESPACE   NAME                                       READY   STATUS    RESTARTS   AGE
+mlops       llm-qwen-1p5b-predictor-6b97dd6d8d-fd667   0/2     Pending   0          38m
+
+$ pods with restarts (both restarted about 13:20, during the deploy and before enforcement; keda.txt shows the KEDA one at 13:30)
+    argocd argocd-dex-server-75d66d484d-4w9mg Running restarts=2 (43m ago)
+    keda keda-operator-fd764946-m5bvf Running restarts=1 (41m ago)
+
+$ kubectl get applications -n argocd
+NAME                SYNC STATUS   HEALTH STATUS
+platform-baseline   Synced        Healthy
+
+$ logs still arriving in Loki? (alloy -> loki, same namespace)
+    alloy error-like lines in 3 min: 0

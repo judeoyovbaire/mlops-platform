@@ -1,0 +1,22 @@
+# Prometheus targets, 2026-12-08T13:30Z, NetworkPolicy enforcement off
+# count by (job) (up)
+9 job=kubelet
+3 job=node-exporter
+3 job=alloy
+2 job=prometheus-kube-prometheus-alertmanager
+2 job=kyverno-svc-metrics
+2 job=coredns
+2 job=prometheus-kube-prometheus-prometheus
+2 job=apiserver
+2 job=karpenter
+1 job=prometheus-kube-prometheus-operator
+1 job=kube-state-metrics
+1 job=kyverno-reports-controller-metrics
+1 job=prometheus-grafana
+1 job=kyverno-background-controller-metrics
+1 job=keda-operator
+1 job=opencost
+(16 series)
+
+# up == 0
+(0 series)

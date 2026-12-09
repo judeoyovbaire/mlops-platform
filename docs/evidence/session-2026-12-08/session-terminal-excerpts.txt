@@ -1,0 +1,79 @@
+Lines read from the terminal during the session and not saved to a file of their own at the time.
+Copied from the session's terminal output afterwards; times UTC.
+
+== 13:25 to 13:31  no GPU capacity ==
+$ kubectl get events -n mlops --field-selector reason=InsufficientCapacityError
+2026-12-08T13:25:31Z NodeClaim gpu-workloads-8fhzl nominated for this pod failed to launch: creating instance, insufficient capacity, with fleet error(s), UnfulfillableCapacity: Unable to fulfill capacity due to your request configuration. Please adjust your request and try again. (aws-error-code=UnfulfillableCapacity, aws-operation-name=CreateFleet, aws-request-id=cc29ced0-2e71-4d8f-865f-0a585656af6a, aws-service-name=EC2, aws-status-code=200)
+
+$ aws ec2 get-spot-placement-scores --instance-types g5.xlarge --target-capacity 1 --single-availability-zone --region-names eu-west-1
+euw1-az1	1
+euw1-az2	1
+euw1-az3	1
+(the same score, 1, for g5.2xlarge and g5.4xlarge, and for g5.xlarge in eu-central-1 and eu-north-1; 1 again at 14:08)
+
+$ aws service-quotas list-service-quotas --service-code ec2   (G and VT rows)
+All G and VT Spot Instance Requests	8.0
+Running On-Demand G and VT instances	0.0
+
+$ kubectl get ec2nodeclass   (status, 13:31)
+gpu: conditions AMIsReady=True CapacityReservationsReady=True PlacementGroupReady=True SubnetsReady=True SecurityGroupsReady=True InstanceProfileReady=True ValidationSucceeded=True Ready=True
+
+$ aws ec2 describe-spot-instance-requests   (created since 13:00)
+(none: no spot request was created)
+
+At 14:02 and 14:08: kubectl get events -n mlops | grep -c InsufficientCapacityError -> 10; kubectl get nodeclaims -> No resources found.
+
+== 13:38  the first flag-on deploy (run 48071417381) ==
+Error: waiting for EKS Add-On (mlops-platform-dev:vpc-cni) update (ad9b3899-0801-35fd-9327-76f36aff2e3d): operation error EKS: DescribeUpdate, https response error StatusCode: 403, RequestID: a611c72b-2185-4416-a120-fe71b46dafe0, AccessDeniedException: User is not authorized to perform this action
+  with module.eks.module.eks.aws_eks_addon.before_compute["vpc-cni"],
+
+job failure 2026-12-08T13:36:02Z -> 2026-12-08T13:38:24Z
+   failure  Terraform Apply - Stage 1 (EKS Infrastructure)  13:36:42Z -> 13:38:21Z
+   skipped  Terraform Apply - Stage 2 (Kubernetes Resources)
+
+Read straight after (13:38):
+$ kubectl get ds aws-node -n kube-system -o jsonpath='{.spec.template.spec.containers[1].args}'
+["--enable-ipv6=false","--enable-network-policy=true","--enable-cloudwatch-logs=false","--enable-policy-event-logs=false","--log-file=/var/log/aws-routed-eni/network-policy-agent.log", ...
+$ aws ec2 describe-vpc-endpoints   (service, type, state, private DNS)
+com.amazonaws.eu-west-1.s3	Gateway	available	False
+com.amazonaws.eu-west-1.sts	Interface	available	True
+$ kubectl get policyendpoints -A --no-headers | wc -l
+26
+
+== 13:45  the second flag-on deploy (run 48072773435) ==
+job success 2026-12-08T13:43:30Z -> 2026-12-08T13:45:18Z
+   success  Terraform Apply - Stage 1 (EKS Infrastructure)  13:44:11Z -> 13:44:28Z
+   success  Terraform Apply - Stage 2 (Kubernetes Resources) 13:44:28Z -> 13:45:07Z
+$ kubectl get networkpolicy allow-weights-from-s3 -n mlops   (egress peers)
+3.5.64.0/21 3.5.72.0/22 3.5.96.0/22 52.92.0.0/17 52.218.0.0/17 3.5.94.0/23 | 10.0.3.46/32 10.0.1.92/32 10.0.2.53/32
+
+== 13:29  Prometheus through the API server's service proxy ==
+$ kubectl get --raw "/api/v1/namespaces/monitoring/services/prometheus-kube-prometheus-prometheus:9090/proxy/api/v1/query?query=up" --request-timeout=20s
+Unable to connect to the server: net/http: request canceled (Client.Timeout exceeded while awaiting headers)
+(enforcement was off at this time; kubectl get nodes answered in 4 s; a port-forward to the same Service worked)
+
+== 13:43  weights staging from the laptop ==
+9 files, 3098971928 bytes, each checked against what the Hub publishes   (download 13:33:21 to about 13:39)
+boto3.exceptions.S3UploadFailedError: Failed to upload .../model.safetensors to mlops-platform-dev-model-weights-183590992229/models/qwen25-1.5b/989aa7980e4cf806f80c7fef2b1adb7bc71aa306/model.safetensors: An error occurred (RequestTimeout) when calling the UploadPart operation (reached max retries: 2): Your socket connection to the server was not read from or written to within the timeout period.
+13:50  the hand-run retry: aws s3api list-parts -> parts=8 bytes=67108864 after five minutes. Stopped; abort-multipart-upload; list-multipart-uploads -> 0.
+
+== 13:48  webhook configurations whose Service is in monitoring, kserve or keda (name, namespace, port, timeout, failurePolicy) ==
+inferenceservice.kserve-webhook-server.defaulter     kserve  443  10  Fail
+inferenceservice.kserve-webhook-server.pod-mutator   kserve  443  10  Fail
+inferenceservice.kserve-webhook-server.validator     kserve  443  10  Fail
+prometheusrulemutate.monitoring.coreos.com           monitoring  443  10  Ignore
+prometheusrulevalidate.monitoring.coreos.com         monitoring  443  10  Ignore
+vscaledobject.kb.io                                  keda  443  10  Ignore
+(and four more KServe validators with Fail, five more KEDA validators with Ignore, one more Prometheus operator validator with Ignore)
+
+== 13:57  why the first reachability probe was wrong ==
+From weights-probe, raw TCP to every address: sts.eu-west-1.amazonaws.com -> 10.0.1.92 OK; 10.0.2.53 OK; 10.0.3.46 OK
+s3.eu-west-1.amazonaws.com -> 3.5.69.18 OK; 3.5.97.251 OK; 3.5.98.128 OK; 3.5.98.154 OK
+huggingface.co -> 54.230.114.105 TimeoutError; 54.230.114.129 TimeoutError; 54.230.114.78 TimeoutError; 54.230.114.8 TimeoutError
+A TLS request without following redirects: STS "HTTP/1.1 302 Found", S3 "HTTP/1.1 307 Temporary Redirect".
+
+== 14:05  Alertmanager ==
+$ alertmanager.yaml (receivers)
+- name: critical-alerts   url: http://alertmanager-webhook-logger.monitoring:9095/webhook
+- name: warning-alerts    url: http://alertmanager-webhook-logger.monitoring:9095/webhook
+first "Notify attempt failed" 13:28:14Z, last read 14:04:14Z; alertmanager_notifications_failed_total{integration="webhook"} = 46

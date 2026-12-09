@@ -1,0 +1,15 @@
+# Sweep after teardown, 2026-12-08T14:35Z. Each count should be 0; the only bucket should be the state bucket.
+instances (not terminated): 0
+NAT gateways: 0
+elastic IPs: 0
+load balancers: 0
+EBS volumes: 0
+network interfaces: 0
+VPC endpoints: 0
+EKS clusters: 0
+non-default VPCs: 0
+secrets: 0
+EKS log groups: 0
+spot requests open/active: 0
+buckets: mlops-platform-tfstate-183590992229
+resources in dev state: 0

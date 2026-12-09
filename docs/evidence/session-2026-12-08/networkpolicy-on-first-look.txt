@@ -1,0 +1,41 @@
+# State with enforcement ON, 2026-12-08T13:41Z (agent --enable-network-policy=true since about 13:37Z; stage 2 of the flag-on deploy not applied yet)
+
+$ pods not Running/Succeeded
+NAMESPACE   NAME                                       READY   STATUS    RESTARTS   AGE
+mlops       llm-qwen-1p5b-predictor-6b97dd6d8d-fd667   0/2     Pending   0          16m
+
+$ pods not fully ready or restarted since
+mlops              llm-qwen-1p5b-predictor-6b97dd6d8d-fd667                  0/2   Pending   0             16m
+
+$ argocd
+NAME                SYNC STATUS   HEALTH STATUS
+platform-baseline   Synced        Healthy
+
+# up == 0
+(0 series)
+
+# count by (job) (up == 1)
+9 job=kubelet
+3 job=node-exporter
+3 job=alloy
+2 job=prometheus-kube-prometheus-alertmanager
+2 job=kyverno-svc-metrics
+2 job=coredns
+2 job=prometheus-kube-prometheus-prometheus
+2 job=apiserver
+2 job=karpenter
+1 job=prometheus-kube-prometheus-operator
+1 job=kube-state-metrics
+1 job=kyverno-reports-controller-metrics
+1 job=prometheus-grafana
+1 job=kyverno-background-controller-metrics
+1 job=keda-operator
+1 job=opencost
+(16 series)
+
+$ policyendpoints per namespace
+   4 argocd
+   4 keda
+   2 kserve
+   8 mlops
+   8 monitoring

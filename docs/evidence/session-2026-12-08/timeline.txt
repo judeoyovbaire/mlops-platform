@@ -1,0 +1,37 @@
+Session 4, 2026-12-08, times UTC. Written during the session; lines marked (terminal) were read from the terminal and are in session-terminal-excerpts.txt.
+
+13:00:33  deploy dispatched: run 48065497569, main f454160, network_policy off
+13:03:41  stage 1 (EKS) starts
+13:16:30  stage 2 (Kubernetes) starts
+13:23:24  stage 2 done; run green about 13:23:30, 23 minutes from dispatch
+13:24     baseline: 3 nodes Ready, platform-baseline Synced/Healthy, no pod outside Running, no NodeClaim (platform-baseline.txt)
+13:24:58  llm-qwen-1p5b (Hub path) applied; the Deployment and pod are admitted under the new Kyverno pod rules
+13:25:31  Karpenter: first g5.xlarge spot request fails, CreateFleet UnfulfillableCapacity, reported as InsufficientCapacityError (terminal)
+13:26     spot placement score for g5.xlarge: 1 in all three zones; on-demand G quota 0; spot G quota 8 vCPU (terminal)
+13:27     node requests and Kyverno policies recorded (node-requests.txt)
+13:30     Kyverno failure breakdown, alerts, Prometheus targets, NetworkPolicy state before enforcement, KEDA (kyverno-failures.txt, prometheus-targets.txt, networkpolicy-before.txt, keda.txt)
+13:33:21  weights staging starts from the laptop (stage_weights.py, real model)
+13:33:27  flag-on deploy dispatched: run 48071417381, network_policy=true
+13:33     first run of the live Kyverno tests: masked by the LimitRange minimum; two of its probes used this repository's weights-fetch with :latest and with no tag and were denied by verify-image-signatures ("no signatures found"). That output was overwritten by the corrected run; those two denials are the verify-cosign-signature rows in the later breakdown.
+13:35     live Kyverno tests, corrected run (kyverno-pod-rules-live.txt); llm-bench signature verified at admission
+13:37     the VPC CNI add-on update takes effect: aws-eks-nodeagent runs with --enable-network-policy=true (terminal, read at 13:38)
+13:38:21  flag-on deploy FAILS in stage 1: "waiting for EKS Add-On (vpc-cni) update: DescribeUpdate 403 AccessDenied" (terminal). The STS interface endpoint exists and is available with private DNS; stage 2 did not run, so from about 13:37 to 13:45 enforcement was on while allow-weights-from-s3 had no STS rule.
+13:39     download and verification of the model finished (9 files, 3.1 GB, six minutes); upload begins
+13:40:55  flag-on deploy dispatched again: run 48072773435
+13:41     first look under enforcement (networkpolicy-on-first-look.txt)
+13:42     enforcement proven from mlops/probe, an unlabelled pod (networkpolicy-enforcement-proof.txt)
+13:43:50  staging script fails: RequestTimeout on UploadPart of model.safetensors (terminal)
+13:44     control-plane calls into pods (networkpolicy-control-plane.txt)
+13:44:53  upload retried by hand with a retrying transfer
+13:45:18  second flag-on deploy green (job 13:43:30 to 13:45:18; stage 1 17 s, stage 2 39 s); allow-weights-from-s3 now has the three STS /32s
+13:50     the retried upload had moved 67 MB in five minutes (about 0.2 MB/s): stopped, the multipart upload aborted. The real model was NOT staged. A test manifest of the model's eight small files staged instead under models/session-probe/ (11.5 MB)
+13:51:31  weights-probe applied (probes/weights-probe.yaml); init containers 13:51:50 to 13:52:22; Ready
+13:52-58  reachability first read wrongly: a probe that follows redirects reported STS and S3 unreachable (both redirect to aws.amazon.com)
+14:00     reachability from weights-probe, redirects not followed (weights-s3-under-enforcement.txt)
+14:01     wrong pinned digest: weights-fetch exit 1, main container never started
+14:02     hub-probe (label weights-source: hub) against the unlabelled probe
+14:03     25 minutes of enforcement: targets, alerts, pods, Argo CD (networkpolicy-on-after.txt); NAT gateway traffic (nat-gateway-traffic.txt)
+14:04     kubectl debug with --profile=restricted reaches Kyverno (kyverno-pod-rules-live.txt)
+14:08     still no GPU node: ten InsufficientCapacityError events since 13:25; final Kyverno breakdown
+14:15:49  teardown started (scripts/destroy-aws.sh --force, Terraform 1.17.3)
+14:34:53  teardown complete (19 min, exit 0, 162 resources destroyed by Terraform); sweep clean at 14:35 (teardown-sweep.txt)

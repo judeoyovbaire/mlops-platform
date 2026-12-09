@@ -1,0 +1,51 @@
+# Weights path on a CPU node under NetworkPolicy enforcement, 2026-12-08T13:52Z
+# No g5 spot capacity today, so the vLLM S3 service could not run. This pod has the same ServiceAccount (vllm-weights),
+# the same label (mlops.io/weights-source: s3), the same signed weights-fetch image by digest and the same arguments,
+# against a test manifest of the model's eight small files (models/session-probe/<revision>/, 11.5 MB), staged by hand.
+# An extra init container sleeps 30 s first, so the policy is attached before weights-fetch runs.
+
+$ pod
+    weights-probe 1/1 Running 10.0.3.194 ip-10-0-3-99.eu-west-1.compute.internal
+$ init container image as admitted (Kyverno verified the signature)
+    ghcr.io/judeoyovbaire/mlops-platform/weights-fetch:730ba66@sha256:abf290efb78c960f1a67f3df3ace4baee5a03c02993c0ac0366d0a2fb42e11a3
+$ init containers: started -> finished
+    wait 2026-12-08T13:51:50Z -> 2026-12-08T13:52:20Z exit=0
+    weights-fetch 2026-12-08T13:52:21Z -> 2026-12-08T13:52:22Z exit=0
+$ IRSA in the pod (automountServiceAccountToken: false)
+    AWS_ROLE_ARN=arn:aws:iam::183590992229:role/mlops-platform-dev-model-weights-b11524a429b401894c1c9dc467
+    AWS_STS_REGIONAL_ENDPOINTS=regional
+    api token dir: ls: cannot access '/var/run/secrets/kubernetes.io/serviceaccount': No such file or directory
+$ kubectl logs weights-probe -c weights-fetch
+    verified LICENSE (11343 bytes)
+    verified README.md (4917 bytes)
+    verified config.json (660 bytes)
+    verified generation_config.json (242 bytes)
+    verified merges.txt (1671839 bytes)
+    verified tokenizer.json (7031645 bytes)
+    verified tokenizer_config.json (7305 bytes)
+    verified vocab.json (2776833 bytes)
+    Qwen/Qwen2.5-1.5B-Instruct at 989aa7980e4cf806f80c7fef2b1adb7bc71aa306: 8 files, 11504784 bytes verified in 1.1 s
+
+## What the running pod can reach: one TLS request per host over IPv4, redirects not followed, 5 s timeout (14:00Z)
+## (STS and S3 answer 302/307 towards aws.amazon.com; a client that follows the redirect then fails, because aws.amazon.com is not allowed.)
+    sts.eu-west-1.amazonaws.com (10.0.1.92): REACHED, HTTP/1.1 302 Found [0.1s]
+    s3.eu-west-1.amazonaws.com (3.5.64.198): REACHED, HTTP/1.1 307 Temporary Redirect [0.1s]
+    mlops-platform-dev-model-weights-183590992229.s3.eu-west-1.amazonaws.com (3.5.64.196): REACHED, HTTP/1.1 403 Forbidden [0.1s]
+    huggingface.co (54.230.114.105): NOT REACHED, TimeoutError [5.0s]
+    cdn-lfs.hf.co (3.162.140.121): NOT REACHED, TimeoutError [5.0s]
+    aws.amazon.com (18.65.194.128): NOT REACHED, TimeoutError [5.0s]
+    pypi.org (151.101.0.223): NOT REACHED, TimeoutError [5.0s]
+    stats.vllm.ai (104.21.88.245): NOT REACHED, TimeoutError [5.0s]
+
+## The policy as attached (PolicyEndpoint allow-weights-from-s3, and the DNS rule of default-deny-egress)
+    allow-weights-from-s3 egress ['10.0.1.92/32', '10.0.2.53/32', '10.0.3.46/32', '3.5.64.0/21', '3.5.72.0/22', '3.5.94.0/23', '3.5.96.0/22', '52.218.0.0/17', '52.92.0.0/17'] pods ['weights-probe']
+    default-deny-egress egress ['10.0.1.48', '10.0.3.176', '172.20.0.10'] pods ['probe', 'weights-probe']
+
+## Negative case: the same pod with a wrong pinned digest (14:01Z). Expected: weights-fetch exits non-zero and the main container never starts.
+$ kubectl get pod weights-probe-bad
+    weights-probe-bad   0/1   Init:Error   0     36s
+$ init container exit code and main container state
+    weights-fetch exit=1 reason=Error
+    main: {"waiting":{"reason":"PodInitializing"}}
+$ kubectl logs weights-probe-bad -c weights-fetch
+    weights verification failed: manifest digest is 1a7d4b966c1f1b6663588174e802c03f9f052321f4bb479e16d53511beac7ed5, the pinned digest is 1111111111111111111111111111111111111111111111111111111111111111
