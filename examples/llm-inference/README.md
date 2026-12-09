@@ -281,7 +281,13 @@ ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 BUCKET="mlops-platform-dev-model-weights-$ACCOUNT_ID"
 uv run --with huggingface_hub --with boto3 python ../../scripts/weights/stage_weights.py \
   --repo Qwen/Qwen2.5-1.5B-Instruct \
-  --revision 989aa7980e4cf806f80c7fef2b1adb7bc71aa306 --name qwen25-1.5b --bucket "$BUCKET"
+  --revision 989aa7980e4cf806f80c7fef2b1adb7bc71aa306 --name qwen25-1.5b --bucket "$BUCKET" \
+  --workdir "${TMPDIR:-/tmp}/weights-staging"
+# If it stops part-way (a slow uplink timed out on 2026-12-08), run the same
+# command again with --resume added. That keeps what was downloaded and skips
+# what is already in the bucket; the file that was being uploaded starts again
+# from its first byte, so on a slow link add --upload-concurrency 1 or stage
+# from CloudShell. Without --resume an existing work directory is refused.
 # prints "manifest sha256: <digest>". It must equal the digest in
 # kserve-vllm-s3.yaml (annotation and --manifest-sha256). If it differs,
 # stop: the Hub revision or the manifest format has changed.

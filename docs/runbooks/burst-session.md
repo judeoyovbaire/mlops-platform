@@ -349,7 +349,9 @@ cluster runs 1.37). Deploy only the 1.5B model, then
    namespaces are gone.
 
 **JDH-401 checks on the next GPU session** (weights from S3, verified before
-vLLM starts; nothing of it has run). Commands are in
+vLLM starts). Admission, IRSA, fetch and verify, and the wrong-digest case ran
+once, on 2026-12-08, on a CPU pod against a test manifest of the model's eight
+small files; the real model and vLLM have not. Commands are in
 `examples/llm-inference/README.md`, "Serving from staged weights". Zscaler
 must be off for the staging step (the Hub). Record each result in
 `examples/llm-inference/results/`:
@@ -357,7 +359,13 @@ must be off for the staging step (the Hub). Record each result in
 1. Terraform created the `model-weights` bucket and the ServiceAccount
    `mlops:vllm-weights` with its role annotation
    (`kubectl get sa vllm-weights -n mlops -o yaml`).
-2. Staging: `stage_weights.py` finishes and prints the manifest digest.
+2. Staging: `stage_weights.py` finishes and prints the manifest digest. Do
+   it before the cluster is up, from a fast link or CloudShell: on 2026-12-08
+   the 3 GB upload timed out at about 0.2 MB/s. A run that stopped is
+   continued with the same `--workdir` and `--resume`, which saves the
+   download and the files already in the bucket; the file that was being
+   uploaded starts again from its first byte, so on a slow link only
+   `--upload-concurrency 1` or a better link helps.
    Running it with `--manifest-only` prints the same digest, and both equal
    the one pinned in `kserve-vllm-s3.yaml` (pinned on 2026-12-07). A
    difference means the Hub revision or the manifest format changed: stop and
@@ -384,17 +392,28 @@ must be off for the staging step (the Hub). Record each result in
 7. One request through the sidecar returns a completion from `qwen25-1.5b`.
 8. The pod rules now read init containers (limits, `:latest`, registries,
    privileged) and ephemeral containers (all but limits). They are CLI-tested
-   in `tests/policies/pod-rules` and have never run on a cluster. The S3 pod
-   starting is the positive case. For the negative case, with `POD` the
+   in `tests/policies/pod-rules`. Shown live on 2026-12-08, on CPU pods
+   (`docs/evidence/session-2026-12-08/kyverno-pod-rules-live.txt`): for init
+   containers the registry, `:latest` and no-tag cases, and limits through a
+   Deployment only; for ephemeral containers the registry and no-tag cases.
+   Not shown: a bare Pod whose init container has no limits was admitted
+   (most likely the LimitRange fills them in first), and a privileged init
+   container was refused by Pod Security before Kyverno's rule was reached.
+   The S3 pod starting is the positive case. For the negative case, with `POD` the
    service's pod (`kubectl get pod -n mlops -l
    serving.kserve.io/inferenceservice=llm-qwen-1p5b-s3 -o name`):
-   `kubectl debug -n mlops "$POD" --image=busybox:1.37
-   --target=kserve-container -- sleep 300` should be denied by
-   `restrict-image-registries`, and the same with
-   `--image=quay.io/nginx/nginx-unprivileged:1.31.7-alpine` should be
-   admitted. Kyverno 1.19 registers `pods/ephemeralcontainers` for policies
-   that match Pods, so the denial is expected at admission; if the busybox
-   container is admitted, the rule only shows in background reports. Keep the
+
+   ```bash
+   kubectl debug -n mlops "$POD" --profile=restricted --image=busybox:1.37 -- sleep 300
+   ```
+
+   should be denied by `restrict-image-registries`, and the
+   same with `--image=quay.io/nginx/nginx-unprivileged:1.31.7-alpine` should
+   be admitted. Use `--profile=restricted` and no `--target`: with `--target`
+   the default profile adds `SYS_PTRACE`, and Pod Security in `mlops` refuses
+   that before Kyverno sees the request. Both cases behaved this way on a
+   probe pod on 2026-12-08 (and an untagged image was denied by
+   `require-image-tag`); it has not been run against the vLLM pod. Keep the
    message either way. A debug container in `mlops` or `kserve` then needs an
    image from an admitted publisher. The list no longer admits
    `*.amazonaws.com`. A denied pod is never created, so look for the denial,
@@ -408,7 +427,12 @@ Not covered by this: a node-local cache. Blocking Hub egress at the network
 is the next list.
 
 **NetworkPolicy checks (JDH-401 part 2), after everything above has passed.**
-Enforcement is off by default and has never run. Turning it on enforces every
+Enforcement is off by default. It ran once, on 2026-12-08, for 38 minutes
+with no GPU pod (`docs/evidence/session-2026-12-08/README.md`): steps 1 to 5
+and 7 to 9 were run, without step 1's request through the S3 service (no
+predictor ran), and with 4 and 5 on CPU probe pods in place of the vLLM
+services; the step 4 pod waited 30 s in an init container so that its policy
+was attached. Step 6 has never run. Turning it on enforces every
 policy in `infrastructure/kubernetes/network-policies.yaml`, the KEDA chart's
 own, and `allow-weights-from-s3` at once. Do it on a healthy platform, so that
 what breaks is the policies' doing:
@@ -422,10 +446,12 @@ what breaks is the policies' doing:
    STS interface endpoint and adds the STS rule to `allow-weights-from-s3`.
    Every later dispatch needs the tick too: one without it turns enforcement
    off and removes the endpoint.
-   If the endpoint fails with a Route 53 authorisation error, the deploy role
-   needs `route53:AssociateVPCWithHostedZone` (bootstrap stack, applied by
-   hand): whether creating an endpoint with private DNS needs it is not
-   documented and was not tested.
+   The deploy role created the endpoint with private DNS on 2026-12-08
+   without any Route 53 permission. That first flag-on deploy failed all the
+   same, on `eks:DescribeUpdate` while waiting for the add-on update; the
+   action is now in the bootstrap stack's policy, which is applied by hand.
+   If it fails there again, the role was not updated: dispatch again (the
+   update itself goes through) and apply the bootstrap stack afterwards.
 3. The agent is on: `kubectl get ds aws-node -n kube-system -o
    jsonpath='{.spec.template.spec.containers[*].args}'` shows
    `--enable-network-policy=true`, and `kubectl get policyendpoints -A` lists
@@ -434,13 +460,19 @@ what breaks is the policies' doing:
    starts under enforcement, and wait for Ready. That alone proves little: the
    init container calls STS and S3 in the pod's first seconds, possibly before
    the policy is attached. So test from the running pod, with `POD` as in
-   check 8 and `probe() { kubectl exec -n mlops "$POD" -c kserve-container --
-   python3 -c "import urllib.request,sys;
-   urllib.request.urlopen(sys.argv[1], timeout=10)" "$1"; }`:
-   `probe https://huggingface.co` times out;
-   `probe https://sts.eu-west-1.amazonaws.com` and
-   `probe https://s3.eu-west-1.amazonaws.com` answer (an HTTP error status
-   counts: the connection was made). From a Hub-path pod, the Hub answers.
+   check 8:
+
+   ```bash
+   PROBE="import socket,ssl,sys; h=sys.argv[1]; s=ssl.create_default_context().wrap_socket(socket.create_connection((h,443),timeout=10),server_hostname=h); print(h,'reached',s.version())"
+   probe() { kubectl exec -n mlops "$POD" -c kserve-container -- python3 -c "$PROBE" "$1"; }
+   ```
+
+   `probe huggingface.co` times out; `probe sts.eu-west-1.amazonaws.com` and
+   `probe s3.eu-west-1.amazonaws.com` print `reached`. The probe stops at the
+   TLS handshake on purpose: STS and S3 answer `GET /` with a redirect to
+   `aws.amazon.com`, which the policy blocks, so a client that follows
+   redirects reports both as unreachable (it did on 2026-12-08). From a
+   Hub-path pod, the Hub answers.
    `kubectl get policyendpoints -n mlops -o yaml` shows the S3 ranges and
    three /32 addresses for STS. Keep all of it.
 5. The Hub-path services still start (restart one): `allow-weights-from-hub`.
@@ -470,8 +502,9 @@ what breaks is the policies' doing:
     run (it takes about one vCPU per node, so not by default) and read
     `/var/log/aws-routed-eni/network-policy-agent.log` on the node.
 
-Standard mode leaves a new pod open until its policies are attached, a second
-or two. The curl in step 4 proves the steady state, not the first moments.
+Standard mode leaves a new pod open until its policies are attached; how long
+that takes has not been measured. The probe in step 4 proves the steady state,
+not the first moments.
 
 **JDH-421 checks on that session** (route allowlist and first v0.32 start).
 Record each result in `examples/llm-inference/results/`:

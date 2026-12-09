@@ -165,3 +165,217 @@ def test_the_short_name_cannot_change_the_key_layout() -> None:
     for value in ("", "a/b", "..", "../x", "Upper", ".hidden", "a b"):
         with pytest.raises(argparse.ArgumentTypeError):
             sw.name_argument(value)
+
+
+# --resume, end to end with a fake Hub and a fake bucket -----------------------
+
+REVISION = "c" * 40
+forced: list[bool] = []  # force_download of every fake Hub download, newest last
+
+
+class FakeClientError(Exception):
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.response = {"Error": {"Code": code}}
+
+
+class FakeS3:
+    exceptions = SimpleNamespace(ClientError=FakeClientError)
+
+    def __init__(self, objects: dict[str, int], head_error: str | None = None) -> None:
+        self.objects = dict(objects)
+        self.head_error = head_error
+        self.uploaded: list[str] = []
+        self.put: list[str] = []
+        self.transfer_configs: list[Any] = []
+        self.client_config: Any = None
+        self.upload_error: Exception | None = None
+
+    def head_object(self, Bucket: str, Key: str) -> dict[str, Any]:  # noqa: N803
+        if self.head_error:
+            raise FakeClientError(self.head_error)
+        if Key not in self.objects:
+            raise FakeClientError("404")
+        return {"ContentLength": self.objects[Key]}
+
+    def upload_file(self, filename: str, bucket: str, key: str, Config: Any = None) -> None:  # noqa: N803
+        if self.upload_error:
+            raise self.upload_error
+        self.uploaded.append(key)
+        self.transfer_configs.append(Config)
+
+    def put_object(self, Bucket: str, Key: str, Body: bytes) -> None:  # noqa: N803
+        self.put.append(Key)
+
+
+def stage(
+    monkeypatch: pytest.MonkeyPatch,
+    workdir: Path,
+    *extra: str,
+    hub_files: dict[str, bytes] = FILES,
+    bucket: FakeS3 | None = None,
+) -> tuple[list[str], FakeS3]:
+    """Run main() against a fake Hub; return the downloaded names and the bucket."""
+    downloaded: list[str] = []
+    client = bucket or FakeS3({})
+
+    def make_client(service: str, config: Any = None) -> FakeS3:
+        client.client_config = config
+        return client
+
+    def model_info(repo: str, revision: str, files_metadata: bool) -> Any:
+        siblings = [
+            SimpleNamespace(
+                rfilename=name,
+                size=PUBLISHED[name]["size"],
+                blob_id=PUBLISHED[name].get("git_sha1", "pointer"),
+                lfs={"sha256": PUBLISHED[name]["sha256"]} if "sha256" in PUBLISHED[name] else None,
+            )
+            for name in PUBLISHED
+        ]
+        return SimpleNamespace(sha=revision, siblings=siblings)
+
+    def hf_hub_download(
+        repo: str, name: str, revision: str, local_dir: Path, force_download: bool
+    ) -> None:
+        downloaded.append(name)
+        forced.append(force_download)
+        write(Path(local_dir), {name: hub_files[name]})
+
+    fakes = {
+        "huggingface_hub": SimpleNamespace(
+            HfApi=lambda: SimpleNamespace(model_info=model_info), hf_hub_download=hf_hub_download
+        ),
+        "boto3": SimpleNamespace(client=make_client),
+        "boto3.s3": SimpleNamespace(),
+        "boto3.s3.transfer": SimpleNamespace(TransferConfig=lambda **kwargs: kwargs),
+        "botocore": SimpleNamespace(),
+        "botocore.config": SimpleNamespace(Config=lambda **kwargs: kwargs),
+    }
+    for name, module in fakes.items():
+        monkeypatch.setitem(sys.modules, name, module)
+    argv = ["stage_weights.py", "--repo", "org/m", "--revision", REVISION, "--name", "m"]
+    monkeypatch.setattr(sys, "argv", [*argv, "--bucket", "b", "--workdir", str(workdir), *extra])
+    sw.main()
+    return downloaded, client
+
+
+def test_an_existing_work_directory_is_refused_without_resume(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "m" / REVISION).mkdir(parents=True)
+    with pytest.raises(SystemExit, match="already exists"):
+        stage(monkeypatch, tmp_path)
+
+
+def test_resume_needs_the_work_directory_it_continues(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["stage_weights.py", "--repo", "o/m", "--revision", REVISION, "--name", "m", "--resume"]
+        + ["--bucket", "b"],
+    )
+    with pytest.raises(SystemExit):
+        sw.main()
+    assert "--resume needs the --workdir" in capsys.readouterr().err
+
+
+def test_resume_downloads_only_what_is_missing_and_uploads_only_what_is_absent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    prefix = f"models/m/{REVISION}"
+    write(tmp_path / "m" / REVISION, {"model.safetensors": FILES["model.safetensors"]})
+    bucket = FakeS3({f"{prefix}/config.json": 2})
+    downloaded, client = stage(monkeypatch, tmp_path, "--resume", bucket=bucket)
+    assert sorted(downloaded) == ["config.json", "sub/vocab.json"]
+    assert sorted(client.uploaded) == [f"{prefix}/model.safetensors", f"{prefix}/sub/vocab.json"]
+    assert client.put == [f"{prefix}/manifest.json"]
+
+
+def test_resume_refuses_a_kept_file_that_differs_from_the_hub(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(tmp_path / "m" / REVISION, {"model.safetensors": b"w" * 60})  # cut short
+    bucket = FakeS3({})
+    with pytest.raises(SystemExit, match="staging refused"):
+        stage(monkeypatch, tmp_path, "--resume", bucket=bucket)
+    assert bucket.uploaded == [] and bucket.put == []
+
+
+def test_resume_uploads_again_an_object_of_the_wrong_size(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    prefix = f"models/m/{REVISION}"
+    bucket = FakeS3({f"{prefix}/model.safetensors": 60})
+    _, client = stage(monkeypatch, tmp_path, "--resume", bucket=bucket)
+    assert f"{prefix}/model.safetensors" in client.uploaded
+
+
+def test_resume_does_not_take_a_denied_request_for_an_absent_object(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with pytest.raises(FakeClientError):
+        stage(monkeypatch, tmp_path, "--resume", bucket=FakeS3({}, head_error="403"))
+
+
+def test_without_resume_nothing_in_the_bucket_is_consulted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    prefix = f"models/m/{REVISION}"
+    bucket = FakeS3({f"{prefix}/config.json": 2}, head_error="403")
+    downloaded, client = stage(monkeypatch, tmp_path, bucket=bucket)
+    assert len(downloaded) == 3 and len(client.uploaded) == 3
+
+
+def test_a_fresh_run_forces_every_download_and_a_resumed_one_does_not(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    forced.clear()
+    stage(monkeypatch, tmp_path / "fresh")
+    assert forced == [True, True, True]
+    forced.clear()
+    stage(monkeypatch, tmp_path / "resumed", "--resume")
+    assert forced == [False, False, False]
+
+
+def test_the_upload_uses_the_requested_concurrency_and_retries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, client = stage(monkeypatch, tmp_path / "default")
+    assert client.transfer_configs == [{"max_concurrency": 4}] * 3
+    assert client.client_config == {"retries": {"mode": "adaptive", "max_attempts": 10}}
+    _, client = stage(monkeypatch, tmp_path / "slow", "--upload-concurrency", "1")
+    assert client.transfer_configs == [{"max_concurrency": 1}] * 3
+
+
+def test_an_upload_concurrency_below_one_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit):
+        stage(monkeypatch, tmp_path, "--upload-concurrency", "0")
+    assert "--upload-concurrency must be at least 1" in capsys.readouterr().err
+
+
+def test_a_failed_upload_says_how_to_continue(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bucket = FakeS3({})
+    bucket.upload_error = RuntimeError("UploadPart timed out")
+    with pytest.raises(SystemExit) as stopped:
+        stage(monkeypatch, tmp_path, bucket=bucket)
+    message = str(stopped.value)
+    assert "UploadPart timed out" in message
+    assert f"--workdir {tmp_path} --resume" in message
+    assert bucket.put == []  # no manifest for a bucket that lacks a file
+
+
+def test_resume_refuses_a_kept_file_of_the_right_size_and_the_wrong_content(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(tmp_path / "m" / REVISION, {"model.safetensors": b"x" * 100})
+    bucket = FakeS3({})
+    with pytest.raises(SystemExit, match="staging refused"):
+        stage(monkeypatch, tmp_path, "--resume", bucket=bucket)
+    assert bucket.uploaded == [] and bucket.put == []

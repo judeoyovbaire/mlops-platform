@@ -28,6 +28,18 @@ What it does:
 to check a pin someone else proposed: it downloads the small files and takes
 the SHA-256 of the large ones from the Hub's metadata for that commit,
 without downloading them. It uploads nothing.
+
+--resume picks up a run that stopped, given the same --workdir: a file
+already on disk is not downloaded again, and an object already in the bucket
+with the manifest's size is not uploaded again. Nothing is trusted because of
+it: every file on disk, old or new, is hashed and compared with what the Hub
+publishes before anything is uploaded, and the pods verify every object
+against the pinned manifest. A file that was cut short is refused; delete it
+and run again. An upload interrupted inside one large file starts that file
+again: on a slow link, lower --upload-concurrency or stage from CloudShell.
+
+Every upload, resumed or not, uses 4 parallel parts per file (boto3's default
+is 10) and retries a failed request up to ten times.
 """
 
 import argparse
@@ -152,6 +164,21 @@ def revision_argument(value: str) -> str:
     return value
 
 
+def already_staged(client: Any, bucket: str, key: str, size: int) -> bool:
+    """True when the bucket holds an object of that size under the key.
+
+    Size only: the pods check the content against the pinned manifest, so a
+    wrong object of the right size fails there, closed, and not here.
+    """
+    try:
+        head = client.head_object(Bucket=bucket, Key=key)
+    except client.exceptions.ClientError as error:
+        if error.response.get("Error", {}).get("Code") in ("404", "NoSuchKey", "NotFound"):
+            return False
+        raise
+    return bool(head.get("ContentLength") == size)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument(
@@ -171,20 +198,43 @@ def main() -> None:
         action="store_true",
         help="print the manifest digest without downloading the large files; uploads nothing",
     )
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="continue a stopped run in the same --workdir: keep files already downloaded "
+        "(all are verified again) and skip objects already in the bucket with the right size",
+    )
+    parser.add_argument(
+        "--upload-concurrency",
+        type=int,
+        default=4,
+        help="parallel parts per file during the upload (default 4, where boto3's own "
+        "default is 10; use 1 on a slow link)",
+    )
     args = parser.parse_args()
     upload = not (args.dry_run or args.manifest_only)
     if upload and not args.bucket:
         parser.error("--bucket is required unless --dry-run or --manifest-only is given")
+    if args.resume and not args.workdir:
+        parser.error("--resume needs the --workdir of the run it continues")
+    if args.upload_concurrency < 1:
+        parser.error("--upload-concurrency must be at least 1")
 
     from huggingface_hub import HfApi, hf_hub_download  # laptop only
 
-    # A new directory every time, and force_download below: a file left by an
-    # earlier run, or a cached copy, must not stand in for the Hub's bytes.
+    # Without --resume: a new directory every time, and force_download below,
+    # so a file left by an earlier run or a cached copy never stands in for
+    # the Hub's bytes. With --resume a file on disk is kept, and what makes
+    # that safe is build_entries: it hashes every file against the Hub's
+    # published digests whether this run downloaded it or not.
     base = args.workdir or Path(tempfile.mkdtemp(prefix="weights-staging-"))
     workdir = base / args.name / args.revision
-    if workdir.exists():
-        sys.exit(f"{workdir} already exists; remove it or pass another --workdir")
-    workdir.mkdir(parents=True)
+    if workdir.exists() and not args.resume:
+        sys.exit(f"{workdir} already exists; remove it, pass another --workdir, or use --resume")
+    workdir.mkdir(parents=True, exist_ok=True)
+    # The value --resume needs is the base, not the directory printed at the end.
+    resume_hint = f"to continue a stopped run: the same command with --workdir {base} --resume"
+    print(resume_hint, flush=True)
     info = HfApi().model_info(args.repo, revision=args.revision, files_metadata=True)
     if info.sha != args.revision:
         sys.exit(f"the Hub resolved {args.revision} to {info.sha}; refusing to stage")
@@ -193,13 +243,18 @@ def main() -> None:
     for sibling in siblings:
         if args.manifest_only and published[sibling.rfilename].get("sha256"):
             continue  # a large file: its digest comes from the Hub's metadata
+        if args.resume and workdir.joinpath(*sibling.rfilename.split("/")).is_file():
+            print(f"kept {sibling.rfilename} (verified below)", flush=True)
+            continue
         print(f"downloading {sibling.rfilename}", flush=True)
         hf_hub_download(
             args.repo,
             sibling.rfilename,
             revision=args.revision,
             local_dir=workdir,
-            force_download=True,
+            # A resumed run may pick up a partial download; the hashing below
+            # is what decides whether the result is the Hub's file.
+            force_download=not args.resume,
         )
 
     try:
@@ -218,15 +273,26 @@ def main() -> None:
         print("nothing uploaded")
     else:
         import boto3
+        from boto3.s3.transfer import TransferConfig
+        from botocore.config import Config
 
-        client = boto3.client("s3")
+        client = boto3.client("s3", config=Config(retries={"mode": "adaptive", "max_attempts": 10}))
+        transfer = TransferConfig(max_concurrency=args.upload_concurrency)
         for entry in entries:
+            key = f"{prefix}/{entry['path']}"
+            if args.resume and already_staged(client, args.bucket, key, entry["size"]):
+                print(f"already in the bucket: {entry['path']}", flush=True)
+                continue
             print(f"uploading {entry['path']}", flush=True)
-            client.upload_file(
-                str(workdir.joinpath(*safe_relative_path(entry["path"]).parts)),
-                args.bucket,
-                f"{prefix}/{entry['path']}",
-            )
+            try:
+                client.upload_file(
+                    str(workdir.joinpath(*safe_relative_path(entry["path"]).parts)),
+                    args.bucket,
+                    key,
+                    Config=transfer,
+                )
+            except Exception as error:
+                sys.exit(f"upload of {entry['path']} failed: {error}\n{resume_hint}")
         # Last, so a pod never finds a manifest whose files are still arriving.
         client.put_object(Bucket=args.bucket, Key=f"{prefix}/{MANIFEST_NAME}", Body=manifest)
         print(f"staged at s3://{args.bucket}/{prefix}/")

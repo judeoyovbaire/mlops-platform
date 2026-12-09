@@ -322,6 +322,10 @@ resource "aws_iam_policy" "terraform_eks_ec2" {
           "eks:CreateAddon", "eks:DeleteAddon", "eks:DescribeAddon",
           "eks:UpdateAddon", "eks:ListAddons",
           "eks:DescribeAddonVersions",
+          # Terraform waits on an add-on, cluster or node group update with
+          # DescribeUpdate. Without it the first in-place add-on update failed
+          # with a 403 after the update itself had gone through (2026-12-08).
+          "eks:DescribeUpdate",
           "eks:AssociateAccessPolicy", "eks:CreateAccessEntry",
           "eks:DeleteAccessEntry", "eks:DescribeAccessEntry",
           "eks:ListAccessEntries", "eks:ListAccessPolicies",
