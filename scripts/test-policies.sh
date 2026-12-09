@@ -90,5 +90,6 @@ kyverno test "${POLICY_TESTS}/model-registry"
 kyverno test "${POLICY_TESTS}/image-audit"
 kyverno test "${POLICY_TESTS}/image-tags"
 kyverno test "${POLICY_TESTS}/pod-rules"
+kyverno test "${POLICY_TESTS}/service-type"
 
 echo "All policy tests passed"

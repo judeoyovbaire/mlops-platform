@@ -224,6 +224,7 @@ Namespace labels (`modules/aws-platform/namespaces.tf`, `monitoring.tf`, `kyvern
 | `verify-image-signatures` | mlops | Enforce | Keyless Cosign signature on `ghcr.io/judeoyovbaire/mlops-platform/*` |
 | `audit-unsigned-images` | mlops | Audit | Reports images from outside this repository |
 | `require-immutable-image-tags` | mlops | Enforce | No `:main` or `:latest` |
+| `disallow-loadbalancer-services` | All namespaces; in `kube-system`, `kube-public`, `kube-node-lease` and `kyverno` reported, not refused | Enforce | No Service of type LoadBalancer: nothing is exposed through a load balancer, and without a controller EKS would create an internet-facing Classic one (not yet run) |
 | `add-default-networkpolicy` | New namespaces the baseline does not cover | Generate | Default-deny ingress (no effect until enforcement is on) |
 
 The first five are applied by Terraform (`modules/aws-platform/kyverno.tf`). The rest, and the model governance set below, are synced by ArgoCD from `infrastructure/kubernetes/governance/`. Generate policies are applied from ArgoCD because Kyverno 1.19 only admits them when the submitter can create the generated kind through Kubernetes RBAC, and the CI role is an admin through an EKS access policy instead.

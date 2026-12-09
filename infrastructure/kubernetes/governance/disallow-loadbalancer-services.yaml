@@ -1,0 +1,53 @@
+# Kyverno ClusterPolicy: no Service of type LoadBalancer.
+#
+# The platform exposes nothing through a load balancer: UIs and inference
+# endpoints are reached by port-forward. The AWS Load Balancer Controller was
+# removed in December 2026, and without it EKS's built-in controller answers
+# a Service of type LoadBalancer with a Classic load balancer that is
+# internet-facing by default. One line in a chart's values would put a
+# service on the internet and leave a load balancer behind for the teardown.
+#
+# Exposing something on purpose means removing or narrowing this policy in a
+# reviewed change, together with the controller that should serve it.
+#
+# Tested by tests/policies/service-type. Not yet run on a cluster.
+#
+# Not refused at admission: Services in kube-system, kube-public,
+# kube-node-lease and Kyverno's own namespace. The Kyverno chart's default
+# resourceFilters and webhook selector skip them for every policy (chart
+# 3.9.2; this repository does not change them). The background scan does not
+# skip them, so a LoadBalancer Service there is admitted and then reported.
+---
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: disallow-loadbalancer-services
+  annotations:
+    policies.kyverno.io/title: Disallow LoadBalancer Services
+    policies.kyverno.io/category: Network Exposure
+    policies.kyverno.io/severity: high
+    policies.kyverno.io/subject: Service
+    policies.kyverno.io/description: >-
+      Rejects Services of type LoadBalancer in every namespace. Nothing on
+      this platform is exposed through a load balancer, and without a load
+      balancer controller EKS would create an internet-facing Classic load
+      balancer for such a Service.
+spec:
+  validationFailureAction: Enforce
+  background: true
+  rules:
+    - name: no-loadbalancer-services
+      match:
+        any:
+          - resources:
+              kinds:
+                - Service
+      validate:
+        message: >-
+          Services of type LoadBalancer are not allowed: the platform exposes
+          nothing through a load balancer, and EKS would create an
+          internet-facing Classic load balancer for this one. Use ClusterIP
+          and a port-forward.
+        pattern:
+          spec:
+            =(type): "!LoadBalancer"

@@ -10,5 +10,6 @@ resources:
   - governance/image-signature-policy.yaml
   - governance/immutable-image-tags-policy.yaml
   - governance/default-networkpolicy.yaml
+  - governance/disallow-loadbalancer-services.yaml
   - dashboards/cloud-cost-dashboard.yaml
   - dashboards/gpu-dashboard.yaml
