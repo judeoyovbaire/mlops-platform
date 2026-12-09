@@ -211,18 +211,91 @@ spec:
         # Kyverno 1.19 (session 2, 2026-11-21): kyverno_policy_results_total
         # carries rule_result on kyverno-svc-metrics. Scraped since the
         # chart's ServiceMonitors were enabled (modules/aws-platform/kyverno.tf).
-        # The description says what failed and how: on 2026-11-29 this fired
-        # with 23 alerts and the policy name alone did not tell a denied
-        # Deployment from a finding on a running pod (JDH-434). Only enforce
-        # mode with cause admission_request is a blocked request; the Enforce
-        # policies also scan in the background, and a background_scan failure
-        # is an existing resource that violates, with nothing blocked.
+        # Three alerts in place of one (JDH-434). One alert for every failure
+        # fired with 23 instances on 2026-11-29 and said nothing: at 13:30 UTC
+        # on 2026-12-08 all 18 failures on a platform with one vLLM service
+        # were audit-mode findings (no app.kubernetes.io/name label, unsigned
+        # third-party images), and none was a refused request.
+        #
+        # - KyvernoPolicyViolations, warning: an enforce policy refused a
+        #   request (cause admission_request). The only one that is routed.
+        # - KyvernoExistingViolations, info: an enforce policy's background
+        #   scan found a resource that violates. Nothing was blocked.
+        # - KyvernoAuditFindings, info: an audit policy reported a resource
+        #   that was admitted.
+        #
+        # How the expressions are built, tested in tests/alerts:
+        # - Each has two branches. increase() is zero for a series that has
+        #   just appeared, and the counter for a label set starts at 1 on the
+        #   first failure, so increase() alone never saw the first refusal of
+        #   its kind. The `unless` branch fires for a series that did not
+        #   exist one window ago; last_over_time keeps a scrape gap of up to 30
+        #   minutes from looking like a new series. In the first hour of a new
+        #   Prometheus every failure counts as new.
+        # - The sums drop pod and instance: two admission controller replicas
+        #   would otherwise give two alerts for one refusal.
+        # - rule_result "error" is included for enforce policies on the
+        #   assumption that an errored rule also refuses; no such series has
+        #   been seen on a cluster yet.
+        # - A dry run (dry_run="true") is counted: a controller's or Argo CD's
+        #   server-side dry run that fails means the real request would too.
+        # - The refusal is a single event, so there is no `for`. It clears an
+        #   hour after the last one.
+        # - The two info alerts look back three hours, not one. Both count
+        #   background scans, and a scan that counts the same resource again
+        #   about hourly would make a one-hour window flap. That cadence is an
+        #   assumption: the sessions were too short to see a repeat.
         - alert: KyvernoPolicyViolations
           expr: |
-            increase(kyverno_policy_results_total{rule_result="fail"}[1h]) > 0
+            sum by (policy_name, rule_name, rule_result, resource_kind, resource_namespace, dry_run) (
+              increase(kyverno_policy_results_total{rule_result=~"fail|error", policy_validation_mode="enforce", rule_execution_cause="admission_request"}[1h])
+            ) > 0
+            or
+            sum by (policy_name, rule_name, rule_result, resource_kind, resource_namespace, dry_run) (
+              kyverno_policy_results_total{rule_result=~"fail|error", policy_validation_mode="enforce", rule_execution_cause="admission_request"}
+              unless
+              last_over_time(kyverno_policy_results_total{rule_result=~"fail|error", policy_validation_mode="enforce", rule_execution_cause="admission_request"}[30m] offset 1h)
+            ) > 0
+          labels:
+            severity: warning
+          annotations:
+            summary: "Kyverno refused a {{ $labels.resource_kind }} in {{ $labels.resource_namespace }}: policy {{ $labels.policy_name }}"
+            description: "Rule {{ $labels.rule_name }} of enforce policy {{ $labels.policy_name }} gave {{ $labels.rule_result }} on an admission request for a {{ $labels.resource_kind }} in namespace {{ $labels.resource_namespace }} in the last hour (dry run: {{ $labels.dry_run }}). The request was refused, or would have been if it was a dry run. The denial message is in the events of the resource or of its owner."
+
+        - alert: KyvernoExistingViolations
+          expr: |
+            sum by (policy_name, resource_namespace) (
+              increase(kyverno_policy_results_total{rule_result=~"fail|error", policy_validation_mode="enforce", rule_execution_cause="background_scan"}[3h])
+            ) > 0
+            or
+            sum by (policy_name, resource_namespace) (
+              kyverno_policy_results_total{rule_result=~"fail|error", policy_validation_mode="enforce", rule_execution_cause="background_scan"}
+              unless
+              last_over_time(kyverno_policy_results_total{rule_result=~"fail|error", policy_validation_mode="enforce", rule_execution_cause="background_scan"}[30m] offset 3h)
+            ) > 0
           for: 5m
           labels:
             severity: info
           annotations:
-            summary: "Kyverno policy {{ $labels.policy_name }} failed ({{ $labels.policy_validation_mode }})"
-            description: "Rule {{ $labels.rule_name }} of policy {{ $labels.policy_name }} ({{ $labels.policy_validation_mode }} mode, cause {{ $labels.rule_execution_cause }}) failed for a {{ $labels.resource_kind }} in namespace {{ $labels.resource_namespace }} in the last hour."
+            summary: "Resources in {{ $labels.resource_namespace }} violate Kyverno enforce policy {{ $labels.policy_name }}"
+            description: "The background scan of enforce policy {{ $labels.policy_name }} failed for resources that already exist in namespace {{ $labels.resource_namespace }} in the last three hours. Nothing was blocked. Breakdown: sum by (rule_name, resource_kind) (kyverno_policy_results_total{rule_result=~\"fail|error\", rule_execution_cause=\"background_scan\", policy_name=\"{{ $labels.policy_name }}\", resource_namespace=\"{{ $labels.resource_namespace }}\"})."
+
+        # Expected to fire whenever a vLLM example runs: audit-unsigned-images
+        # reports every image that is not this repository's own.
+        - alert: KyvernoAuditFindings
+          expr: |
+            sum by (policy_name, resource_namespace) (
+              increase(kyverno_policy_results_total{rule_result="fail", policy_validation_mode="audit"}[3h])
+            ) > 0
+            or
+            sum by (policy_name, resource_namespace) (
+              kyverno_policy_results_total{rule_result="fail", policy_validation_mode="audit"}
+              unless
+              last_over_time(kyverno_policy_results_total{rule_result="fail", policy_validation_mode="audit"}[30m] offset 3h)
+            ) > 0
+          for: 5m
+          labels:
+            severity: info
+          annotations:
+            summary: "Kyverno audit policy {{ $labels.policy_name }} has findings in {{ $labels.resource_namespace }}"
+            description: "Audit policy {{ $labels.policy_name }} reported failures in namespace {{ $labels.resource_namespace }} in the last three hours. The resources were admitted. Breakdown: sum by (rule_name, rule_execution_cause, resource_kind) (kyverno_policy_results_total{rule_result=\"fail\", policy_validation_mode=\"audit\", policy_name=\"{{ $labels.policy_name }}\", resource_namespace=\"{{ $labels.resource_namespace }}\"})."

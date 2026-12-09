@@ -1,0 +1,224 @@
+# promtool tests for the three Kyverno alerts (JDH-434). Run with
+# scripts/test-alert-rules.sh, which extracts rules.yaml from
+# infrastructure/kubernetes/monitoring.yaml into rendered/.
+rule_files: [rendered/rules.yaml]
+evaluation_interval: 1m
+
+tests:
+  # One refusal: the series appears at minute 10 with value 1 and never moves.
+  # increase() alone is zero for it. Two admission controller pods count the
+  # same kind of refusal: one alert, not two.
+  - name: a first refusal alerts at once, once, and clears an hour later
+    interval: 1m
+    input_series:
+      - series: 'kyverno_policy_results_total{rule_result="fail",policy_validation_mode="enforce",rule_execution_cause="admission_request",policy_name="restrict-image-registries",rule_name="validate-registries",resource_kind="Pod",resource_namespace="mlops",dry_run="false",pod="kyverno-a"}'
+        values: '_x10 1x200'
+      - series: 'kyverno_policy_results_total{rule_result="fail",policy_validation_mode="enforce",rule_execution_cause="admission_request",policy_name="restrict-image-registries",rule_name="validate-registries",resource_kind="Pod",resource_namespace="mlops",dry_run="false",pod="kyverno-b"}'
+        values: '_x12 1x200'
+      - series: 'kyverno_policy_results_total{rule_result="pass",policy_validation_mode="enforce",rule_execution_cause="admission_request",policy_name="restrict-image-registries",rule_name="validate-registries",resource_kind="Pod",resource_namespace="mlops",dry_run="false",pod="kyverno-a"}'
+        values: '0+5x210'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: KyvernoPolicyViolations
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: KyvernoPolicyViolations
+        exp_alerts: &refused
+          - exp_labels:
+              severity: warning
+              policy_name: restrict-image-registries
+              rule_name: validate-registries
+              rule_result: fail
+              resource_kind: Pod
+              resource_namespace: mlops
+              dry_run: "false"
+            exp_annotations:
+              summary: "Kyverno refused a Pod in mlops: policy restrict-image-registries"
+              description: "Rule validate-registries of enforce policy restrict-image-registries gave fail on an admission request for a Pod in namespace mlops in the last hour (dry run: false). The request was refused, or would have been if it was a dry run. The denial message is in the events of the resource or of its owner."
+      - eval_time: 60m
+        alertname: KyvernoPolicyViolations
+        exp_alerts: *refused
+      - eval_time: 80m
+        alertname: KyvernoPolicyViolations
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: KyvernoAuditFindings
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: KyvernoExistingViolations
+        exp_alerts: []
+
+  - name: a refusal on a counter that already existed alerts through increase()
+    interval: 1m
+    input_series:
+      - series: 'kyverno_policy_results_total{rule_result="fail",policy_validation_mode="enforce",rule_execution_cause="admission_request",policy_name="p",rule_name="r",resource_kind="Deployment",resource_namespace="kserve",dry_run="true"}'
+        values: '3x150 4x200'
+    alert_rule_test:
+      - eval_time: 149m
+        alertname: KyvernoPolicyViolations
+        exp_alerts: []
+      - eval_time: 152m
+        alertname: KyvernoPolicyViolations
+        exp_alerts:
+          - exp_labels: {severity: warning, policy_name: p, rule_name: r, rule_result: fail, resource_kind: Deployment, resource_namespace: kserve, dry_run: "true"}
+            exp_annotations:
+              summary: "Kyverno refused a Deployment in kserve: policy p"
+              description: "Rule r of enforce policy p gave fail on an admission request for a Deployment in namespace kserve in the last hour (dry run: true). The request was refused, or would have been if it was a dry run. The denial message is in the events of the resource or of its owner."
+      - eval_time: 215m
+        alertname: KyvernoPolicyViolations
+        exp_alerts: []
+      - eval_time: 205m
+        alertname: KyvernoPolicyViolations
+        exp_alerts:
+          - exp_labels: {severity: warning, policy_name: p, rule_name: r, rule_result: fail, resource_kind: Deployment, resource_namespace: kserve, dry_run: "true"}
+            exp_annotations:
+              summary: "Kyverno refused a Deployment in kserve: policy p"
+              description: "Rule r of enforce policy p gave fail on an admission request for a Deployment in namespace kserve in the last hour (dry run: true). The request was refused, or would have been if it was a dry run. The denial message is in the events of the resource or of its owner."
+
+  - name: an old flat series does not alert after a scrape gap of 15 minutes
+    interval: 1m
+    input_series:
+      - series: 'kyverno_policy_results_total{rule_result="fail",policy_validation_mode="enforce",rule_execution_cause="admission_request",policy_name="p",rule_name="r",resource_kind="Pod",resource_namespace="mlops",dry_run="false"}'
+        values: '2x100 _x15 2x150'
+    alert_rule_test:
+      - eval_time: 170m
+        alertname: KyvernoPolicyViolations
+        exp_alerts: []
+      - eval_time: 180m
+        alertname: KyvernoPolicyViolations
+        exp_alerts: []
+
+  # Audit findings and background-scan failures of an enforce policy are
+  # never the warning, and are one instance per policy and namespace.
+  - name: audit findings and existing violations stay at info
+    interval: 1m
+    input_series:
+      - series: 'kyverno_policy_results_total{rule_result="fail",policy_validation_mode="audit",rule_execution_cause="background_scan",policy_name="audit-unsigned-images",rule_name="a",resource_kind="Pod",resource_namespace="mlops"}'
+        values: '_x10 1x400'
+      - series: 'kyverno_policy_results_total{rule_result="fail",policy_validation_mode="audit",rule_execution_cause="admission_request",policy_name="audit-unsigned-images",rule_name="b",resource_kind="Deployment",resource_namespace="mlops"}'
+        values: '_x10 1+1x20 21x380'
+      # an existing violator, counted again by a scan every 69 minutes
+      - series: 'kyverno_policy_results_total{rule_result="fail",policy_validation_mode="enforce",rule_execution_cause="background_scan",policy_name="disallow-latest-tag",rule_name="t",resource_kind="Pod",resource_namespace="mlops"}'
+        values: '_x10 1x68 2x68 3x68 4x68 5x68 6x400'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: KyvernoAuditFindings
+        exp_alerts: &audit
+          - exp_labels: {severity: info, policy_name: audit-unsigned-images, resource_namespace: mlops}
+            exp_annotations:
+              summary: "Kyverno audit policy audit-unsigned-images has findings in mlops"
+              description: "Audit policy audit-unsigned-images reported failures in namespace mlops in the last three hours. The resources were admitted. Breakdown: sum by (rule_name, rule_execution_cause, resource_kind) (kyverno_policy_results_total{rule_result=\"fail\", policy_validation_mode=\"audit\", policy_name=\"audit-unsigned-images\", resource_namespace=\"mlops\"})."
+      - eval_time: 60m
+        alertname: KyvernoAuditFindings
+        exp_alerts: *audit
+      # 21 is reached at minute 30: firing for three hours after that
+      - {eval_time: 120m, alertname: KyvernoAuditFindings, exp_alerts: *audit}
+      - {eval_time: 205m, alertname: KyvernoAuditFindings, exp_alerts: *audit}
+      - eval_time: 215m
+        alertname: KyvernoAuditFindings
+        exp_alerts: []
+      # for: 5m on the two info alerts
+      - {eval_time: 12m, alertname: KyvernoAuditFindings, exp_alerts: []}
+      - {eval_time: 12m, alertname: KyvernoExistingViolations, exp_alerts: []}
+      - eval_time: 20m
+        alertname: KyvernoExistingViolations
+        exp_alerts: &existing
+          - exp_labels: {severity: info, policy_name: disallow-latest-tag, resource_namespace: mlops}
+            exp_annotations:
+              summary: "Resources in mlops violate Kyverno enforce policy disallow-latest-tag"
+              description: "The background scan of enforce policy disallow-latest-tag failed for resources that already exist in namespace mlops in the last three hours. Nothing was blocked. Breakdown: sum by (rule_name, resource_kind) (kyverno_policy_results_total{rule_result=~\"fail|error\", rule_execution_cause=\"background_scan\", policy_name=\"disallow-latest-tag\", resource_namespace=\"mlops\"})."
+      # No flapping between scans 69 minutes apart: firing at every point.
+      - {eval_time: 75m, alertname: KyvernoExistingViolations, exp_alerts: *existing}
+      - {eval_time: 140m, alertname: KyvernoExistingViolations, exp_alerts: *existing}
+      - {eval_time: 146m, alertname: KyvernoExistingViolations, exp_alerts: *existing}
+      - {eval_time: 210m, alertname: KyvernoExistingViolations, exp_alerts: *existing}
+      - {eval_time: 280m, alertname: KyvernoExistingViolations, exp_alerts: *existing}
+      - {eval_time: 350m, alertname: KyvernoExistingViolations, exp_alerts: *existing}
+      - eval_time: 350m
+        alertname: KyvernoPolicyViolations
+        exp_alerts: []
+      # the last scan is at minute 355: still firing just under three hours
+      # later, clear after that
+      - {eval_time: 530m, alertname: KyvernoExistingViolations, exp_alerts: *existing}
+      - {eval_time: 540m, alertname: KyvernoExistingViolations, exp_alerts: []}
+
+  # The bug the `unless` branch exists for, in its narrowest form: the policy
+  # has refused Pods for hours, and now refuses its first Deployment.
+  - name: a first refusal of a new kind under a policy already seen
+    interval: 1m
+    input_series:
+      - series: 'kyverno_policy_results_total{rule_result="fail",policy_validation_mode="enforce",rule_execution_cause="admission_request",policy_name="p",rule_name="r",resource_kind="Pod",resource_namespace="mlops",dry_run="false"}'
+        values: '4x300'
+      - series: 'kyverno_policy_results_total{rule_result="fail",policy_validation_mode="enforce",rule_execution_cause="admission_request",policy_name="p",rule_name="autogen-r",resource_kind="Deployment",resource_namespace="mlops",dry_run="false"}'
+        values: '_x200 1x100'
+    alert_rule_test:
+      - eval_time: 199m
+        alertname: KyvernoPolicyViolations
+        exp_alerts: []
+      - eval_time: 201m
+        alertname: KyvernoPolicyViolations
+        exp_alerts:
+          - exp_labels: {severity: warning, policy_name: p, rule_name: autogen-r, rule_result: fail, resource_kind: Deployment, resource_namespace: mlops, dry_run: "false"}
+            exp_annotations:
+              summary: "Kyverno refused a Deployment in mlops: policy p"
+              description: "Rule autogen-r of enforce policy p gave fail on an admission request for a Deployment in namespace mlops in the last hour (dry run: false). The request was refused, or would have been if it was a dry run. The denial message is in the events of the resource or of its owner."
+
+  - name: an errored rule of an enforce policy counts as a refusal
+    interval: 1m
+    input_series:
+      - series: 'kyverno_policy_results_total{rule_result="error",policy_validation_mode="enforce",rule_execution_cause="admission_request",policy_name="verify-image-signatures",rule_name="v",resource_kind="Pod",resource_namespace="mlops",dry_run="false"}'
+        values: '_x10 1x100'
+      # an errored audit rule is not an audit finding
+      - series: 'kyverno_policy_results_total{rule_result="error",policy_validation_mode="audit",rule_execution_cause="admission_request",policy_name="a",rule_name="v",resource_kind="Pod",resource_namespace="mlops"}'
+        values: '_x10 1x100'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: KyvernoPolicyViolations
+        exp_alerts:
+          - exp_labels: {severity: warning, policy_name: verify-image-signatures, rule_name: v, rule_result: error, resource_kind: Pod, resource_namespace: mlops, dry_run: "false"}
+            exp_annotations:
+              summary: "Kyverno refused a Pod in mlops: policy verify-image-signatures"
+              description: "Rule v of enforce policy verify-image-signatures gave error on an admission request for a Pod in namespace mlops in the last hour (dry run: false). The request was refused, or would have been if it was a dry run. The denial message is in the events of the resource or of its owner."
+      - eval_time: 20m
+        alertname: KyvernoAuditFindings
+        exp_alerts: []
+
+  # The bound in the rule comment: a gap of up to 30 minutes is not a new
+  # series, a longer one is (and alerts, wrongly, one window later).
+  - name: a scrape gap of 29 minutes is tolerated
+    interval: 1m
+    input_series:
+      - series: 'kyverno_policy_results_total{rule_result="fail",policy_validation_mode="enforce",rule_execution_cause="admission_request",policy_name="p",rule_name="r",resource_kind="Pod",resource_namespace="mlops",dry_run="false"}'
+        values: '2x100 _x29 2x150'
+    alert_rule_test:
+      - {eval_time: 185m, alertname: KyvernoPolicyViolations, exp_alerts: []}
+      - {eval_time: 191m, alertname: KyvernoPolicyViolations, exp_alerts: []}
+
+  - name: a scrape gap of 40 minutes looks like a new series, as documented
+    interval: 1m
+    input_series:
+      - series: 'kyverno_policy_results_total{rule_result="fail",policy_validation_mode="enforce",rule_execution_cause="admission_request",policy_name="p",rule_name="r",resource_kind="Pod",resource_namespace="mlops",dry_run="false"}'
+        values: '2x100 _x40 2x150'
+    alert_rule_test:
+      - eval_time: 196m
+        alertname: KyvernoPolicyViolations
+        exp_alerts:
+          - exp_labels: {severity: warning, policy_name: p, rule_name: r, rule_result: fail, resource_kind: Pod, resource_namespace: mlops, dry_run: "false"}
+            exp_annotations:
+              summary: "Kyverno refused a Pod in mlops: policy p"
+              description: "Rule r of enforce policy p gave fail on an admission request for a Pod in namespace mlops in the last hour (dry run: false). The request was refused, or would have been if it was a dry run. The denial message is in the events of the resource or of its owner."
+
+  - name: an audit finding on a counter that already existed alerts through increase()
+    interval: 1m
+    input_series:
+      - series: 'kyverno_policy_results_total{rule_result="fail",policy_validation_mode="audit",rule_execution_cause="admission_request",policy_name="require-mlops-labels",rule_name="check-labels",resource_kind="Pod",resource_namespace="mlops"}'
+        values: '3x300 4x300'
+    alert_rule_test:
+      - {eval_time: 299m, alertname: KyvernoAuditFindings, exp_alerts: []}
+      - eval_time: 310m
+        alertname: KyvernoAuditFindings
+        exp_alerts:
+          - exp_labels: {severity: info, policy_name: require-mlops-labels, resource_namespace: mlops}
+            exp_annotations:
+              summary: "Kyverno audit policy require-mlops-labels has findings in mlops"
+              description: "Audit policy require-mlops-labels reported failures in namespace mlops in the last three hours. The resources were admitted. Breakdown: sum by (rule_name, rule_execution_cause, resource_kind) (kyverno_policy_results_total{rule_result=\"fail\", policy_validation_mode=\"audit\", policy_name=\"require-mlops-labels\", resource_namespace=\"mlops\"})."

@@ -47,6 +47,9 @@ env:
   UV_VERSION: "0.13.12"
   # renovate: datasource=github-releases depName=terraform-linters/tflint
   TFLINT_VERSION: "v0.66.0"
+  # promtool for tests/alerts, from the Prometheus image.
+  # renovate: datasource=docker depName=quay.io/prometheus/prometheus
+  PROMETHEUS_VERSION: "v3.16.0"
   AWS_REGION: "eu-west-1"
 
 concurrency:
@@ -272,6 +275,13 @@ jobs:
 
       - name: Validate Kustomize build
         run: kustomize build infrastructure/kubernetes/ > /dev/null
+
+      # The alert expressions are tested for what they do, not only for
+      # syntax: one that never fires is valid PromQL (JDH-434).
+      - name: Test alert rules
+        run: |
+          pip install --quiet pyyaml
+          ./scripts/test-alert-rules.sh
 
   # Admission policies get admit+deny fixture tests: enforce-semantic-
   # versioning shipped with a substitution bug that blocked every deploy
