@@ -1,48 +1,9 @@
 # Core Helm Releases
 
-# AWS Load Balancer Controller: installed; no Ingress objects (UIs via port-forward)
-resource "helm_release" "aws_load_balancer_controller" {
-  name       = "aws-load-balancer-controller"
-  repository = "https://aws.github.io/eks-charts"
-  chart      = "aws-load-balancer-controller"
-  version    = var.helm_aws_lb_controller_version
-  namespace  = "kube-system"
-
-  set = [
-    {
-      name  = "clusterName"
-      value = var.eks.cluster_name
-    },
-    {
-      name  = "serviceAccount.create"
-      value = "true"
-    },
-    {
-      name  = "serviceAccount.name"
-      value = "aws-load-balancer-controller"
-    },
-    {
-      name  = "serviceAccount.annotations.eks\\.amazonaws\\.com/role-arn"
-      value = var.eks.aws_lb_controller_irsa_role_arn
-    },
-    {
-      name  = "region"
-      value = var.aws_region
-    },
-    {
-      name  = "vpcId"
-      value = var.eks.vpc_id
-    },
-  ]
-}
-
-# Wait for ALB Controller webhook to be ready
-# This prevents race conditions where other helm releases try to create
-# Services before the ALB Controller's MutatingWebhookConfiguration is serving
-resource "time_sleep" "alb_controller_ready" {
-  depends_on      = [helm_release.aws_load_balancer_controller]
-  create_duration = "60s"
-}
+# No AWS Load Balancer Controller: nothing here creates an Ingress, a Service
+# of type LoadBalancer or a Gateway, and the UIs are reached by port-forward.
+# It was removed in December 2026 with its IAM role, and with it the wait that
+# every other release had on its Service webhook.
 
 # cert-manager (required by KServe)
 resource "helm_release" "cert_manager" {
@@ -61,8 +22,6 @@ resource "helm_release" "cert_manager" {
       value = "true"
     },
   ]
-
-  depends_on = [time_sleep.alb_controller_ready]
 }
 
 # ArgoCD
@@ -78,8 +37,6 @@ resource "helm_release" "argocd" {
     [file("${path.module}/../../../helm/aws/argocd-values.yaml")],
     [for f in var.argocd_extra_values_files : file(f)],
   )
-
-  depends_on = [time_sleep.alb_controller_ready]
 }
 
 # KServe CRDs
@@ -127,7 +84,10 @@ resource "helm_release" "kserve_controller" {
       name  = "kserve.controller.gateway.disableIstioVirtualHost"
       value = "true"
     },
-    # Configure ingress gateway settings
+    # Left as they were. KServe refuses to start with an empty
+    # ingressGateway. className is read only when an Ingress is created, which
+    # is disabled above; the class it names went with the load balancer
+    # controller.
     {
       name  = "kserve.controller.gateway.ingressGateway.gateway"
       value = "kserve/kserve-ingress-gateway"

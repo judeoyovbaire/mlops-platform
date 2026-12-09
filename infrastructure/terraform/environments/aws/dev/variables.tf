@@ -97,18 +97,6 @@ variable "kserve_ingress_domain" {
 # Helm Chart Versions (common defaults in helm-versions.auto.tfvars)
 # AWS-specific versions below; shared versions via symlinked auto.tfvars
 
-variable "helm_aws_lb_controller_version" {
-  description = "AWS Load Balancer Controller Helm chart version"
-  type        = string
-  # renovate: datasource=helm depName=aws-load-balancer-controller registryUrl=https://aws.github.io/eks-charts
-  default = "1.17.1"
-
-  validation {
-    condition     = can(regex("^v?[0-9]+\\.[0-9]+\\.[0-9]+$", var.helm_aws_lb_controller_version))
-    error_message = "Must be a valid semver version, optionally v-prefixed (e.g., 1.2.3 or v1.2.3)."
-  }
-}
-
 variable "helm_cert_manager_version" {
   description = "cert-manager Helm chart version"
   type        = string

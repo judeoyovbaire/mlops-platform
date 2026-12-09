@@ -21,9 +21,8 @@ variable "eks" {
   description = <<-EOT
     Outputs object of the environment's EKS module (pass `eks = module.eks`).
     Consumed attributes: cluster_name, cluster_endpoint, oidc_provider_arn,
-    vpc_id, karpenter_irsa_role_arn, karpenter_node_role_name,
-    karpenter_interruption_queue_name,
-    aws_lb_controller_irsa_role_arn, loki/tempo IRSA role ARNs,
+    karpenter_irsa_role_arn, karpenter_node_role_name,
+    karpenter_interruption_queue_name, loki/tempo IRSA role ARNs,
     loki/tempo S3 bucket ids, model_weights_irsa_role_arn, s3_cidr_blocks,
     sts_endpoint_ips.
   EOT
@@ -93,11 +92,6 @@ variable "helm_alloy_version" {
 
 variable "helm_argocd_version" {
   description = "Argo CD Helm chart version"
-  type        = string
-}
-
-variable "helm_aws_lb_controller_version" {
-  description = "AWS Load Balancer Controller Helm chart version"
   type        = string
 }
 

@@ -126,7 +126,6 @@ resource "helm_release" "karpenter" {
 
   depends_on = [
     kubernetes_namespace_v1.karpenter,
-    time_sleep.alb_controller_ready,
     null_resource.karpenter_cleanup
   ]
 }

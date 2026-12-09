@@ -143,11 +143,11 @@ infrastructure/terraform/
 ├── modules/eks/           # AWS layer
 │   ├── main.tf            # VPC, EKS cluster, managed node group
 │   ├── storage.tf         # S3 buckets for Loki, Tempo and staged model weights
-│   ├── iam.tf             # IRSA roles (EBS CSI, ALB controller, Loki, Tempo, model weights)
+│   ├── iam.tf             # IRSA roles (EBS CSI, Loki, Tempo, model weights)
 │   ├── karpenter.tf       # Karpenter controller and node IAM, interruption queue
 │   └── kms.tf, vpc-flow-logs.tf
 └── modules/aws-platform/  # Kubernetes layer (ADR-015)
-    ├── helm-core.tf       # ALB controller, cert-manager, ArgoCD, KServe
+    ├── helm-core.tf       # cert-manager, ArgoCD, KServe
     ├── karpenter.tf       # Karpenter release, NodePools, EC2NodeClasses
     ├── gpu.tf, gpu-monitoring.tf   # NVIDIA device plugin, DCGM exporter
     ├── autoscaling.tf     # KEDA
@@ -168,7 +168,7 @@ Module reference: [`modules/eks/README.md`](../infrastructure/terraform/modules/
 - IAM roles with IRSA (full mapping: [IRSA access matrix](irsa-access-matrix.md))
 - SQS queue and EventBridge rules for Karpenter interruption handling
 - VPC Flow Logs to CloudWatch
-- AWS Load Balancer Controller installed; no Ingress objects are created
+- No load balancer and no load balancer controller: nothing creates an Ingress or a Service of type LoadBalancer
 
 There is no database and no backup plan.
 
@@ -178,7 +178,6 @@ The EKS API endpoint is public (`0.0.0.0/0`, IAM-authenticated) because CI runs 
 
 | Component | Chart | Namespace |
 |---|---|---|
-| AWS Load Balancer Controller | eks-charts/aws-load-balancer-controller | kube-system |
 | cert-manager | jetstack/cert-manager | cert-manager |
 | ArgoCD | argo/argo-cd | argocd |
 | KServe CRDs | kserve/kserve-crd | kserve |
@@ -264,7 +263,7 @@ The revision rule checks the annotation only. It does not compare it with the `-
 
 ### Pod identity
 
-IRSA: pod-level IAM roles, no static credentials. Roles exist for the EBS CSI driver, the ALB controller, Karpenter, Loki, Tempo and External Secrets ([matrix](irsa-access-matrix.md)).
+IRSA: pod-level IAM roles, no static credentials. Roles exist for the EBS CSI driver, Karpenter, Loki, Tempo and External Secrets ([matrix](irsa-access-matrix.md)).
 
 ### Network policies
 
@@ -387,7 +386,6 @@ Chart versions, from `infrastructure/terraform/helm-versions.auto.tfvars` and `e
 | KServe | v0.21.0 | `kserve-crd` and `kserve-resources`, Standard mode |
 | Karpenter | 1.15.1 | Required line for EKS 1.37 |
 | ArgoCD | 10.20.0 | |
-| AWS Load Balancer Controller | 1.17.1 | Installed; no Ingress objects |
 | cert-manager | v1.21.3 | Required by KServe |
 | kube-prometheus-stack | 92.22.0 | Prometheus, Alertmanager, Grafana |
 | Loki | 6.55.0 | Last OSS chart in grafana/helm-charts; held below 7 |
@@ -410,5 +408,5 @@ Until 2026-11-29 this repository also held a classic MLOps loop: an Argo Workflo
 
 ## Open design points
 
-- **Routing.** There are no Ingress objects; the ALB controller is installed and unused. Gateway API with the Inference Extension is the planned routing layer (roadmap).
+- **Routing.** There are no Ingress objects and no load balancer controller: the AWS Load Balancer Controller was installed and unused, and was removed in December 2026. Gateway API with the Inference Extension is the planned routing layer (roadmap).
 - **Terragrunt.** Not used: [ADR-015](adr/015-shared-aws-platform-module.md) moved the platform layer into one shared module, and [ADR-017](adr/017-pivot-to-llm-inference-on-eks.md) removed the other clouds.

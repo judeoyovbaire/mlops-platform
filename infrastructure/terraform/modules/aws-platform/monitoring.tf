@@ -55,10 +55,7 @@ resource "helm_release" "prometheus_stack" {
     },
   ]
 
-  depends_on = [
-    kubernetes_namespace_v1.monitoring,
-    time_sleep.alb_controller_ready
-  ]
+  depends_on = [kubernetes_namespace_v1.monitoring]
 }
 
 # Loki - Log Aggregation with S3 Storage

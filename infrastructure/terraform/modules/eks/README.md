@@ -70,7 +70,6 @@ module "eks" {
 | tempo_irsa_role_arn | IAM role ARN for Tempo IRSA |
 | model_weights_s3_bucket | S3 bucket for staged model weights (`models/<name>/<hf revision>/`) |
 | model_weights_irsa_role_arn | IAM role ARN for the read-only weights ServiceAccount (`mlops:vllm-weights`) |
-| aws_lb_controller_irsa_role_arn | IAM role ARN for AWS Load Balancer Controller IRSA |
 | configure_kubectl | Command to configure kubectl |
 | karpenter_irsa_role_arn | IAM role ARN for Karpenter IRSA |
 | nvidia_ami_release_version | Release version of the NVIDIA AL2023 node image for the pinned ami_release; read at plan as a guard |

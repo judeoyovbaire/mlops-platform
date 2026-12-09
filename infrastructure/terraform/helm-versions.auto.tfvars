@@ -1,6 +1,6 @@
 # Shared Helm Chart Versions
 # Single source of truth — symlinked into environments/aws/dev.
-# AWS-specific versions (AWS LB Controller, Karpenter, OpenCost, KEDA, DCGM)
+# AWS-specific versions (Karpenter, OpenCost, KEDA, DCGM)
 # remain in their respective environment variables.tf files.
 
 # renovate: datasource=helm depName=cert-manager registryUrl=https://charts.jetstack.io
