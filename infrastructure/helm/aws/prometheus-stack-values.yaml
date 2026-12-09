@@ -89,6 +89,11 @@ alertmanager:
         - match:
             severity: warning
           receiver: 'warning-alerts'
+    # Without Slack the two receivers below have no integration: alerts are
+    # then read in Alertmanager and Grafana, and nothing is sent. They used to
+    # post to a webhook logger that was never deployed, so every notification
+    # failed and AlertmanagerFailedToSendAlerts fired on a bare platform
+    # (session of 2026-12-08).
     receivers:
       - name: 'null'
       - name: 'critical-alerts'
@@ -107,9 +112,6 @@ alertmanager:
               {{ end }}
             send_resolved: true
 %{ endif }
-        webhook_configs:
-          - url: 'http://alertmanager-webhook-logger.monitoring:9095/webhook'
-            send_resolved: true
       - name: 'warning-alerts'
 %{ if slack_notifications_enabled }
         slack_configs:
@@ -125,9 +127,6 @@ alertmanager:
               {{ end }}
             send_resolved: true
 %{ endif }
-        webhook_configs:
-          - url: 'http://alertmanager-webhook-logger.monitoring:9095/webhook'
-            send_resolved: true
     inhibit_rules:
       - source_match:
           severity: 'critical'
