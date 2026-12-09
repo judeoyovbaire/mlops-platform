@@ -359,10 +359,11 @@ jobs:
           trivyignores: ".trivyignore"
           exit-code: "1"
           skip-dirs: "**/.terraform"
-          # Pods that are wrong on purpose (privileged, no limits): the
-          # negative cases of the Kyverno pod-rule tests. Skipped by path, so
-          # the privileged check (KSV017) stays on for everything else.
-          skip-files: "tests/policies/pod-rules/resources/pods.yaml"
+          # Fixtures that are wrong on purpose: the negative cases of the
+          # Kyverno pod-rule tests (privileged, no limits), and the Services
+          # of the service-type tests (an ExternalName Service trips KSV-0108).
+          # Skipped by path, so those checks stay on for everything else.
+          skip-files: "tests/policies/pod-rules/resources/pods.yaml,tests/policies/service-type/resources/services.yaml"
 
       - name: Upload Trivy scan results
         uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4

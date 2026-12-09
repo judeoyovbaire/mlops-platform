@@ -1,0 +1,32 @@
+# Kyverno CLI tests for disallow-loadbalancer-services.
+#
+# Run via scripts/test-policies.sh. Without a load balancer controller, EKS
+# answers a Service of type LoadBalancer with an internet-facing Classic load
+# balancer; every other Service type is admitted, in any namespace.
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: service-type
+policies:
+  - ../../../infrastructure/kubernetes/governance/disallow-loadbalancer-services.yaml
+resources:
+  - resources/services.yaml
+results:
+  - policy: disallow-loadbalancer-services
+    rule: no-loadbalancer-services
+    kind: Service
+    resources:
+      - clusterip-service
+      - service-without-type
+      - headless-service
+      - nodeport-service
+      - externalname-service
+    result: pass
+  - policy: disallow-loadbalancer-services
+    rule: no-loadbalancer-services
+    kind: Service
+    resources:
+      - loadbalancer-service
+      - loadbalancer-grafana
+      - loadbalancer-internal-nlb
+    result: fail
