@@ -87,9 +87,12 @@ resource "helm_release" "kyverno" {
     },
   ]
 
+  # The chart creates ServiceMonitors (enabled above), whose CRD comes with
+  # the Prometheus stack. Until December 2026 both releases happened to start
+  # together, behind the wait on the load balancer controller.
   depends_on = [
     kubernetes_namespace_v1.kyverno,
-    time_sleep.alb_controller_ready
+    helm_release.prometheus_stack
   ]
 }
 

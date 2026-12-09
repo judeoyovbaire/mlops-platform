@@ -89,11 +89,6 @@ output "model_weights_irsa_role_arn" {
   value       = module.model_weights_irsa.arn
 }
 
-output "aws_lb_controller_irsa_role_arn" {
-  description = "IAM role ARN for AWS Load Balancer Controller IRSA"
-  value       = module.aws_lb_controller_irsa.arn
-}
-
 # Kubeconfig command
 output "configure_kubectl" {
   description = "Command to configure kubectl"

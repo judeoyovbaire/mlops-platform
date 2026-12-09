@@ -628,6 +628,10 @@ aws ec2 describe-instances --filters Name=instance-state-name,Values=pending,run
 aws ec2 describe-nat-gateways --filter Name=state,Values=pending,available,deleting --query 'length(NatGateways)'
 aws ec2 describe-addresses --query 'length(Addresses)'
 aws elbv2 describe-load-balancers --query 'length(LoadBalancers)'
+# Classic load balancers are a separate API. The platform creates none, but
+# without a load balancer controller a Service of type LoadBalancer would get
+# one, internet-facing by default.
+aws elb describe-load-balancers --query 'length(LoadBalancerDescriptions)'
 aws ec2 describe-volumes --query 'length(Volumes)'
 aws ec2 describe-network-interfaces --query 'length(NetworkInterfaces)'
 aws eks list-clusters --query 'length(clusters)'

@@ -20,7 +20,6 @@ module "platform" {
 
   helm_alloy_version                = var.helm_alloy_version
   helm_argocd_version               = var.helm_argocd_version
-  helm_aws_lb_controller_version    = var.helm_aws_lb_controller_version
   helm_cert_manager_version         = var.helm_cert_manager_version
   helm_dcgm_exporter_version        = var.helm_dcgm_exporter_version
   helm_external_secrets_version     = var.helm_external_secrets_version
