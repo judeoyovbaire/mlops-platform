@@ -124,8 +124,19 @@ Your IAM Identity Center admin role has a cluster-admin access entry
 3. **Nodes.** `kubectl get nodeclaims`. A Karpenter node that nobody asked for
    is a sizing problem; on 2026-11-01 the Loki chunks cache (9830Mi request)
    pulled in an on-demand r6a.large (JDH-418).
-4. **Kyverno failures.** If `KyvernoPolicyViolations` is firing, save the
-   breakdown before teardown (JDH-434). In Prometheus:
+4. **Kyverno failures.** Three alerts (JDH-434).
+   `KyvernoPolicyViolations` (warning) is a request an enforce policy
+   refused: find out what. It should be silent on a platform nobody is
+   probing; a session's own denied test pods raise it, dry runs included.
+   `KyvernoExistingViolations` (info) is a resource that already exists and
+   violates an enforce policy; none was seen on 2026-12-08.
+   `KyvernoAuditFindings` (info) is expected as soon as a vLLM example runs:
+   `audit-unsigned-images` reports the vLLM and nginx images, which are
+   third-party and unsigned, and `require-mlops-labels` reports the
+   Deployment KServe creates without an `app.kubernetes.io/name` label. At
+   13:30 UTC on 2026-12-08, before the session's probes, those two were all
+   18 failures. If any of the three fires for another reason, save the
+   breakdown before teardown. In Prometheus:
    `sum by (policy_name, rule_name, policy_validation_mode, rule_execution_cause, resource_kind, resource_namespace) (kyverno_policy_results_total{rule_result="fail"})`.
    Only `enforce` with cause `admission_request` is a request Kyverno
    blocked. `background_scan` rows are existing resources that violate, and
@@ -359,8 +370,10 @@ must be off for the staging step (the Hub). Record each result in
 1. Terraform created the `model-weights` bucket and the ServiceAccount
    `mlops:vllm-weights` with its role annotation
    (`kubectl get sa vllm-weights -n mlops -o yaml`).
-2. Staging: `stage_weights.py` finishes and prints the manifest digest. Do
-   it before the cluster is up, from a fast link or CloudShell: on 2026-12-08
+2. Staging: `stage_weights.py` finishes and prints the manifest digest. The
+   bucket is created by the deploy and destroyed by the teardown, so staging
+   cannot be done ahead of the session: start it as soon as Stage 1 (EKS) of the
+   deploy has finished, from a fast link or CloudShell. On 2026-12-08
    the 3 GB upload timed out at about 0.2 MB/s. A run that stopped is
    continued with the same `--workdir` and `--resume`, which saves the
    download and the files already in the bucket; the file that was being

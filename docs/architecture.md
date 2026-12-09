@@ -287,7 +287,7 @@ DCGM runs on the GPU pool and exports utilisation, memory and XID errors with dc
 
 ### Alerts
 
-The `mlops-alerts` PrometheusRule in `infrastructure/kubernetes/monitoring.yaml` defines 8 alerts: `InferenceServiceRestarts`, `InferenceServiceNotReady`, `LowGPUUtilization`, `HighGPUMemoryUsage`, `GPUXidError`, `VLLMRequestsQueued`, `VLLMKVCacheSaturated` and `KyvernoPolicyViolations`. One more, `InferenceServiceDown` (the vLLM scrape target is down), is in the chart values (`infrastructure/helm/aws/prometheus-stack-values.yaml`), next to the chart's default Kubernetes rules.
+The `mlops-alerts` PrometheusRule in `infrastructure/kubernetes/monitoring.yaml` defines 10 alerts: `InferenceServiceRestarts`, `InferenceServiceNotReady`, `LowGPUUtilization`, `HighGPUMemoryUsage`, `GPUXidError`, `VLLMRequestsQueued`, `VLLMKVCacheSaturated`, `KyvernoPolicyViolations` (an enforce policy refused a request, warning), `KyvernoExistingViolations` (an existing resource violates an enforce policy, info) and `KyvernoAuditFindings` (findings of audit policies on admitted resources, info). The three Kyverno expressions have `promtool` tests in `tests/alerts`. One more, `InferenceServiceDown` (the vLLM scrape target is down), is in the chart values (`infrastructure/helm/aws/prometheus-stack-values.yaml`), next to the chart's default Kubernetes rules.
 
 Alertmanager sends critical and warning alerts to Slack only when `slack_notifications_enabled` is set; it is off by default, so alerts are visible in Alertmanager and Grafana only.
 
