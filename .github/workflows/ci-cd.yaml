@@ -44,7 +44,7 @@ env:
   # renovate: datasource=github-releases depName=hashicorp/terraform extractVersion=^v(?<version>.*)$
   TERRAFORM_VERSION: "1.17.3"
   # renovate: datasource=github-releases depName=astral-sh/uv
-  UV_VERSION: "0.13.12"
+  UV_VERSION: "0.13.14"
   # renovate: datasource=github-releases depName=terraform-linters/tflint
   TFLINT_VERSION: "v0.66.0"
   # promtool for tests/alerts, from the Prometheus image.
