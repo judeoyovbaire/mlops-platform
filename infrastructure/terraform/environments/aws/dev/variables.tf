@@ -266,7 +266,7 @@ variable "helm_dcgm_exporter_version" {
   # Cloud allowlist use the 4.9 names; tests/unit/test_gpu_metric_names.py
   # fails on the old ones.
   # renovate: datasource=helm depName=dcgm-exporter registryUrl=https://nvidia.github.io/dcgm-exporter/helm-charts
-  default = "4.9.0"
+  default = "4.10.0"
 
   validation {
     condition     = can(regex("^v?[0-9]+\\.[0-9]+\\.[0-9]+$", var.helm_dcgm_exporter_version))
