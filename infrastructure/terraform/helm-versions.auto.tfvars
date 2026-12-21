@@ -4,7 +4,7 @@
 # remain in their respective environment variables.tf files.
 
 # renovate: datasource=helm depName=cert-manager registryUrl=https://charts.jetstack.io
-helm_cert_manager_version = "v1.21.3"
+helm_cert_manager_version = "v1.22.0"
 # renovate: datasource=helm depName=argo-cd registryUrl=https://argoproj.github.io/argo-helm
 helm_argocd_version = "10.20.9"
 # One version for the kserve-crd and kserve-resources charts.
