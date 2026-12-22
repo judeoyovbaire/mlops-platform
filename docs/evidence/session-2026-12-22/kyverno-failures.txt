@@ -1,0 +1,11 @@
+# Kyverno failures, 2026-12-22T13:38:03Z
+  policy_name=audit-unsigned-images policy_validation_mode=audit resource_kind=Pod resource_namespace=mlops rule_execution_cause=admission_request rule_name=audit-external-images 1
+  policy_name=require-mlops-labels policy_validation_mode=audit resource_kind=Pod resource_namespace=mlops rule_execution_cause=admission_request rule_name=check-labels 1
+  policy_name=audit-unsigned-images policy_validation_mode=audit resource_kind=Deployment resource_namespace=mlops rule_execution_cause=admission_request rule_name=autogen-audit-external-images 6
+  policy_name=require-mlops-labels policy_validation_mode=audit resource_kind=Deployment resource_namespace=mlops rule_execution_cause=admission_request rule_name=autogen-check-labels 6
+  policy_name=audit-unsigned-images policy_validation_mode=audit resource_kind=Deployment resource_namespace=mlops rule_execution_cause=background_scan rule_name=autogen-audit-external-images 1
+  policy_name=audit-unsigned-images policy_validation_mode=audit resource_kind=Pod resource_namespace=mlops rule_execution_cause=background_scan rule_name=audit-external-images 1
+  policy_name=audit-unsigned-images policy_validation_mode=audit resource_kind=ReplicaSet resource_namespace=mlops rule_execution_cause=background_scan rule_name=autogen-audit-external-images 1
+  policy_name=require-mlops-labels policy_validation_mode=audit resource_kind=Deployment resource_namespace=mlops rule_execution_cause=background_scan rule_name=autogen-check-labels 1
+  policy_name=require-mlops-labels policy_validation_mode=audit resource_kind=Pod resource_namespace=mlops rule_execution_cause=background_scan rule_name=check-labels 1
+  policy_name=require-mlops-labels policy_validation_mode=audit resource_kind=ReplicaSet resource_namespace=mlops rule_execution_cause=background_scan rule_name=autogen-check-labels 1

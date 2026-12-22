@@ -1,0 +1,15 @@
+# Kyverno and the weights-probe pod, 2026-12-22T13:44:02Z
+$ kubectl get clusterpolicy verify-image-signatures
+Warning: kyverno.io/v1 ClusterPolicy is deprecated and will be removed in a future release; migrate to ValidatingPolicy, MutatingPolicy, GeneratingPolicy or ImageValidatingPolicy (policies.kyverno.io), see https://kyverno.io/docs/guides/migration-to-cel/
+NAME                      ADMISSION   BACKGROUND   READY   AGE   MESSAGE
+verify-image-signatures   true        true         True    38m   Ready
+
+$ kyverno.io/verify-images annotation on the pod
+{"ghcr.io/judeoyovbaire/mlops-platform/weights-fetch@sha256:abf290efb78c960f1a67f3df3ace4baee5a03c02993c0ac0366d0a2fb42e11a3":"pass"}
+
+$ admission controller log for the pod (lines cut at 420 characters)
+2026-12-22T13:29:14Z TRC github.com/kyverno/kyverno/pkg/webhooks/resource/validation/validation.go:121 > validation passed URLParams= action=validate clusterroles=["system:basic-user","system:discovery","system:public-info-viewer"] gvk="/v1, Kind=Pod" gvr="/v1, Resource=pods" kind=Pod logger=webhooks/
+2026-12-22T13:29:14Z TRC github.com/kyverno/kyverno/pkg/webhooks/resource/validation/validation.go:121 > validation passed URLParams= action=validate clusterroles=["system:basic-user","system:discovery","system:public-info-viewer"] gvk="/v1, Kind=Pod" gvr="/v1, Resource=pods" kind=Pod logger=webhooks/
+2026-12-22T13:29:14Z TRC github.com/kyverno/kyverno/pkg/engine/internal/imageverifier.go:146 > cache entry found imageRef=ghcr.io/judeoyovbaire/mlops-platform/weights-fetch@sha256:abf290efb78c960f1a67f3df3ace4baee5a03c02993c0ac0366d0a2fb42e11a3 logger=engine.validate namespace= new.kind=Pod new.name=weights-probe 
+2026-12-22T13:29:14Z TRC github.com/kyverno/kyverno/pkg/engine/internal/imageverifier.go:146 > cache entry found imageRef=ghcr.io/judeoyovbaire/mlops-platform/weights-fetch@sha256:abf290efb78c960f1a67f3df3ace4baee5a03c02993c0ac0366d0a2fb42e11a3 logger=engine.validate namespace= new.kind=Pod new.name=weights-probe 
+2026-12-22T13:29:14Z TRC github.com/kyverno/kyverno/pkg/webhooks/resource/validation/validation.go:121 > validation passed URLParams= action=validate clusterroles=["system:basic-user","system:discovery","system:public-info-viewer"] gvk="/v1, Kind=Pod" gvr="/v1, Resource=pods" kind=Pod logger=webhooks/

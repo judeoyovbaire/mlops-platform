@@ -1,0 +1,65 @@
+Session 5, 2026-12-22. Output read from the terminal during the session and not saved to a file at the time. Times UTC.
+
+--- 12:53, after the first run failed in stage 2
+$ aws eks describe-cluster --name mlops-platform-dev --query 'cluster.[status,version]'
+ACTIVE	1.37
+$ aws s3 ls   (local time, UTC+1)
+2026-12-22 13:37:53 mlops-platform-dev-loki-logs-183590992229
+2026-12-22 13:37:54 mlops-platform-dev-model-weights-183590992229
+2026-12-22 13:37:54 mlops-platform-dev-tempo-traces-183590992229
+
+--- 13:06:17, baseline after the second deploy
+$ kubectl -n argocd get application platform-baseline
+platform-baseline   Synced        Healthy
+$ kubectl get pods -A --field-selector=status.phase!=Running,status.phase!=Succeeded
+No resources found
+$ kubectl get pods -A --no-headers | wc -l
+56
+$ kubectl get nodeclaims
+No resources found
+$ aws eks describe-nodegroup ... --query '[nodegroup.nodegroupName,nodegroup.releaseVersion,nodegroup.scalingConfig.desiredSize]'
+general-dfbb768e53642db0c77373efb9	1.37.3-20261216	3
+$ kubectl -n keda get pods
+keda-admission-webhooks-655f77855f-cvr55          1/1     Running   0               2m30s
+keda-operator-5fbfd9cd7f-k5hbf                    1/1     Running   1 (2m25s ago)   2m30s
+keda-operator-metrics-apiserver-85ffbc578-vgwrg   1/1     Running   0               2m30s
+$ kubectl -n monitoring get ds dcgm-exporter
+dcgm-exporter   0         0         0       0            0           node-type=gpu   2m48s
+
+--- 13:17, capacity (read again into gpu-capacity.txt later)
+g5.xlarge spot score: 1  spot price: 0.671500
+g5.2xlarge spot score: 3  spot price: 0.734200
+g4dn.xlarge spot score: 9  spot price: 0.351700
+All G and VT Spot Instance Requests	8.0
+Running On-Demand G and VT instances	0.0
+
+--- 13:26, Prometheus through a port-forward
+count(up): 34
+count by (job) (up == 0): no series
+up{job="keda-operator", namespace="keda"}: 1
+firing: Watchdog, KubeCPUQuotaOvercommit, KubeMemoryQuotaOvercommit, KyvernoAuditFindings (2), InferenceServiceNotReady, KubeCPUOvercommit, KubeMemoryOvercommit, KubePodNotReady, KubeDeploymentReplicasMismatch
+
+--- weights staging
+The script prints no timestamps. It was started at about 12:53:40, after the first run had failed. The S3 listing in weights-real-model-cpu-pod.txt gives the upload window: the first object at 12:58:54 and manifest.json at 13:20:58.
+
+--- 14:06 to 14:11, capacity elsewhere, quotas and the requests
+$ aws ec2 get-spot-placement-scores --instance-types g5.xlarge --target-capacity 1 --region-names eu-west-1 eu-central-1 eu-north-1 eu-west-2 eu-west-3 eu-south-1 eu-south-2 eu-central-2
+eu-west-2	9
+eu-central-1	1
+eu-west-3	1
+eu-west-1	1
+eu-north-1	1
+eu-south-2	1
+$ aws ec2 get-spot-placement-scores --instance-types g5.xlarge g5.2xlarge g5.4xlarge g5.8xlarge --target-capacity 1 --region-names eu-west-1
+eu-west-1	9
+$ aws ec2 describe-instance-type-offerings ... g6.xlarge,g6e.xlarge,g5.xlarge,g4dn.xlarge   (eu-west-1)
+g4dn.xlarge	g5.xlarge
+$ on-demand price, g5.xlarge, eu-west-1, Linux (AWS Price List)
+{'USD': '1.1230000000'}
+$ aws service-quotas list-service-quotas --service-code ec2   (G and VT rows)
+All G and VT Spot Instance Requests	8.0
+Running On-Demand G and VT instances	0.0
+$ aws service-quotas list-requested-service-quota-change-history --service-code ec2   (local time, UTC+1)
+All G and VT Spot Instance Requests	32.0	CASE_OPENED	2026-12-22T15:11:22.901000+01:00
+Running On-Demand G and VT instances	8.0	CASE_OPENED	2026-12-22T15:11:21.750000+01:00
+All G and VT Spot Instance Requests	16.0	CASE_CLOSED	2026-07-14T22:36:10.735000+01:00

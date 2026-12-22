@@ -1,0 +1,30 @@
+# dcgm-exporter 4.10.0 DaemonSet with no GPU node, 2026-12-22T13:33:25Z
+# The describe output below is filtered to the image, probe and port lines
+NAME            DESIRED   CURRENT   READY   UP-TO-DATE   AVAILABLE   NODE SELECTOR   AGE   CONTAINERS   IMAGES                                    SELECTOR
+dcgm-exporter   0         0         0       0            0           node-type=gpu   29m   exporter     nvcr.io/nvidia/k8s/dcgm-exporter:4.10.0   app.kubernetes.io/component=dcgm-exporter,app.kubernetes.io/instance=dcgm-exporter,app.kubernetes.io/name=dcgm-exporter
+
+Name:           dcgm-exporter
+Selector:       app.kubernetes.io/component=dcgm-exporter,app.kubernetes.io/instance=dcgm-exporter,app.kubernetes.io/name=dcgm-exporter
+Labels:         app.kubernetes.io/component=dcgm-exporter
+                app.kubernetes.io/instance=dcgm-exporter
+                app.kubernetes.io/name=dcgm-exporter
+                helm.sh/chart=dcgm-exporter-4.10.0
+                meta.helm.sh/release-name: dcgm-exporter
+  Labels:           app.kubernetes.io/component=dcgm-exporter
+                    app.kubernetes.io/instance=dcgm-exporter
+                    app.kubernetes.io/name=dcgm-exporter
+  Service Account:  dcgm-exporter
+   exporter:
+    Image:       nvcr.io/nvidia/k8s/dcgm-exporter:4.10.0
+    Ports:       9400/TCP (metrics), 9401/TCP (health)
+    Host Ports:  0/TCP (metrics), 0/TCP (health)
+    Liveness:             http-get http://:health/healthz delay=0s timeout=1s period=5s successThreshold=1 failureThreshold=3
+    Readiness:            http-get http://:health/readyz delay=0s timeout=1s period=10s successThreshold=1 failureThreshold=3
+    Startup:              http-get http://:health/healthz delay=0s timeout=1s period=5s successThreshold=1 failureThreshold=60
+      DCGM_EXPORTER_CONFIG_FILE:  /etc/dcgm-exporter/chart/config/config.yaml
+      /etc/dcgm-exporter/chart/config from dcgm-exporter-config (rw)
+      /etc/dcgm-exporter/chart/metrics from dcgm-exporter-metrics (ro)
+   dcgm-exporter-config:
+    Name:      dcgm-exporter-config
+   dcgm-exporter-metrics:
+    Name:               dcgm-exporter-metrics

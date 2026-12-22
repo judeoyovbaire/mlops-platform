@@ -1,0 +1,53 @@
+# Platform baseline, 2026-12-22T13:38:04Z
+NAME                SYNC STATUS   HEALTH STATUS
+platform-baseline   Synced        Healthy
+
+$ helm list -A
+NAME                  NAMESPACE         VERSION
+alloy                 monitoring        deployed  alloy-1.17.0
+argocd                argocd            deployed  argo-cd-10.20.12
+cert-manager          cert-manager      deployed  cert-manager-v1.22.0
+dcgm-exporter         monitoring        deployed  dcgm-exporter-4.10.0
+external-secrets      external-secrets  deployed  external-secrets-2.15.0
+karpenter             karpenter         deployed  karpenter-1.15.1
+keda                  keda              deployed  keda-2.21.2
+kserve                kserve            deployed  kserve-crd-v0.21.0
+kserve-controller     kserve            deployed  kserve-resources-v0.21.0
+kyverno               kyverno           deployed  kyverno-3.9.2
+loki                  monitoring        deployed  loki-6.55.0
+nvidia-device-plugin  kube-system       deployed  nvidia-device-plugin-0.20.2
+opencost              opencost          deployed  opencost-2.5.36
+otel-collector        monitoring        deployed  opentelemetry-collector-0.185.0
+prometheus            monitoring        deployed  kube-prometheus-stack-92.22.0
+tempo                 monitoring        deployed  tempo-2.4.0
+
+$ kubectl get nodes
+NAME                                       TYPE       OS                              KERNEL                            KUBELET
+ip-10-0-1-54.eu-west-1.compute.internal    t3.large   Amazon Linux 2023.12.20261215   6.18.65-133.195.amzn2023.x86_64   v1.37.3-eks-609cc31
+ip-10-0-2-111.eu-west-1.compute.internal   t3.large   Amazon Linux 2023.12.20261215   6.18.65-133.195.amzn2023.x86_64   v1.37.3-eks-609cc31
+ip-10-0-3-38.eu-west-1.compute.internal    t3.large   Amazon Linux 2023.12.20261215   6.18.65-133.195.amzn2023.x86_64   v1.37.3-eks-609cc31
+
+$ managed node group release
+general-dfbb768e53642db0c77373efb9	1.37.3-20261216
+
+$ pods not Running or not Ready
+mlops              llm-qwen-1p5b-predictor-6b97dd6d8d-nv6wp                 0/2   Pending   0             31m
+
+$ alloy and collector after the third deploy
+NAME          READY   STATUS    RESTARTS   AGE     IP           NODE                                       NOMINATED NODE   READINESS GATES
+alloy-c9vsj   2/2     Running   0          103s    10.0.1.174   ip-10-0-1-54.eu-west-1.compute.internal    <none>           <none>
+alloy-m5hqm   2/2     Running   0          2m12s   10.0.2.151   ip-10-0-2-111.eu-west-1.compute.internal   <none>           <none>
+alloy-vwjpq   2/2     Running   0          73s     10.0.3.17    ip-10-0-3-38.eu-west-1.compute.internal    <none>           <none>
+NAME                                                     READY   STATUS    RESTARTS   AGE     IP          NODE                                      NOMINATED NODE   READINESS GATES
+otel-collector-opentelemetry-collector-d8dcb7f89-nhr6j   1/1     Running   0          2m16s   10.0.3.19   ip-10-0-3-38.eu-west-1.compute.internal   <none>           <none>
+
+$ collector log, errors and warnings (lines cut at 300 characters)
+2026-12-22T13:36:12.344Z	warn	batchprocessor@v0.167.0/batch_processor.go:172	The batch processor is deprecated. Use exporter-level batching or the queue_batch processor. See https://opentelemetry.io/blog/2026/collector-batching-migration/	{"resource": {"host.name": "ip-10-0-3-38.eu-west-1.compute.in
+2026-12-22T13:36:12.345Z	warn	batchprocessor@v0.167.0/batch_processor.go:172	The batch processor is deprecated. Use exporter-level batching or the queue_batch processor. See https://opentelemetry.io/blog/2026/collector-batching-migration/	{"resource": {"host.name": "ip-10-0-3-38.eu-west-1.compute.in
+2026-12-22T13:36:12.345Z	warn	batchprocessor@v0.167.0/batch_processor.go:172	The batch processor is deprecated. Use exporter-level batching or the queue_batch processor. See https://opentelemetry.io/blog/2026/collector-batching-migration/	{"resource": {"host.name": "ip-10-0-3-38.eu-west-1.compute.in
+$ alloy log, errors and warnings (empty = none)
+
+$ Loki, log lines per namespace in the last 3 minutes (tenant mlops), 2026-12-22T13:39:17Z, after alloy 1.17.0
+# Alloy ships four namespaces (docs/architecture.md); only these two logged in the window
+  argocd 44
+  monitoring 305
