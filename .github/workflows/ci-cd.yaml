@@ -38,6 +38,11 @@ on:
         required: false
         default: false
         type: boolean
+      gpu_capacity_check:
+        description: "Stop before Terraform if the spot placement score for the GPU pool is low (GPU sessions). Needs ec2:GetSpotPlacementScores on the deploy role."
+        required: false
+        default: false
+        type: boolean
 
 env:
   PYTHON_VERSION: "3.12"
@@ -844,6 +849,13 @@ jobs:
       - name: Get AWS Account ID
         id: aws-account
         run: echo "account_id=$(aws sts get-caller-identity --query Account --output text)" >> $GITHUB_OUTPUT
+
+      # Before anything is created: a GPU session with no spot capacity costs
+      # the cluster baseline for nothing (2026-12-08, 2026-12-22). Exit 1 is a
+      # low score, exit 2 means the score could not be read.
+      - name: GPU spot capacity
+        if: github.event.inputs.gpu_capacity_check == 'true'
+        run: ./scripts/check-gpu-capacity.sh
 
       - name: Terraform Init
         working-directory: infrastructure/terraform/environments/aws/${{ github.event.inputs.environment }}

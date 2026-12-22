@@ -53,7 +53,23 @@ under 4 hours, and treat the teardown as the real stop.
    gh run list --workflow=ci-cd.yaml --status queued
    aws eks list-clusters --profile mlops
    ```
-6. **No merges during the session.** The dispatch shares the `main`
+6. **GPU capacity (GPU sessions only).** Read the spot placement score for
+   what the pool can launch before dispatching:
+   ```bash
+   AWS_PROFILE=mlops ./scripts/check-gpu-capacity.sh
+   ```
+   It exits non-zero under a score of 5 for two g5.xlarge in eu-west-1. A
+   score of 1 or 2 is a clear no: on 2026-12-08 and 2026-12-22 it was 1 in
+   all three zones, the cluster ran for well over an hour each time and no
+   GPU node came. From 3 up to the threshold is a judgement: the threshold
+   is a first guess, no session that got nodes has recorded its score, and
+   AWS says a score for a single instance type reads low. Keep the output
+   with the session's evidence either way. Both failed sessions were in the
+   afternoon; the one session with g5 nodes, 2026-11-29, got them at 05:03
+   UTC. The deploy can also run the check itself and stop before
+   Terraform (`-f gpu_capacity_check=true`), once the deploy role has
+   `ec2:GetSpotPlacementScores` (bootstrap stack, applied by hand).
+7. **No merges during the session.** The dispatch shares the `main`
    concurrency group with push runs. It waits behind an in-progress push run
    (about 10 minutes after a merge), and a further merge while it waits
    cancels it.
@@ -67,6 +83,8 @@ locally with your SSO credentials, so it skips testing that role.)
 ```bash
 gh workflow run ci-cd.yaml --ref main \
   -f cloud=aws -f environment=dev -f action=deploy-infra
+# GPU session: add -f gpu_capacity_check=true to stop before Terraform on a
+# low spot placement score (needs the bootstrap stack applied, step 6 above).
 gh run list --workflow=ci-cd.yaml --event workflow_dispatch -L1   # note the run id
 gh run watch <run-id>
 ```
@@ -157,7 +175,7 @@ and leaves the GPU work (JDH-376, JDH-399, JDH-421) for its own session on a
 fresh budget. Budget about 3 cluster-hours plus the 45-minute deploy: 2 to 3
 USD. Not on a Monday morning: Renovate opens its batch before 08:00 London and
 now automerges green PRs, and every push to `main` queues behind or cancels the
-dispatch (rule 6 above). Before dispatching, `gh pr list` must show no open PR
+dispatch (rule 7 above). Before dispatching, `gh pr list` must show no open PR
 that can still automerge.
 
 **The session ran on 2026-11-21.** Results and captured output:
