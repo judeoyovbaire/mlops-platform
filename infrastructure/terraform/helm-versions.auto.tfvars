@@ -29,8 +29,8 @@ helm_loki_version = "6.55.0"
 # renovate: datasource=helm depName=tempo registryUrl=https://grafana-community.github.io/helm-charts
 helm_tempo_version = "2.4.0"
 # renovate: datasource=helm depName=opentelemetry-collector registryUrl=https://open-telemetry.github.io/opentelemetry-helm-charts
-helm_otel_collector_version = "0.183.2"
+helm_otel_collector_version = "0.185.0"
 # renovate: datasource=helm depName=alloy registryUrl=https://grafana.github.io/helm-charts
-helm_alloy_version = "1.16.0"
+helm_alloy_version = "1.17.0"
 # renovate: datasource=helm depName=nvidia-device-plugin registryUrl=https://nvidia.github.io/k8s-device-plugin
 helm_nvidia_device_plugin_version = "0.20.2"
