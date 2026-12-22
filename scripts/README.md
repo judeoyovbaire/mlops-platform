@@ -9,6 +9,7 @@ built as a signed image), the dashboard generator, and operational checks.
 |--------|---------|
 | `deploy-aws.sh` | Deploy MLOps platform to AWS EKS (`deploy`, `status`, `secrets`, `destroy`) |
 | `destroy-aws.sh` | Tear down AWS infrastructure |
+| `check-gpu-capacity.sh` | Spot placement score for the GPU pool; non-zero exit when a GPU session should not be dispatched |
 | `test-policies.sh` | Run the Kyverno policy tests in `tests/policies/` |
 | `benchmark/llm_bench.py` | LLM serving benchmark against an OpenAI-compatible endpoint |
 | `dashboards/llm_serving_board.py` | Writes the "LLM Serving on GPU" Grafana ConfigMap; `--check` compares it with the committed file |

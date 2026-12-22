@@ -342,7 +342,9 @@ resource "aws_iam_policy" "terraform_eks_ec2" {
           "ec2:*InternetGateway*", "ec2:*NatGateway*", "ec2:*Address*",
           "ec2:*SecurityGroup*", "ec2:*Tags*", "ec2:Describe*",
           "ec2:*LaunchTemplate*", "ec2:RunInstances", "ec2:TerminateInstances",
-          "ec2:*FlowLogs*", "ec2:*NetworkAcl*"
+          "ec2:*FlowLogs*", "ec2:*NetworkAcl*",
+          # scripts/check-gpu-capacity.sh, the deploy's optional capacity gate.
+          "ec2:GetSpotPlacementScores"
         ]
         Resource = "*"
       },
