@@ -131,7 +131,7 @@
       "automergeType": "pr"
     },
     {
-      "description": "Group observability Helm charts (kube-prometheus-stack, loki, tempo, alloy, otel collector, dcgm-exporter)",
+      "description": "Group observability Helm charts (kube-prometheus-stack, loki, tempo, alloy, otel collector). dcgm-exporter is not in the group: it waits for a GPU session (rule below) and would hold the others back.",
       "matchManagers": [
         "custom.regex"
       ],
@@ -140,8 +140,7 @@
         "/^loki$/",
         "/^tempo$/",
         "/^alloy$/",
-        "/opentelemetry/",
-        "/dcgm/"
+        "/opentelemetry/"
       ],
       "groupName": "observability-stack"
     },
@@ -263,6 +262,7 @@
       "matchPackageNames": [
         "dcgm-exporter"
       ],
+      "groupName": "dcgm-exporter",
       "automerge": false,
       "labels": [
         "dependencies",
