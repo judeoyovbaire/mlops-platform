@@ -250,7 +250,7 @@ variable "helm_keda_version" {
   description = "KEDA Helm chart version"
   type        = string
   # renovate: datasource=helm depName=keda registryUrl=https://kedacore.github.io/charts
-  default = "2.21.1"
+  default = "2.21.2"
 
   validation {
     condition     = can(regex("^v?[0-9]+\\.[0-9]+\\.[0-9]+$", var.helm_keda_version))
