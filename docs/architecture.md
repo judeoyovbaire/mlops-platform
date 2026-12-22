@@ -397,7 +397,7 @@ Chart versions, from `infrastructure/terraform/helm-versions.auto.tfvars` and `e
 | Kyverno | 3.9.2 | Held below chart 3.10 (Kyverno 1.20 rejects new ClusterPolicy objects) |
 | OpenCost | 2.5.34 | |
 | KEDA | 2.21.1 | Not yet run on a cluster |
-| DCGM exporter | 4.9.0 | Defines the GPU metric names and units |
+| DCGM exporter | 4.10.0 | Defines the GPU metric names and units. 4.10 not yet run on a cluster |
 | NVIDIA device plugin | 0.20.2 | |
 | vLLM | v0.32.0 | Image tag in `examples/llm-inference` |
 
