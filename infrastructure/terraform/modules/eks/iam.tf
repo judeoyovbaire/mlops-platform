@@ -4,7 +4,7 @@
 # IRSA for EBS CSI Driver
 module "ebs_csi_irsa" {
   source  = "terraform-aws-modules/iam/aws//modules/iam-role-for-service-accounts"
-  version = "6.11.3"
+  version = "6.12.0"
 
   name                  = "${var.cluster_name}-ebs-csi"
   attach_ebs_csi_policy = true
@@ -22,7 +22,7 @@ module "ebs_csi_irsa" {
 # IRSA for Loki S3 access
 module "loki_irsa" {
   source  = "terraform-aws-modules/iam/aws//modules/iam-role-for-service-accounts"
-  version = "6.11.3"
+  version = "6.12.0"
 
   name = "${var.cluster_name}-loki"
 
@@ -85,7 +85,7 @@ resource "aws_iam_policy" "loki_s3" {
 # IRSA for Tempo S3 access
 module "tempo_irsa" {
   source  = "terraform-aws-modules/iam/aws//modules/iam-role-for-service-accounts"
-  version = "6.11.3"
+  version = "6.12.0"
 
   name = "${var.cluster_name}-tempo"
 
@@ -152,7 +152,7 @@ resource "aws_iam_policy" "tempo_s3" {
 # (scripts/weights/stage_weights.py).
 module "model_weights_irsa" {
   source  = "terraform-aws-modules/iam/aws//modules/iam-role-for-service-accounts"
-  version = "6.11.3"
+  version = "6.12.0"
 
   name = "${var.cluster_name}-model-weights"
 
