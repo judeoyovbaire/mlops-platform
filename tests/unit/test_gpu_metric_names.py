@@ -3,12 +3,13 @@ vLLM metrics that the pinned exporters publish.
 
 A rule on a metric that does not exist never fires and a panel on it stays
 empty; nothing else in CI notices. dcgm-exporter 4.9 renamed its default
-metrics and changed their units, and vLLM dropped
+metrics and changed their units, 4.10 renamed the two PCIe throughput
+series again, and vLLM dropped
 ``vllm:gpu_cache_usage_perc`` and ``vllm:time_per_output_token_seconds``, so
 both lists below belong to one version each:
 
 * ``DCGM_DEFAULT_METRICS``: the metric rows of
-  ``deployment/files/default-counters.csv`` in dcgm-exporter 4.9.0, the list
+  ``deployment/files/default-counters.csv`` in dcgm-exporter 4.10.0, the list
   the Helm chart ships (the label row ``DCGM_FI_SYSTEM_DRIVER_VERSION`` is not
   a series).
 * ``VLLM_GAUGES``, ``VLLM_COUNTERS`` and ``VLLM_HISTOGRAMS``: metrics that
@@ -29,7 +30,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
-DCGM_CHART_MINOR = "4.9."
+DCGM_CHART_MINOR = "4.10."
 DCGM_PIN_FILE = "infrastructure/terraform/environments/aws/dev/variables.tf"
 VLLM_IMAGE_TAG = "v0.32.0"
 VLLM_PIN_FILE = "examples/llm-inference/kserve-vllm.yaml"
@@ -67,8 +68,8 @@ DCGM_DEFAULT_METRICS = frozenset(
         "DCGM_FI_PROF_GR_ENGINE_UTIL_RATIO",
         "DCGM_FI_PROF_TENSOR_UTIL_RATIO",
         "DCGM_FI_PROF_DRAM_UTIL_RATIO",
-        "DCGM_FI_PROF_PCIE_TX_BYTES",
-        "DCGM_FI_PROF_PCIE_RX_BYTES",
+        "DCGM_FI_PROF_PCIE_TX_BYTES_PER_SECOND",
+        "DCGM_FI_PROF_PCIE_RX_BYTES_PER_SECOND",
     }
 )
 
@@ -165,8 +166,8 @@ def test_dcgm_metrics_are_exported_by_the_pinned_chart() -> None:
         name: sorted(paths) for name, paths in used.items() if name not in DCGM_DEFAULT_METRICS
     }
     assert not unknown, (
-        "not in dcgm-exporter 4.9.0's default metric list "
-        f"(a 4.8 name, or one that needs a custom list): {unknown}"
+        "not in dcgm-exporter 4.10.0's default metric list "
+        f"(a 4.8 or 4.9 name, or one that needs a custom list): {unknown}"
     )
 
 

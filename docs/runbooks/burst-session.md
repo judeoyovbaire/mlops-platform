@@ -305,6 +305,25 @@ applied and `llm_bench.py` running:
    the run; the cost-per-hour panel matches the spot price of the node within
    a few cents. Screenshot to `docs/evidence/` (the JDH-399 exit criterion).
 
+**dcgm-exporter 4.10 on its first GPU session.** 4.10 serves the probes from
+a separate listener (port 9401, `/healthz` and `/readyz`; `/health` on the
+metrics port is gone) and reads a chart-managed config file. The values file
+overrides none of that, so the chart defaults apply; nothing has run them
+here yet. On top of the JDH-399 checks:
+
+1. The pod becomes Ready without restarts:
+   `kubectl -n monitoring get pods -l app.kubernetes.io/name=dcgm-exporter`
+   shows `1/1` and `RESTARTS 0` after five minutes. A probe that cannot
+   reach 9401 shows up here as a restart loop.
+2. `kubectl -n monitoring describe ds dcgm-exporter` lists the liveness
+   probe on `/healthz` and the readiness probe on `/readyz`, and the image
+   tag is `4.10.0` (chart and image move together).
+3. The log line `Starting dcgm-exporter` reports `Version=4.10.0`; save it
+   with the DaemonSet listing under `docs/evidence/`.
+4. Check 3 above still returns `DCGM_FI_DEV_GPU_UTIL_RATIO` and
+   `DCGM_FI_DEV_FB_CAPACITY_BYTES` with the same labels and units (a ratio
+   between 0 and 1, bytes).
+
 **JDH-400 checks on the next GPU session** (autoscaling, first run of KEDA
 on this cluster; KEDA 2.21 lists Kubernetes 1.34 to 1.36 as tested and the
 cluster runs 1.37). Deploy only the 1.5B model, then

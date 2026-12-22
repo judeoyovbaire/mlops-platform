@@ -264,9 +264,11 @@ variable "helm_dcgm_exporter_version" {
   # 4.9 renamed the default metrics and changed their units (utilisation is a
   # 0 to 1 ratio, memory is bytes). The alerts, dashboards and the Grafana
   # Cloud allowlist use the 4.9 names; tests/unit/test_gpu_metric_names.py
-  # fails on the old ones.
+  # fails on the old ones. 4.10 moved the health probes to their own listener
+  # (port 9401, /healthz and /readyz) and renamed the two PCIe throughput
+  # series, which nothing here uses.
   # renovate: datasource=helm depName=dcgm-exporter registryUrl=https://nvidia.github.io/dcgm-exporter/helm-charts
-  default = "4.9.0"
+  default = "4.10.0"
 
   validation {
     condition     = can(regex("^v?[0-9]+\\.[0-9]+\\.[0-9]+$", var.helm_dcgm_exporter_version))

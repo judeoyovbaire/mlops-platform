@@ -1,4 +1,4 @@
-# NVIDIA DCGM Exporter Helm values (chart 4.9.x)
+# NVIDIA DCGM Exporter Helm values (chart 4.10.x)
 # DaemonSet runs on GPU nodes and exports metrics for Prometheus scraping
 
 # The Karpenter GPU pool labels its nodes node-type: gpu
