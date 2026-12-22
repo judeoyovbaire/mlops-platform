@@ -4,7 +4,7 @@ vLLM metrics that the pinned exporters publish.
 A rule on a metric that does not exist never fires and a panel on it stays
 empty; nothing else in CI notices. dcgm-exporter 4.9 renamed its default
 metrics and changed their units, 4.10 renamed the two PCIe throughput
-series again, and vLLM dropped
+series, and vLLM dropped
 ``vllm:gpu_cache_usage_perc`` and ``vllm:time_per_output_token_seconds``, so
 both lists below belong to one version each:
 

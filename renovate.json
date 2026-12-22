@@ -255,7 +255,7 @@
       "automerge": false
     },
     {
-      "description": "dcgm-exporter defines the metric names and units behind the GPU alerts and the LLM serving board (4.9.0 renamed 23 of them), and CI never runs it. Never automerge; check the series on a GPU session and raise the lists in tests/unit/test_gpu_metric_names.py with the pin.",
+      "description": "dcgm-exporter defines the metric names and units behind the GPU alerts and the LLM serving board (4.9.0 renamed 23 of them, 4.10.0 two more), and CI never runs it. Never automerge; check the series on a GPU session and raise the lists in tests/unit/test_gpu_metric_names.py with the pin.",
       "matchDatasources": [
         "helm"
       ],
