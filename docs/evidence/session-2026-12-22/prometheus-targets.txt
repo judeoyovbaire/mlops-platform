@@ -1,0 +1,34 @@
+# Prometheus, 2026-12-22T13:38:01Z, after the third deploy (alloy 1.17.0, opentelemetry-collector 0.185.0)
+$ count(up)
+   35
+$ count by (job) (up == 0)   (empty = every target up)
+$ count by (job) (up)
+  job=node-exporter 3
+  job=kubelet 9
+  job=prometheus-kube-prometheus-operator 1
+  job=kube-state-metrics 1
+  job=apiserver 2
+  job=coredns 2
+  job=prometheus-grafana 1
+  job=prometheus-kube-prometheus-alertmanager 2
+  job=prometheus-kube-prometheus-prometheus 2
+  job=opencost 1
+  job=keda-operator 1
+  job=karpenter 2
+  job=kyverno-svc-metrics 2
+  job=kyverno-background-controller-metrics 1
+  job=kyverno-reports-controller-metrics 1
+  job=alloy 4
+
+$ ALERTS{alertstate="firing"}
+  alertname=Watchdog severity=none 1
+  alertname=KubeCPUQuotaOvercommit severity=warning 1
+  alertname=KubeMemoryQuotaOvercommit severity=warning 1
+  alertname=KyvernoAuditFindings policy_name=audit-unsigned-images resource_namespace=mlops severity=info 1
+  alertname=KyvernoAuditFindings policy_name=require-mlops-labels resource_namespace=mlops severity=info 1
+  alertname=InferenceServiceNotReady job=kube-state-metrics namespace=mlops severity=warning 1
+  alertname=KubeCPUOvercommit severity=warning 1
+  alertname=KubeMemoryOvercommit severity=warning 1
+  alertname=KubePodNotReady job=kube-state-metrics namespace=mlops severity=warning 1
+  alertname=KubeDeploymentReplicasMismatch job=kube-state-metrics namespace=mlops severity=warning 1
+  alertname=KubeDeploymentRolloutStuck job=kube-state-metrics namespace=mlops severity=warning 1

@@ -1,0 +1,30 @@
+# scripts/destroy-aws.sh --force, Terraform 1.17.3. Phase and result lines from the script's output; the Terraform resource lines are left out.
+teardown start 2026-12-22T14:01:42Z
+[i] Terraform state: 204 entries
+[✓] Cluster API reachable
+Phase 1: Kubernetes Resource Cleanup
+[✓] Kubernetes cleanup complete
+Phase 2: Terraform Destroy
+module.platform.null_resource.karpenter_cleanup (local-exec): Karpenter cleanup complete
+Destroy complete! Resources: 155 destroyed.
+[✓] Terraform destroy completed successfully
+Phase 3: AWS Orphaned Resource Cleanup
+[✓]   Deleted: /aws/vpc-flow-logs/mlops-platform-dev
+[i] Checking for orphaned EC2 instances...
+[i]   No orphaned instances found
+[i] Checking for dangling network interfaces...
+[i] Checking for orphaned EBS volumes...
+[i] Checking for soft-deleted Secrets Manager entries...
+[✓] AWS cleanup complete
+Phase 4: Verification
+[✓] EKS cluster deleted
+[✓] No orphaned instance profiles
+[✓] No orphaned EC2 instances
+[✓] CloudWatch log groups deleted
+[✓] No Karpenter interruption queue or rules remain
+[✓] No cluster S3 buckets remain
+[✓] No orphaned EBS volumes
+[✓] No cluster secrets remain
+[✓] All resources cleaned up successfully!
+[✓] Destroy process complete!
+exit=0 end 2026-12-22T14:17:14Z

@@ -1,0 +1,30 @@
+Downloading botocore (16.9MiB)
+ Downloaded botocore
+Installed 22 packages in 107ms
+to continue a stopped run: the same command with --workdir <workdir> --resume
+downloading LICENSE
+downloading README.md
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+downloading config.json
+downloading generation_config.json
+downloading merges.txt
+downloading model.safetensors
+downloading tokenizer.json
+downloading tokenizer_config.json
+downloading vocab.json
+9 files, 3098971928 bytes, each checked against what the Hub publishes
+downloaded to <workdir>/qwen25-1.5b/989aa7980e4cf806f80c7fef2b1adb7bc71aa306
+uploading LICENSE
+uploading README.md
+uploading config.json
+uploading generation_config.json
+uploading merges.txt
+uploading model.safetensors
+uploading tokenizer.json
+uploading tokenizer_config.json
+uploading vocab.json
+staged at s3://mlops-platform-dev-model-weights-183590992229/models/qwen25-1.5b/989aa7980e4cf806f80c7fef2b1adb7bc71aa306/
+prefix:          models/qwen25-1.5b/989aa7980e4cf806f80c7fef2b1adb7bc71aa306
+manifest sha256: 6a3394dc35284077ba17cf427681b41c51c427195e29f4396221117403142d84
+
+[exited with code 0]

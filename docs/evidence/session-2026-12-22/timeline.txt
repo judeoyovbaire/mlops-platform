@@ -1,0 +1,32 @@
+Session 5, 2026-12-22, times UTC. Written during the session from command output and run metadata; lines marked (terminal) were read from the terminal and are in session-terminal-excerpts.txt.
+
+12:27     #261 (KEDA 2.21.2), #256 (node AMI v20261216) and #267 (dcgm-exporter 4.10.0) merged; main at 925a23a
+12:33:30  deploy dispatched: run 51058492764, main 925a23a, network_policy off
+12:37:24  stage 1 (EKS) starts
+12:53:08  stage 2 (Kubernetes) starts
+12:53:36  stage 2 FAILS: "Error locating chart" on helm_release.karpenter, GET https://public.ecr.aws/v2/karpenter/karpenter/manifests/1.15.1 answered 429 "toomanyrequests: Data limit exceeded". Stage 1 had finished: cluster ACTIVE, buckets created (terminal)
+12:53     weights staging starts from the laptop (stage_weights.py, real model, weights-staging.txt) (terminal)
+12:55:31  deploy dispatched again: run 51062841842, same commit
+12:58:54  download and verification against the Hub finished (9 files, 3,098,971,928 bytes); first object in the bucket
+13:05:37  second deploy green (stage 2 12:59:45 to 13:05:27)
+13:06     baseline: 3 nodes Ready, platform-baseline Synced/Healthy, 56 pods, none outside Running, no NodeClaim; managed node group at 1.37.3-20261216; KEDA 2.21.2 three pods Ready, external metrics API Available; dcgm-exporter 4.10.0 DaemonSet DESIRED 0 (terminal)
+13:06:44  llm-qwen-1p5b (Hub path) applied with the shared ConfigMap; pod Pending
+13:06:53  Karpenter: first g5.xlarge spot request fails, InsufficientCapacityError (UnfulfillableCapacity)
+13:17     spot placement score for g5.xlarge: 1 in all three zones; g5.2xlarge 3, g4dn.xlarge 9 (region); on-demand G quota 0; spot G quota 8 vCPU (terminal; read again into gpu-capacity.txt)
+13:20:58  staging finished (manifest.json written): "manifest sha256: 6a3394dc...142d84", equal to the digest pinned in kserve-vllm-s3.yaml
+13:26     Prometheus: 34 targets, none down; KEDA operator scraped (terminal)
+13:28     #253 (alloy chart 1.17.0, opentelemetry-collector chart 0.185.0) merged; main at 48c31c4
+13:29:09  weights-probe applied (probes/weights-probe-real-model.yaml): a CPU pod with the vllm-weights ServiceAccount and the signed weights-fetch image, against the real staged model
+13:29:20  weights-fetch starts; 13:30:08 exits 0: 9 files, 3,098,971,928 bytes verified in 48.2 s (weights-real-model-cpu-pod.txt)
+13:31:46  third deploy dispatched: run 51070241442, main 48c31c4
+13:37:19  third deploy green; Alloy (chart 1.17.0) on all three nodes, the collector (chart 0.185.0) Running
+13:38     Prometheus: 35 targets, none down; alerts and Kyverno failure breakdown (prometheus-targets.txt, kyverno-failures.txt)
+13:39     Loki (tenant mlops) is receiving lines through the new Alloy (platform-baseline.txt)
+13:44     Kyverno: verify-image-signatures Ready; the probe pod carries the verify-images annotation with "pass" (kyverno-verify-images.txt)
+13:57:53  Karpenter: last failed g5.xlarge request, the 17th in its log
+14:00     final capacity capture: score still 1 in all three zones (gpu-capacity.txt); the vLLM pod still Pending
+14:01:42  teardown starts: scripts/destroy-aws.sh --force, Terraform 1.17.3, state 204 entries
+14:09     GPU quotas read: spot G and VT 8 vCPU, on-demand G and VT 0. A request that accepts any g5 size from xlarge to 8xlarge scored 9 in eu-west-1; g5.xlarge scored 1 in every EU region asked (eu-west-1, eu-central-1, eu-north-1, eu-west-3, eu-south-2) and 9 in eu-west-2 (terminal)
+14:11:22  two quota requests filed: on-demand G and VT to 8 vCPU, spot G and VT to 32 vCPU; both CASE_OPENED (terminal)
+14:17:14  teardown done: exit 0, 155 resources destroyed, the script's verification passed (teardown.txt)
+14:17:46  sweep clean (teardown-sweep.txt)

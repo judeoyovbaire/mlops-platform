@@ -1,0 +1,40 @@
+# GPU capacity, final capture 2026-12-22T14:00:01Z, just before the teardown
+$ kubectl get events -n mlops (InsufficientCapacityError; Kubernetes combines similar events after the ninth, so the Karpenter log below has the full count)
+2026-12-22T13:06:53Z   InsufficientCapacityError   NodeClaim gpu-workloads-t5gp8 nominated for this pod failed to launch: creating instance, insufficient capacity, with fleet error(s), UnfulfillableCapacity: Unable to fulfill capacity due to your request configuration. Please adjust your request and try again. (aws-error-code=Un
+2026-12-22T13:10:13Z   InsufficientCapacityError   NodeClaim gpu-workloads-fwrc2 nominated for this pod failed to launch: creating instance, insufficient capacity, with fleet error(s), UnfulfillableCapacity: Unable to fulfill capacity due to your request configuration. Please adjust your request and try again. (aws-error-code=Un
+2026-12-22T13:13:33Z   InsufficientCapacityError   NodeClaim gpu-workloads-gnbfs nominated for this pod failed to launch: creating instance, insufficient capacity, with fleet error(s), UnfulfillableCapacity: Unable to fulfill capacity due to your request configuration. Please adjust your request and try again. (aws-error-code=Un
+2026-12-22T13:16:43Z   InsufficientCapacityError   NodeClaim gpu-workloads-82xmn nominated for this pod failed to launch: creating instance, insufficient capacity, with fleet error(s), UnfulfillableCapacity: Unable to fulfill capacity due to your request configuration. Please adjust your request and try again. (aws-error-code=Un
+2026-12-22T13:19:53Z   InsufficientCapacityError   NodeClaim gpu-workloads-vs7nq nominated for this pod failed to launch: creating instance, insufficient capacity, with fleet error(s), UnfulfillableCapacity: Unable to fulfill capacity due to your request configuration. Please adjust your request and try again. (aws-error-code=Un
+2026-12-22T13:23:03Z   InsufficientCapacityError   NodeClaim gpu-workloads-zjxhn nominated for this pod failed to launch: creating instance, insufficient capacity, with fleet error(s), UnfulfillableCapacity: Unable to fulfill capacity due to your request configuration. Please adjust your request and try again. (aws-error-code=Un
+2026-12-22T13:26:13Z   InsufficientCapacityError   NodeClaim gpu-workloads-9n796 nominated for this pod failed to launch: creating instance, insufficient capacity, with fleet error(s), UnfulfillableCapacity: Unable to fulfill capacity due to your request configuration. Please adjust your request and try again. (aws-error-code=Un
+2026-12-22T13:29:23Z   InsufficientCapacityError   NodeClaim gpu-workloads-ztkcn nominated for this pod failed to launch: creating instance, insufficient capacity, with fleet error(s), UnfulfillableCapacity: Unable to fulfill capacity due to your request configuration. Please adjust your request and try again. (aws-error-code=Un
+2026-12-22T13:32:33Z   InsufficientCapacityError   NodeClaim gpu-workloads-lb6t5 nominated for this pod failed to launch: creating instance, insufficient capacity, with fleet error(s), UnfulfillableCapacity: Unable to fulfill capacity due to your request configuration. Please adjust your request and try again. (aws-error-code=Un
+2026-12-22T13:57:53Z   InsufficientCapacityError   (combined from similar events): NodeClaim gpu-workloads-rk7pt nominated for this pod failed to launch: creating instance, insufficient capacity, with fleet error(s), UnfulfillableCapacity: Unable to fulfill capacity due to your request configuration. Please adjust your request a
+
+$ kubectl get nodeclaims
+No resources found
+
+$ kubectl get pods -n mlops
+NAME                                       READY   STATUS    RESTARTS   AGE
+llm-qwen-1p5b-predictor-6b97dd6d8d-nv6wp   0/2     Pending   0          53m
+weights-probe                              1/1     Running   0          30m
+
+$ spot placement score, g5.xlarge, per zone
+euw1-az1	1
+euw1-az2	1
+euw1-az3	1
+
+$ spot placement score by type (region)
+g5.xlarge 1
+g5.2xlarge 3
+g4dn.xlarge 9
+
+$ quotas
+All G and VT Spot Instance Requests	8.0
+Running On-Demand G and VT instances	0.0
+
+$ karpenter log, capacity errors since the first request (count, then the last three, cut at 500 characters)
+      17
+{"level":"ERROR","time":"2026-12-22T13:51:34.212Z","logger":"controller","message":"failed launching nodeclaim","commit":"2b6449d","controller":"nodeclaim.lifecycle","controllerGroup":"karpenter.sh","controllerKind":"NodeClaim","NodeClaim":{"name":"gpu-workloads-v7wzd"},"namespace":"","name":"gpu-workloads-v7wzd","reconcileID":"4b95d63e-e0a8-4ebe-9eb9-1ca58e19e32c","aws-error-code":"UnfulfillableCapacity","aws-operation-name":"CreateFleet","aws-request-id":"1090ab54-5841-47c7-9c2b-8c513445b933",
+{"level":"ERROR","time":"2026-12-22T13:54:43.863Z","logger":"controller","message":"failed launching nodeclaim","commit":"2b6449d","controller":"nodeclaim.lifecycle","controllerGroup":"karpenter.sh","controllerKind":"NodeClaim","NodeClaim":{"name":"gpu-workloads-2m9nh"},"namespace":"","name":"gpu-workloads-2m9nh","reconcileID":"03d1b94b-b926-4f6f-8791-a08546968e26","aws-error-code":"UnfulfillableCapacity","aws-operation-name":"CreateFleet","aws-request-id":"00e2a5b6-b22a-4f4f-be56-79c525e2b83e",
+{"level":"ERROR","time":"2026-12-22T13:57:53.858Z","logger":"controller","message":"failed launching nodeclaim","commit":"2b6449d","controller":"nodeclaim.lifecycle","controllerGroup":"karpenter.sh","controllerKind":"NodeClaim","NodeClaim":{"name":"gpu-workloads-rk7pt"},"namespace":"","name":"gpu-workloads-rk7pt","reconcileID":"09779ddb-dc55-44d6-be37-fb75fc89de48","aws-error-code":"UnfulfillableCapacity","aws-operation-name":"CreateFleet","aws-request-id":"0a75a093-004e-4767-b1a2-5644003a1093",
