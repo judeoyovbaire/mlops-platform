@@ -1,0 +1,11 @@
+--- run 2 apply 2026-12-23T22:01:04Z
+job.batch/llm-bench-scale-out created
+--- why is the second GPU node still here?
+kube-system aws-node-ljgs4 Pending
+kube-system ebs-csi-node-5l8z7 Pending
+kube-system eks-pod-identity-agent-zjtpg Pending
+kube-system kube-proxy-7jw7m Pending
+monitoring alloy-bdg72 Pending
+monitoring prometheus-prometheus-node-exporter-cxzpt Pending
+Error from server (NotFound): nodeclaims.karpenter.sh "gpu-workloads-fd6qf" not found
+{"budgets":[{"nodes":"10%"}],"consolidateAfter":"1m","consolidationPolicy":"WhenEmptyOrUnderutilized"}

@@ -1,0 +1,49 @@
+{
+  "model": "qwen25-1.5b",
+  "base_url": "http://llm-qwen-1p5b-predictor.mlops.svc.cluster.local",
+  "max_tokens": 256,
+  "requests_per_level": 12000,
+  "gpu": "g5.xlarge (A10G 24GB)",
+  "gpu_hourly_usd": 0.6617,
+  "date": "2026-12-23",
+  "shapes": [
+    "512:256"
+  ],
+  "ignore_eos": true,
+  "slo": {
+    "ttft_ms": 1000.0,
+    "tpot_ms": 100.0
+  },
+  "context_len": 8192,
+  "health_rtt_ms": 6.8,
+  "levels": [
+    {
+      "requests": 12000,
+      "ok": 12000,
+      "errors": 0,
+      "ttft_p50_s": 0.089,
+      "ttft_p95_s": 3.208,
+      "tpot_p50_ms": 12.5,
+      "tpot_p95_ms": 13.3,
+      "latency_p50_s": 3.325,
+      "latency_p95_s": 6.471,
+      "per_request_tokens_per_s_median": 77.0,
+      "aggregate_tokens_per_s": 3256.1,
+      "aggregate_input_tokens_per_s": 6444.5,
+      "requests_per_s": 12.719,
+      "total_output_tokens": 3072000,
+      "total_input_tokens": 6080130,
+      "mean_input_tokens": 506.7,
+      "mean_output_tokens": 256.0,
+      "wall_clock_s": 943.5,
+      "goodput_requests_per_s": 10.802,
+      "slo_attainment": 0.849,
+      "concurrency": 48,
+      "prefix_cache_hit_rate": 0.0316,
+      "input_len": 512,
+      "output_len": 256,
+      "cost_per_mtok_usd": 0.056,
+      "cost_per_mtok_blended_usd": 0.019
+    }
+  ]
+}

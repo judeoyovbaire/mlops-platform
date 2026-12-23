@@ -1,0 +1,18 @@
+2026-12-23T22:02:58Z
+--- events with times
+2026-12-23T22:01:21Z SuccessfulRescale New size: 2; reason: external metric s0-prometheus(&LabelSelector{MatchLabels:map[string]string{scaledobject.keda.sh/name: llm-qwen-1p5b,},MatchExpressions:[]LabelSelectorRequirement{},}) above target
+gpu-workloads-x8ht5 type=g5.2xlarge zone=eu-west-1b created=2026-12-23T22:01:23Z Launched=2026-12-23T22:01:25Z Registered=2026-12-23T22:01:48Z Initialized=2026-12-23T22:02:09Z Ready=2026-12-23T22:02:09Z
+g5.2xlarge	eu-west-1a	1.011000
+g5.2xlarge	eu-west-1b	0.952200
+g5.2xlarge	eu-west-1c	0.742300
+g5.xlarge	eu-west-1a	0.749300
+g5.xlarge	eu-west-1b	0.727200
+g5.xlarge	eu-west-1c	0.661700
+--- load start
+2026-12-23T22:01:10.815860666Z shape 512:256: 444 filler words = 508 prompt tokens
+2026-12-23T22:01:13.645846315Z concurrency=48: 12000 requests...
+pod/llm-qwen-1p5b-predictor-6b97dd6d8d-9xzk5 condition met
+pod/llm-qwen-1p5b-predictor-6b97dd6d8d-ht7mn condition met
+2026-12-23T22:07:39Z
+llm-qwen-1p5b-predictor-6b97dd6d8d-9xzk5 node=ip-10-0-3-211.eu-west-1.compute.internal created=2026-12-23T21:43:30Z PodReadyToStartContainers=2026-12-23T21:44:18Z Initialized=2026-12-23T21:44:18Z Ready=2026-12-23T21:51:18Z ContainersReady=2026-12-23T21:51:18Z PodScheduled=2026-12-23T21:44:18Z kserve-container:started=2026-12-23T21:49:10Z route-allowlist:started=2026-12-23T21:49:18Z
+llm-qwen-1p5b-predictor-6b97dd6d8d-ht7mn node=ip-10-0-2-240.eu-west-1.compute.internal created=2026-12-23T22:01:22Z PodReadyToStartContainers=2026-12-23T22:02:09Z Initialized=2026-12-23T22:02:09Z Ready=2026-12-23T22:07:39Z ContainersReady=2026-12-23T22:07:39Z PodScheduled=2026-12-23T22:02:09Z kserve-container:started=2026-12-23T22:06:15Z route-allowlist:started=2026-12-23T22:06:19Z

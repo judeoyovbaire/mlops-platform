@@ -1,0 +1,51 @@
+2026-12-23T22:47:59Z
+--- step 3: agent on, policyendpoints
+["--enable-ipv6=false","--enable-network-policy=true","--enable-cloudwatch-logs=false","--enable-policy-event-logs=false","--log-file=/var/log/aws-routed-eni/network-policy-agent.log","--metrics-bind-addr=:8162","--health-probe-bind-addr=:8163","--conntrack-cache-cleanup-period=300","--conntrack-cache-table-size=524288","--log-level=debug"]
+daemon set "aws-node" successfully rolled out
+argocd allow-argocd-internal-nkcjj
+argocd allow-argocd-repo-server-4t2c6
+argocd allow-argocd-server-ccp9s
+argocd default-deny-ingress-qrtj6
+keda allow-apiserver-egress-rmmr2
+keda keda-admission-webhooks-krjwd
+keda keda-operator-md4h2
+keda keda-operator-metrics-apiserver-5w9v6
+kserve allow-kserve-controller-jmgxp
+kserve allow-kserve-internal-pz2cr
+mlops allow-bench-egress-rt6lb
+mlops allow-inference-ingress-6g9l6
+mlops allow-inference-internal-wxpg6
+mlops allow-inference-metrics-from-monitoring-6zw2q
+mlops allow-weights-from-hub-gpqxb
+mlops allow-weights-from-s3-nrtfk
+mlops default-deny-egress-75mw6
+mlops default-deny-ingress-qf59p
+monitoring allow-alertmanager-z8prs
+monitoring allow-grafana-ingress-g4mwf
+monitoring allow-monitoring-egress-cnsbr
+monitoring allow-monitoring-internal-9fqfb
+monitoring allow-prometheus-operator-webhook-k4582
+monitoring allow-prometheus-scrape-7c2xf
+monitoring default-deny-egress-rz6zc
+monitoring default-deny-ingress-ghsxn
+policyendpoints:       26  networkpolicies:       26
+com.amazonaws.eu-west-1.s3	Gateway	available	False
+com.amazonaws.eu-west-1.sts	Interface	available	True
+--- step 4: restart the S3 pod under enforcement
+pod "llm-qwen-1p5b-s3-predictor-d7d8d5c69-g46mj" deleted from mlops namespace
+pod/llm-qwen-1p5b-s3-predictor-d7d8d5c69-wkr9b condition met
+2026-12-23T22:50:12Z
+pod/llm-qwen-1p5b-s3-predictor-d7d8d5c69-wkr9b
+Qwen/Qwen2.5-1.5B-Instruct at 989aa7980e4cf806f80c7fef2b1adb7bc71aa306: 9 files, 3098971928 bytes verified in 39.4 s
+init weights-fetch 2026-12-23T22:48:13Z 2026-12-23T22:48:53Z
+kserve-container started=2026-12-23T22:48:54Z
+route-allowlist started=2026-12-23T22:48:55Z
+Ready=2026-12-23T22:50:12Z
+--- from the S3 pod
+huggingface.co -> command terminated with exit code 1
+sts.eu-west-1.amazonaws.com -> sts.eu-west-1.amazonaws.com reached TLSv1.3
+s3.eu-west-1.amazonaws.com -> s3.eu-west-1.amazonaws.com reached TLSv1.3
+--- from the Hub-path pod pod/llm-qwen-1p5b-predictor-6b97dd6d8d-9xzk5
+huggingface.co -> huggingface.co reached TLSv1.3
+--- request through the S3 service after restart
+with key, sidecar :8080 /v1/chat/completions: 200

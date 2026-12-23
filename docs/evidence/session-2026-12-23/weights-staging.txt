@@ -1,0 +1,29 @@
+staging start 2026-12-23T21:24:48Z
+Downloading botocore (16.9MiB)
+ Downloaded botocore
+Installed 22 packages in 138ms
+to continue a stopped run: the same command with --workdir <session-workdir>/weights-staging --resume
+kept LICENSE (verified below)
+kept README.md (verified below)
+kept config.json (verified below)
+kept generation_config.json (verified below)
+kept merges.txt (verified below)
+kept model.safetensors (verified below)
+kept tokenizer.json (verified below)
+kept tokenizer_config.json (verified below)
+kept vocab.json (verified below)
+9 files, 3098971928 bytes, each checked against what the Hub publishes
+downloaded to <session-workdir>/weights-staging/qwen25-1.5b/989aa7980e4cf806f80c7fef2b1adb7bc71aa306
+uploading LICENSE
+uploading README.md
+uploading config.json
+uploading generation_config.json
+uploading merges.txt
+uploading model.safetensors
+uploading tokenizer.json
+uploading tokenizer_config.json
+uploading vocab.json
+staged at s3://mlops-platform-dev-model-weights-183590992229/models/qwen25-1.5b/989aa7980e4cf806f80c7fef2b1adb7bc71aa306/
+prefix:          models/qwen25-1.5b/989aa7980e4cf806f80c7fef2b1adb7bc71aa306
+manifest sha256: 6a3394dc35284077ba17cf427681b41c51c427195e29f4396221117403142d84
+staging exit=0 2026-12-23T21:43:11Z

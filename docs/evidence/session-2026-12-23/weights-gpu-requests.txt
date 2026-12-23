@@ -1,0 +1,22 @@
+=== llm-qwen-1p5b-s3 2026-12-23T21:52:49Z
+with key, sidecar :8080 /v1/chat/completions: 200
+{"id":"chatcmpl-b069515cc1774adc","object":"chat.completion","created":1798062773,"model":"qwen25-1.5b","choices":[{"index":0,"message":{"role":"assistant","content":"Hello there!","refusal":null,"annotations":null,"audio":null,"function_call":null,"reasoning":null},"logprobs":null,"finish_reason":"stop","stop_reason":null,"token_ids":null,"routed_experts":null}],"service_tier":null,"system_fingerprint":"vllm-0.32.0-28723042","usage":{"prompt_tokens":35,"total_tokens":39,"completion_tokens":4,"prompt_tokens_details":null,"completion_tokens_details":null},"prompt_logprobs":null,"prompt_token_ids":null,"prompt_text":null,"kv_transfer_params":null,"ec_transfer_params":null,"metrics":null}
+no key /v1/models: 401
+wrong path POST /tokenize: 404
+GET /health: 200
+GET /metrics: 200
+=== llm-qwen-1p5b 2026-12-23T21:52:55Z
+with key, sidecar :8080 /v1/chat/completions: 200
+{"id":"chatcmpl-a341017e313d69e3","object":"chat.completion","created":1798062777,"model":"qwen25-1.5b","choices":[{"index":0,"message":{"role":"assistant","content":"Hello there!","refusal":null,"annotations":null,"audio":null,"function_call":null,"reasoning":null},"logprobs":null,"finish_reason":"stop","stop_reason":null,"token_ids":null,"routed_experts":null}],"service_tier":null,"system_fingerprint":"vllm-0.32.0-c0e4cb8f","usage":{"prompt_tokens":35,"total_tokens":39,"completion_tokens":4,"prompt_tokens_details":null,"completion_tokens_details":null},"prompt_logprobs":null,"prompt_token_ids":null,"prompt_text":null,"kv_transfer_params":null,"ec_transfer_params":null,"metrics":null}
+no key /v1/models: 401
+wrong path POST /tokenize: 404
+GET /health: 200
+GET /metrics: 200
+--- negative: debug container from a registry that is not admitted
+
+restrict-image-registries:
+  validate-registries: 'validation error: Images must come from this repository on ghcr.io, quay.io/nginx, quay.io/brancz, or the kserve and vllm organisations on docker.io. rule validate-registries failed at path /spec/ephemeralContainers/0/image/'
+--- kserve namespace images
+docker.io/kserve/kserve-controller:v0.21.0
+kserve/kserve-controller:v0.21.0
+quay.io/brancz/kube-rbac-proxy:v0.18.0

@@ -1,0 +1,36 @@
+# Teardown sweep, 2026-12-23T23:19:15Z. Each count should be 0; the only bucket should be the state bucket; the dev state should hold no resources.
+$ aws ec2 describe-instances --filters Name=instance-state-name,Values=pending,running,stopping,stopped --query length(Reservations)
+0
+$ aws ec2 describe-nat-gateways --filter Name=state,Values=pending,available,deleting --query length(NatGateways)
+0
+$ aws ec2 describe-addresses --query length(Addresses)
+0
+$ aws elbv2 describe-load-balancers --query length(LoadBalancers)
+0
+$ aws elb describe-load-balancers --query length(LoadBalancerDescriptions)
+0
+$ aws ec2 describe-volumes --query length(Volumes)
+0
+$ aws ec2 describe-network-interfaces --query length(NetworkInterfaces)
+0
+$ aws ec2 describe-vpc-endpoints --query length(VpcEndpoints)
+0
+$ aws eks list-clusters --query length(clusters)
+0
+$ aws ec2 describe-vpcs --filters Name=is-default,Values=false --query length(Vpcs)
+0
+$ aws secretsmanager list-secrets --query length(SecretList)
+0
+$ aws logs describe-log-groups --log-group-name-prefix /aws/eks/mlops-platform-dev --query length(logGroups)
+0
+$ aws s3api list-buckets --query Buckets[].Name
+mlops-platform-tfstate-183590992229
+$ terraform state list | wc -l   (environments/aws/dev)
+       0
+$ aws s3api head-object ... terraform.tfstate.tflock   (404 = no lock object is current)
+aws: [ERROR]: An error occurred (404) when calling the HeadObject operation: Not Found
+
+$ GPU instances, any state
+i-0e706c77a55e94da9	g5.2xlarge	terminated	2026-12-23T22:34:36+00:00	User initiated (2026-12-23 22:57:12 GMT)
+i-0e0d35f3a2e06f752	g5.2xlarge	terminated	2026-12-23T22:01:25+00:00	User initiated (2026-12-23 22:29:23 GMT)
+i-0a9b72d928c8b072f	g5.xlarge	terminated	2026-12-23T21:43:34+00:00	User initiated (2026-12-23 22:57:38 GMT)

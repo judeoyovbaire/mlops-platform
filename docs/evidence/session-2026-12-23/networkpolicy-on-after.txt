@@ -1,0 +1,43 @@
+2026-12-23T22:51:33Z
+--- hub probe from S3 pod, full error
+    sock.connect(sa)
+OSError: [Errno 101] Network is unreachable
+command terminated with exit code 1
+--- step 6: bench Job through the Service (started first, runs ~30 s)
+scaledobject.keda.sh "llm-qwen-1p5b" deleted from mlops namespace
+job.batch/llm-bench-netpol created
+2026-12-23T22:52:28Z 2026-12-23T22:53:03Z s=1 f=
+{"requests": 160, "ok": 160, "errors": 0, "ttft_p50_s": 0.268, "ttft_p95_s": 0.38, "tpot_p50_ms": 9.6, "tpot_p95_ms": 10.3, "latency_p50_s": 2.709, "latency_p95
+ClusterIP=172.20.197.91
+policyendpoints lines naming that ClusterIP: 1
+--- step 5: Hub-path pod restarts under enforcement
+pod "llm-qwen-1p5b-predictor-6b97dd6d8d-9xzk5" deleted from mlops namespace
+--- step 7: control-plane calls into pods, timed
+prometheusrule.monitoring.coreos.com/s6-probe created
+
+real	0m3.254s
+prometheusrule.monitoring.coreos.com "s6-probe" deleted from monitoring namespace
+
+real	0m3.566s
+inferenceservice.serving.kserve.io/llm-probe-dry created (server dry run)
+
+real	0m3.104s
+{"kind":"APIResourceList","apiVersion":"v1","groupVersion":"external.metrics.k8s.io/v1beta1","resources":[{"name":"externalmetrics","singularName":"","namespaced":true,"kind":"ExternalMetricValueList"
+
+real	0m0.962s
+pod/llm-qwen-1p5b-predictor-6b97dd6d8d-qh85q condition met
+2026-12-23T22:54:57Z
+--- step 8: Prometheus targets
+targets down: []
+targets up: 48
+firing: ['KubeCPUOvercommit', 'KyvernoAuditFindings', 'Watchdog']
+xid series: []
+--- step 9
+platform-baseline   Synced   Healthy
+llm-bench-below-target-kmx27                 0/1   Completed   0     59m
+llm-bench-netpol-57w7x                       0/1   Completed   0     2m40s
+llm-bench-scale-in-c97g6                     0/1   Completed   0     32m
+llm-bench-scale-out-92dcl                    0/1   Completed   0     53m
+llm-bench-two-replicas-4l6jx                 0/1   Completed   0     37m
+llm-qwen-1p5b-predictor-6b97dd6d8d-qh85q     2/2   Running     0     112s
+llm-qwen-1p5b-s3-predictor-d7d8d5c69-wkr9b   2/2   Running     0     6m56s

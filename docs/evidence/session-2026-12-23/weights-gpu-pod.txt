@@ -1,0 +1,46 @@
+2026-12-23T21:51:12Z
+inferenceservice.serving.kserve.io/llm-qwen-1p5b-s3 condition met
+inferenceservice.serving.kserve.io/llm-qwen-1p5b condition met
+NAME               URL                                                   READY   PREV   LATEST   PREVROLLEDOUTREVISION   LATESTREADYREVISION   AGE
+llm-qwen-1p5b      http://llm-qwen-1p5b-mlops.inference.mlops.local      True                                                                  8m43s
+llm-qwen-1p5b-s3   http://llm-qwen-1p5b-s3-mlops.inference.mlops.local   True                                                                  8m31s
+=== llm-qwen-1p5b-s3 pod/llm-qwen-1p5b-s3-predictor-d7d8d5c69-bkm26
+PodReadyToStartContainers=2026-12-23T21:44:33Z
+Initialized=2026-12-23T21:45:21Z
+Ready=2026-12-23T21:52:03Z
+ContainersReady=2026-12-23T21:52:03Z
+PodScheduled=2026-12-23T21:44:33Z
+init weights-fetch 2026-12-23T21:44:39Z 2026-12-23T21:45:19Z exit=0
+kserve-container started=2026-12-23T21:50:05Z ready=true restarts=0
+route-allowlist started=2026-12-23T21:50:09Z ready=true restarts=0
+=== llm-qwen-1p5b pod/llm-qwen-1p5b-predictor-6b97dd6d8d-9xzk5
+PodReadyToStartContainers=2026-12-23T21:44:18Z
+Initialized=2026-12-23T21:44:18Z
+Ready=2026-12-23T21:51:18Z
+ContainersReady=2026-12-23T21:51:18Z
+PodScheduled=2026-12-23T21:44:18Z
+kserve-container started=2026-12-23T21:49:10Z ready=true restarts=0
+route-allowlist started=2026-12-23T21:49:18Z ready=true restarts=0
+--- weights-fetch log
+verified LICENSE (11343 bytes)
+verified README.md (4917 bytes)
+verified config.json (660 bytes)
+verified generation_config.json (242 bytes)
+verified merges.txt (1671839 bytes)
+verified model.safetensors (3087467144 bytes)
+verified tokenizer.json (7031645 bytes)
+verified tokenizer_config.json (7305 bytes)
+verified vocab.json (2776833 bytes)
+Qwen/Qwen2.5-1.5B-Instruct at 989aa7980e4cf806f80c7fef2b1adb7bc71aa306: 9 files, 3098971928 bytes verified in 39.9 s
+--- init image (digest), annotations
+ghcr.io/judeoyovbaire/mlops-platform/weights-fetch:730ba66@sha256:abf290efb78c960f1a67f3df3ace4baee5a03c02993c0ac0366d0a2fb42e11a3
+{"ghcr.io/judeoyovbaire/mlops-platform/weights-fetch@sha256:abf290efb78c960f1a67f3df3ace4baee5a03c02993c0ac0366d0a2fb42e11a3":"pass"}
+--- deployment generation
+NAME                         GEN   OBS   READY
+llm-qwen-1p5b-predictor      1     1     1
+llm-qwen-1p5b-s3-predictor   1     1     1
+--- env in kserve-container (names only)
+HF_HUB_OFFLINE
+HF_HUB_OFFLINE=1
+--- one request through the sidecar
+Error from server (Forbidden): pods "curl-s3" is forbidden: [minimum memory usage per Container is 64Mi, but request is 32Mi, minimum memory usage per Pod is 64Mi, but request is 32Mi]

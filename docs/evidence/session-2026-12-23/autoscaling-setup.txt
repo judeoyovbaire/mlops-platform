@@ -1,0 +1,26 @@
+2026-12-23T21:54:51Z
+--- KEDA health
+NAME                                              READY   STATUS    RESTARTS      AGE
+keda-admission-webhooks-655f77855f-kqhgj          1/1     Running   0             14m
+keda-operator-5fbfd9cd7f-562ks                    1/1     Running   1 (14m ago)   14m
+keda-operator-metrics-apiserver-85ffbc578-5szkf   1/1     Running   0             14m
+NAME                              SERVICE                                AVAILABLE   AGE
+v1beta1.external.metrics.k8s.io   keda/keda-operator-metrics-apiserver   True        14m
+--- hpa before
+No resources found in mlops namespace.
+scaledobject.keda.sh/llm-qwen-1p5b created
+NAME                                 SCALETARGETKIND      SCALETARGETNAME           MIN   MAX   READY   ACTIVE    FALLBACK   PAUSED   TRIGGERS     AUTHENTICATIONS   AGE
+scaledobject.keda.sh/llm-qwen-1p5b   apps/v1.Deployment   llm-qwen-1p5b-predictor   1     2     True    Unknown   Unknown    False    prometheus                     27s
+
+NAME                                                         REFERENCE                            TARGETS      MINPODS   MAXPODS   REPLICAS   AGE
+horizontalpodautoscaler.autoscaling/keda-hpa-llm-qwen-1p5b   Deployment/llm-qwen-1p5b-predictor   0/24 (avg)   1         2         1          26s
+--- signed bench image policy
+verify-image-signatures 13m Ready
+--- run 1 apply 2026-12-23T21:55:33Z
+job.batch/llm-bench-below-target created
+ghcr.io/judeoyovbaire/mlops-platform/llm-bench:bd714ef@sha256:eb45c3f91212dbc804e0d102d745576c09891847295f67feca70bc88bf3f0951
+NAME                                       READY   STATUS    RESTARTS   AGE
+llm-bench-below-target-kmx27               1/1     Running   0          23s
+llm-qwen-1p5b-predictor-6b97dd6d8d-9xzk5   2/2     Running   0          12m
+gpu-workloads-fd6qf   g5.xlarge   spot   eu-west-1c   ip-10-0-3-128.eu-west-1.compute.internal   True   12m
+gpu-workloads-fgkgl   g5.xlarge   spot   eu-west-1c   ip-10-0-3-211.eu-west-1.compute.internal   True   12m

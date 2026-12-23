@@ -1,0 +1,58 @@
+--- run 3 apply 2026-12-23T22:17:18Z
+job.batch/llm-bench-two-replicas created
+--- before failure 22:18:07
+scaledobject.keda.sh/llm-qwen-1p5b   apps/v1.Deployment   llm-qwen-1p5b-predictor   1     2     True   True   Unknown   False   prometheus         23m
+horizontalpodautoscaler.autoscaling/keda-hpa-llm-qwen-1p5b   Deployment/llm-qwen-1p5b-predictor   22500m/24 (avg)   1     2     2     23m
+errors before:
+[('', '0')]
+running per pod:
+[('llm-qwen-1p5b-predictor-6b97dd6d8d-9xzk5', '20'), ('llm-qwen-1p5b-predictor-6b97dd6d8d-ht7mn', '23')]
+--- patch trigger to dead port 22:18:13
+scaledobject.keda.sh/llm-qwen-1p5b patched
+22:18:30 ready=True active=True fallback=False replicas=2/2 hpa=<unknown>/24 (avg)
+22:18:49 ready=True active=True fallback=False replicas=2/2 hpa=<unknown>/24 (avg)
+22:19:08 ready=True active=False fallback=False replicas=2/2 hpa=<unknown>/24 (avg)
+22:19:27 ready=True active=True fallback=True replicas=2/2 hpa=24/24 (avg)
+22:19:50 ready=True active=True fallback=True replicas=2/2 hpa=24/24 (avg)
+22:20:21 ready=True active=True fallback=True replicas=2/2 hpa=24/24 (avg)
+22:20:41 ready=True active=True fallback=True replicas=2/2 hpa=24/24 (avg)
+22:21:00 ready=True active=True fallback=True replicas=2/2 hpa=24/24 (avg)
+errors during:
+[('', '2')]
+  Conditions:
+    Message:  ScaledObject is defined correctly and is ready for scaling
+    Reason:   ScaledObjectReady
+    Status:   True
+    Type:     Ready
+    Message:  Scaling is performed because triggers are active
+    Reason:   ScalerActive
+    Status:   True
+    Type:     Active
+    Message:  At least one trigger is falling back on this scaled object
+    Reason:   FallbackExists
+    Status:   True
+    Type:     Fallback
+    Status:   False
+    Type:     Paused
+    Message:  HPA is actively scaling
+    Reason:   HPAActive
+    Status:   True
+    Type:     HPAActive
+  External Metric Names:
+    s0-prometheus
+  Health:
+    s0-prometheus:
+      Number Of Failures:  10
+      Status:              Failing
+  Hpa Name:                keda-hpa-llm-qwen-1p5b
+  Last Active Time:        2026-12-23T22:20:45Z
+  Original Replica Count:  1
+  Scale Target GVKR:
+    Group:            apps
+--- put it back 22:21:08
+scaledobject.keda.sh/llm-qwen-1p5b configured
+scaledobject.keda.sh/llm-qwen-1p5b   apps/v1.Deployment   llm-qwen-1p5b-predictor   1     2     True   True   False   False   prometheus         26m
+horizontalpodautoscaler.autoscaling/keda-hpa-llm-qwen-1p5b   Deployment/llm-qwen-1p5b-predictor   21500m/24 (avg)   1     2     2     26m
+errors after:
+[('', '0')]
+2026-12-23T22:21:53Z
