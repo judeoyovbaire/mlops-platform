@@ -18,8 +18,9 @@ them as they were.
 | Monthly budget | `mlops-platform-gpu-monthly`, 110 USD, email at 50% and 100% of actual spend |
 | Idle guard | `mlops-platform-idle-guard-daily`, 3 USD per day, email at 100% of actual spend. Idle days cost cents (S3 state, KMS), so it only fires when something was left running. |
 | Cost Anomaly Detection | Default services monitor, daily subscription |
-| Karpenter GPU pool | g5.xlarge only; `limits`: 2 GPUs, 16 vCPU, 80Gi; spot only; `consolidationPolicy: WhenEmptyOrUnderutilized` after 1 minute; `expireAfter: 4h` |
-| Spot quota | All G and VT Spot Instance Requests: 8 vCPU, which is two g5.xlarge. The pool was restricted to that size on 2026-11-29 after EC2 picked a g5.2xlarge, which used the whole quota and left the second GPU pod without a node. |
+| Karpenter GPU pool | g5.xlarge, g5.2xlarge and g5.4xlarge (one A10G each); `limits`: 2 GPUs, 32 vCPU, 128Gi; spot only; `consolidationPolicy: WhenEmptyOrUnderutilized` after 1 minute; `expireAfter: 4h` |
+| Spot quota | All G and VT Spot Instance Requests: 32 vCPU since 2026-12-23, which is two g5.4xlarge. It was 8 vCPU before, and the pool was g5.xlarge only from 2026-11-29, after EC2 picked a g5.2xlarge that used the whole quota and left the second GPU pod without a node. With one type the pool got no node at all on 2026-12-08 and 2026-12-22; on 12-08 the larger sizes scored 1 as well, on 12-22 a request that accepted them scored 9. |
+| GPU node price | Spot, eu-west-1, 2026-12-23: g5.xlarge 0.66 to 0.75 USD per hour, g5.2xlarge 0.74 to 1.01, g5.4xlarge 1.10 to 1.13. EC2 picks the size, so two GPU nodes can cost about 2.27 USD per hour, against 1.50 for two g5.xlarge. |
 
 The budgets and the anomaly monitor were created by hand, outside Terraform,
 and survive teardown. They run on billing data that lags by hours, so they are
@@ -58,13 +59,19 @@ under 4 hours, and treat the teardown as the real stop.
    ```bash
    AWS_PROFILE=mlops ./scripts/check-gpu-capacity.sh
    ```
-   It exits non-zero under a score of 5 for two g5.xlarge in eu-west-1. A
-   score of 1 or 2 is a clear no: on 2026-12-08 and 2026-12-22 it was 1 in
-   all three zones, the cluster ran for well over an hour each time and no
-   GPU node came. From 3 up to the threshold is a judgement: the threshold
-   is a first guess, no session that got nodes has recorded its score, and
-   AWS says a score for a single instance type reads low. Keep the output
-   with the session's evidence either way. Both failed sessions were in the
+   It exits non-zero under a score of 5 for two nodes of the pool's three
+   types (g5.xlarge, g5.2xlarge, g5.4xlarge) in eu-west-1. A score of 1 or 2
+   is a clear no: on 2026-12-08 and 2026-12-22 it was 1 in all three zones
+   for g5.xlarge, then the pool's only type, the cluster ran for well over
+   an hour each time and no GPU node came. From 3 up to the threshold is a
+   judgement: the threshold is a first guess, and no session that got nodes
+   has recorded its score. The score is for the set, not for a size: on
+   2026-12-23 the set scored 9 because g5.4xlarge did, while g5.xlarge alone
+   still scored 1, so expect the larger, dearer nodes when the smaller ones
+   are short (`--instance-types g5.xlarge` scores one size). Note which
+   instance type each GPU node is and its spot price, and use that price for
+   the benchmark's cost per token. Keep the output with the session's
+   evidence either way. Both failed sessions were in the
    afternoon; the one session with g5 nodes, 2026-11-29, got them at 05:03
    UTC. The deploy can also run the check itself and stop before
    Terraform (`-f gpu_capacity_check=true`), once the deploy role has
@@ -302,8 +309,8 @@ applied and `llm_bench.py` running:
 1. `kubectl -n monitoring get ds dcgm-exporter`: DESIRED equals the number of
    GPU nodes (it was 0 with the old nodeAffinity) and the pod is Ready (its
    log shows the GPU; the pod has no GPU request and relies on the AMI's
-   NVIDIA runtime). The node is still a g5.xlarge: the exporter adds 100m of
-   CPU requests next to the vLLM pod's 3.05.
+   NVIDIA runtime). The pods still fit the smallest pool size (g5.xlarge, 4 vCPU):
+   the exporter adds 100m of CPU requests next to the vLLM pod's 3.05.
 2. Prometheus targets: `serviceMonitor/monitoring/dcgm-exporter`,
    `scrapeConfig/monitoring/vllm-inference` and
    `serviceMonitor/monitoring/karpenter` are UP (the vLLM target exists
@@ -390,7 +397,7 @@ cluster runs 1.37). Deploy only the 1.5B model, then
 5. Scale-in: start run 4 (16 clients) right after run 3. The HPA goes back
    to 1 about five minutes later while run 4 is still sending, the second
    node leaves within about a minute, and run 4's failure count shows what
-   was cut off on the removed pod. Cost: one more g5.xlarge at the spot price
+   was cut off on the removed pod. Cost: one more GPU node at its spot price
    for the minutes the second replica existed.
 6. Failure path, under load at two replicas: point the trigger at a dead
    port for about two minutes, which leaves Prometheus and the board up
