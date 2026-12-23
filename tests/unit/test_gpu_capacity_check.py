@@ -2,9 +2,9 @@
 and must never report capacity it did not see.
 
 The script reads the spot placement score before a session is dispatched. A
-score for another instance type, or for fewer nodes than the session needs,
-would say "go" about capacity the Karpenter pool cannot use. The behaviour
-tests run the script against a stub ``aws`` on PATH.
+score for instance types the pool does not allow, or for fewer nodes than the
+session needs, would say "go" about capacity the Karpenter pool cannot use.
+The behaviour tests run the script against a stub ``aws`` on PATH.
 """
 
 import os
@@ -23,6 +23,7 @@ BOOTSTRAP = REPO_ROOT / "infrastructure/terraform/bootstrap/aws/main.tf"
 
 STUB_AWS = """#!/bin/bash
 # Stands in for the AWS CLI: the region score, or the per-zone rows.
+[ -n "$STUB_ARGS_FILE" ] && printf '%s\\n' "$@" > "$STUB_ARGS_FILE"
 [ -n "$STUB_FAIL" ] && { echo "An error occurred (UnauthorizedOperation)" >&2; exit 254; }
 case " $* " in
   *" --single-availability-zone "*)
@@ -71,15 +72,37 @@ def test_script_is_executable() -> None:
     assert os.access(SCRIPT, os.X_OK)
 
 
-def test_default_instance_type_is_the_only_one_the_pool_allows() -> None:
+def _pool_types() -> set[str]:
     pool = _gpu_pool()
     families = _requirement(pool, "karpenter.k8s.aws/instance-family")
     sizes = _requirement(pool, "karpenter.k8s.aws/instance-size")
-    allowed = {f"{family}.{size}" for family in families for size in sizes}
-    assert allowed == {_default("GPU_INSTANCE_TYPE")}, (
-        f"the pool allows {sorted(allowed)}; the script asks about "
-        f"{_default('GPU_INSTANCE_TYPE')}. Pass every allowed type, or change the default."
+    return {f"{family}.{size}" for family in families for size in sizes}
+
+
+def test_default_instance_types_are_exactly_what_the_pool_allows() -> None:
+    asked = _default("GPU_INSTANCE_TYPES").split(",")
+    assert len(asked) == len(set(asked)), f"a type is listed twice: {asked}"
+    assert set(asked) == _pool_types(), (
+        f"the pool allows {sorted(_pool_types())}; the script asks about {sorted(asked)}. "
+        "A score for a different set says nothing about what Karpenter can launch."
     )
+
+
+def test_two_of_the_largest_pool_type_fit_the_pool_limits_and_the_spot_quota() -> None:
+    """Sizes are 4 vCPU and 16 GiB per 'xlarge' step; the spot quota is 32 vCPU."""
+    pool = _gpu_pool()
+    steps = {"xlarge": 1, "2xlarge": 2, "4xlarge": 4}
+    sizes = _requirement(pool, "karpenter.k8s.aws/instance-size")
+    assert set(sizes) <= set(steps), f"unknown size in {sizes}: add it here with its vCPUs"
+    largest = max(steps[size] for size in sizes)
+    gpus = int(re.search(r'nvidia\.com/gpu: "(\d+)"', pool).group(1))  # type: ignore[union-attr]
+    cpu = int(re.search(r'(?m)^\s+cpu: "(\d+)"', pool).group(1))  # type: ignore[union-attr]
+    memory = int(re.search(r"(?m)^\s+memory: (\d+)Gi", pool).group(1))  # type: ignore[union-attr]
+    assert cpu == gpus * largest * 4, "cpu limit is not the node limit times the largest size"
+    assert memory == gpus * largest * 16, (
+        "memory limit is not the node limit times the largest size"
+    )
+    assert cpu <= 32, "more vCPUs than the G and VT spot quota (32)"
 
 
 def test_default_count_is_the_pool_gpu_limit() -> None:
@@ -90,6 +113,46 @@ def test_default_count_is_the_pool_gpu_limit() -> None:
 
 def test_pool_is_spot_only_so_the_spot_score_is_the_right_question() -> None:
     assert _requirement(_gpu_pool(), "karpenter.sh/capacity-type") == ["spot"]
+
+
+def test_each_instance_type_is_passed_as_its_own_argument(tmp_path: Path) -> None:
+    """One string holding three types is rejected by the API as an invalid type."""
+    args_file = tmp_path / "args"
+    result = _run(tmp_path, STUB_SCORE="9", STUB_ARGS_FILE=str(args_file))
+    assert result.returncode == 0, result.stderr
+    args = args_file.read_text().splitlines()
+    start = args.index("--instance-types") + 1
+    assert args[start : start + 3] == ["g5.xlarge", "g5.2xlarge", "g5.4xlarge"]
+    assert args[start + 3].startswith("--")
+    assert "2 of [g5.xlarge g5.2xlarge g5.4xlarge]" in result.stdout
+
+
+def test_instance_types_can_be_narrowed(tmp_path: Path) -> None:
+    args_file = tmp_path / "args"
+    result = _run(
+        tmp_path, "--instance-types", "g5.xlarge", STUB_SCORE="9", STUB_ARGS_FILE=str(args_file)
+    )
+    assert result.returncode == 0, result.stderr
+    args = args_file.read_text().splitlines()
+    start = args.index("--instance-types") + 1
+    assert args[start] == "g5.xlarge"
+    assert args[start + 1].startswith("--")
+
+
+def test_each_call_attempt_is_bounded_by_timeouts(tmp_path: Path) -> None:
+    args_file = tmp_path / "args"
+    result = _run(tmp_path, STUB_SCORE="9", STUB_ARGS_FILE=str(args_file))
+    assert result.returncode == 0, result.stderr
+    args = args_file.read_text().splitlines()
+    for flag in ("--cli-connect-timeout", "--cli-read-timeout"):
+        seconds = int(args[args.index(flag) + 1])
+        assert 1 <= seconds <= 60, f"{flag} is {seconds} s"
+
+
+def test_the_old_single_type_variable_is_refused_not_ignored(tmp_path: Path) -> None:
+    result = _run(tmp_path, STUB_SCORE="9", GPU_INSTANCE_TYPE="g5.xlarge")
+    assert result.returncode == 2
+    assert "GPU_INSTANCE_TYPES" in result.stderr
 
 
 def test_low_score_is_exit_1(tmp_path: Path) -> None:
@@ -131,6 +194,17 @@ def test_threshold_from_the_environment_is_read_in_base_10(tmp_path: Path) -> No
         ("--min-score", "11"),
         ("--min-score", "18446744073709551617"),
         ("--count", "0"),
+        ("--instance-types",),
+        ("--instance-types", ""),
+        ("--instance-types", "g5.xlarge g5.2xlarge"),
+        ("--instance-types", "g5.xlarge,,g5.2xlarge"),
+        ("--instance-types", "g5.xlarge,"),
+        ("--instance-types", ",g5.xlarge"),
+        ("--instance-types", "-g5.xlarge"),
+        ("--instance-types", "g5.xlarge\ng4dn.xlarge"),
+        ("--instance-types", "g5.xlarge,g5.xlarge"),
+        ("--instance-types", "--count"),
+        ("--instance-type", "g5.xlarge"),
     ],
 )
 def test_usage_errors_are_exit_2_not_a_capacity_answer(

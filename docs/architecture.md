@@ -34,7 +34,7 @@ flowchart TB
                 ESO[External Secrets]
             end
             Baseline["Baseline: Kyverno policies, NetworkPolicies,<br/>quotas, PDBs, scrape configs, alerts, dashboards"]
-            subgraph GPU["Karpenter GPU pool (g5.xlarge spot)"]
+            subgraph GPU["Karpenter GPU pool (g5 spot, one A10G per node)"]
                 VLLM["vLLM InferenceService<br/>nginx route allowlist + vLLM"]
                 DCGM[DCGM exporter]
             end
@@ -103,7 +103,7 @@ Karpenter provisions nodes for pending pods and removes them when they empty.
 
 | NodePool | Instance types | Capacity | Taints |
 |----------|---------------|----------|--------|
-| `gpu-workloads` | g5.xlarge only (expireAfter 4h, limit 2 GPUs) | spot only | `nvidia.com/gpu=true:NoSchedule` |
+| `gpu-workloads` | g5.xlarge, g5.2xlarge, g5.4xlarge, one A10G each (expireAfter 4h, limit 2 GPUs) | spot only | `nvidia.com/gpu=true:NoSchedule` |
 | `general-workloads` | m, c, r (large to 2xlarge) | on-demand and spot | none |
 
 Spot interruption, rebalance and instance state-change events reach Karpenter through an SQS queue filled by EventBridge rules (`modules/eks/karpenter.tf`).

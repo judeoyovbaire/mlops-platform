@@ -76,7 +76,7 @@ Verify:
 aws ec2 describe-instance-type-offerings \
   --region eu-west-1 \
   --location-type availability-zone \
-  --filters "Name=instance-type,Values=g5.xlarge" \
+  --filters "Name=instance-type,Values=g5.xlarge,g5.2xlarge,g5.4xlarge" \
   --query "InstanceTypeOfferings[].Location"
 ```
 
@@ -86,7 +86,8 @@ aws ec2 describe-instance-type-offerings \
 
 The `gpu-workloads` pool is g5-only and spot-only (vLLM crashes on T4, see `modules/aws-platform/karpenter.tf`). Check these first:
 
-- **Spot G quota.** `All G and VT Spot Instance Requests` must be at least 4 vCPUs (8 to run both vLLM configurations at once). Fresh accounts have 0. Check it in Service Quotas.
+- **Spot G quota.** `All G and VT Spot Instance Requests` must cover the nodes EC2 picks: the pool allows g5.xlarge, g5.2xlarge and g5.4xlarge (4, 8 and 16 vCPUs), so two GPU nodes can need 32 vCPUs. Fresh accounts have 0. Check it in Service Quotas.
+- **Spot placement score.** `./scripts/check-gpu-capacity.sh` reads it for the pool's types; a score of 1 or 2 means no capacity now, whatever the quota.
 - **EC2 Spot service-linked role.** It must exist in the account; the bootstrap stack creates it (`aws_iam_service_linked_role.spot` in `bootstrap/aws/main.tf`).
 
 If SPOT instances still aren't available:
@@ -94,7 +95,7 @@ If SPOT instances still aren't available:
 1. **Check SPOT pricing and availability:**
    ```bash
    aws ec2 describe-spot-price-history \
-     --instance-types g5.xlarge \
+     --instance-types g5.xlarge g5.2xlarge g5.4xlarge \
      --product-descriptions "Linux/UNIX" \
      --start-time $(date -u +%Y-%m-%dT%H:%M:%SZ) \
      --region eu-west-1

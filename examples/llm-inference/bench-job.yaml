@@ -29,8 +29,14 @@
 # A Job cannot be edited once created: delete it before running it again.
 # A Job deleted or stopped by its one-hour deadline leaves no log: the pod
 # goes with it, and the harness writes its report only when a level ends.
-# Set GPU_HOURLY_USD to the spot price on the day (board, "g5.xlarge spot
-# price by zone"). Nothing here has run on a cluster yet.
+# Set GPU_HOURLY_USD to the spot price on the day of the instance type the
+# model's node is (the pool allows g5.xlarge, g5.2xlarge and g5.4xlarge; the
+# board's "g5.xlarge spot price by zone" panel covers only the first; the
+# same board's "GPU nodes, cost per hour" panel is the total for the running
+# GPU nodes at their own types' prices, so with one replica it is that
+# node's price). The report's gpu field defaults to g5.xlarge: add --gpu to
+# the commands below if the node is another size. Nothing here has run on a
+# cluster yet.
 ---
 # Run 1: 16 clients, under the autoscaling target of 24 per replica. Stays at
 # one replica. About 5 minutes at the measured 5.7 requests per second.
