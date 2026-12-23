@@ -129,7 +129,22 @@ model went with it; the bucket is per-session.
 
 ## Cost
 
-Not known yet. Cost Explorer lags by hours; read it on 2026-12-23 and add
-the figure and the usage-type breakdown here, as `cost-by-usage-type.txt`.
-No GPU instance ran, so the session is the cluster baseline for about 1 h
-40 min plus the NAT traffic of three deploys.
+**0.96 USD** for the session, out of 1.00 USD billed to the account for
+2026-12-22 (Cost Explorer, unblended, read 2026-12-23 19:24 UTC, still marked
+estimated). The other 0.035 USD is the KMS key that outlives sessions. No
+GPU instance was launched.
+
+| Item | Usage billed | USD | Share |
+|---|---|---|---|
+| t3.large nodes | 4.00 h | 0.365 | 38 % |
+| NAT gateway, data | 4.54 GB | 0.218 | 23 % |
+| EKS control plane | 1.44 h | 0.144 | 15 % |
+| NAT gateway, hours | 3 h (part hours count whole) | 0.144 | 15 % |
+| Data transfer between zones | 5.75 GB | 0.057 | 6 % |
+| EBS volumes and public addresses | | 0.029 | 3 % |
+| S3 requests and storage | | 0.004 | under 1 % |
+
+The NAT gateway is over a third of the bill (0.36 USD), in a session with
+three deploy runs, one of which failed in stage 2, and no GPU workload. Its
+traffic was not captured this time, so what the 4.54 GB was is not known. The
+whole breakdown by usage type is in `cost-by-usage-type.txt`.
