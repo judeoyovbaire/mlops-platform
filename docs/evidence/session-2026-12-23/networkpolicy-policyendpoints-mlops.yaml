@@ -1,0 +1,600 @@
+apiVersion: v1
+items:
+- apiVersion: networking.k8s.aws/v1alpha1
+  kind: PolicyEndpoint
+  metadata:
+    annotations:
+      networking.k8s.aws/last-change-trigger-time: "2026-12-23T22:48:14.686201969Z"
+    creationTimestamp: "2026-12-23T22:46:00Z"
+    generateName: allow-bench-egress-
+    generation: 3
+    name: allow-bench-egress-rt6lb
+    namespace: mlops
+    ownerReferences:
+    - apiVersion: networking.k8s.io/v1
+      blockOwnerDeletion: true
+      controller: true
+      kind: NetworkPolicy
+      name: allow-bench-egress
+      uid: 07d0d16d-1239-41b0-814f-580f276274ac
+    resourceVersion: "40987"
+    uid: c4226492-0a2d-47e3-9a5f-86731536acc5
+  spec:
+    egress:
+    - cidr: 10.0.3.36
+      ports:
+      - port: 8080
+        protocol: TCP
+    - cidr: 172.20.197.91
+      ports:
+      - port: 80
+        protocol: TCP
+    - cidr: 172.20.245.146
+      ports:
+      - port: 80
+        protocol: TCP
+    - cidr: 10.0.2.49
+      ports:
+      - port: 8080
+        protocol: TCP
+    podIsolation:
+    - Egress
+    podSelector:
+      matchLabels:
+        mlops.io/role: llm-bench
+    policyRef:
+      name: allow-bench-egress
+      namespace: mlops
+- apiVersion: networking.k8s.aws/v1alpha1
+  kind: PolicyEndpoint
+  metadata:
+    annotations:
+      networking.k8s.aws/last-change-trigger-time: "2026-12-23T22:48:14.687355598Z"
+    creationTimestamp: "2026-12-23T22:46:00Z"
+    generateName: allow-inference-ingress-
+    generation: 3
+    name: allow-inference-ingress-6g9l6
+    namespace: mlops
+    ownerReferences:
+    - apiVersion: networking.k8s.io/v1
+      blockOwnerDeletion: true
+      controller: true
+      kind: NetworkPolicy
+      name: allow-inference-ingress
+      uid: 0c1ab312-a82c-463d-9720-8d33747fe355
+    resourceVersion: "40988"
+    uid: 86909b3e-9a51-49c5-a98a-ed6b7e699be3
+  spec:
+    ingress:
+    - cidr: 10.0.3.172
+      ports:
+      - port: 8080
+        protocol: TCP
+      - port: 8012
+        protocol: TCP
+      - port: 80
+        protocol: TCP
+    - cidr: 10.0.1.112
+      ports:
+      - port: 8080
+        protocol: TCP
+      - port: 8012
+        protocol: TCP
+      - port: 80
+        protocol: TCP
+    - cidr: 10.0.3.98
+      ports:
+      - port: 8080
+        protocol: TCP
+      - port: 8012
+        protocol: TCP
+      - port: 80
+        protocol: TCP
+    - cidr: 10.0.2.146
+      ports:
+      - port: 8080
+        protocol: TCP
+      - port: 8012
+        protocol: TCP
+      - port: 80
+        protocol: TCP
+    - cidr: 10.0.1.114
+      ports:
+      - port: 8080
+        protocol: TCP
+      - port: 8012
+        protocol: TCP
+      - port: 80
+        protocol: TCP
+    - cidr: 10.0.3.211
+      ports:
+      - port: 8080
+        protocol: TCP
+      - port: 8012
+        protocol: TCP
+      - port: 80
+        protocol: TCP
+    - cidr: 10.0.2.177
+      ports:
+      - port: 8080
+        protocol: TCP
+      - port: 8012
+        protocol: TCP
+      - port: 80
+        protocol: TCP
+    - cidr: 10.0.1.113
+      ports:
+      - port: 8080
+        protocol: TCP
+      - port: 8012
+        protocol: TCP
+      - port: 80
+        protocol: TCP
+    - cidr: 10.0.3.97
+      ports:
+      - port: 8080
+        protocol: TCP
+      - port: 8012
+        protocol: TCP
+      - port: 80
+        protocol: TCP
+    - cidr: 10.0.3.96
+      ports:
+      - port: 8080
+        protocol: TCP
+      - port: 8012
+        protocol: TCP
+      - port: 80
+        protocol: TCP
+    - cidr: 10.0.1.183
+      ports:
+      - port: 8080
+        protocol: TCP
+      - port: 8012
+        protocol: TCP
+      - port: 80
+        protocol: TCP
+    - cidr: 10.0.2.178
+      ports:
+      - port: 8080
+        protocol: TCP
+      - port: 8012
+        protocol: TCP
+      - port: 80
+        protocol: TCP
+    - cidr: 10.0.2.80
+      ports:
+      - port: 8080
+        protocol: TCP
+      - port: 8012
+        protocol: TCP
+      - port: 80
+        protocol: TCP
+    - cidr: 10.0.2.22
+      ports:
+      - port: 8080
+        protocol: TCP
+      - port: 8012
+        protocol: TCP
+      - port: 80
+        protocol: TCP
+    - cidr: 10.0.3.32
+      ports:
+      - port: 8080
+        protocol: TCP
+      - port: 8012
+        protocol: TCP
+      - port: 80
+        protocol: TCP
+    - cidr: 10.0.2.176
+      ports:
+      - port: 8080
+        protocol: TCP
+      - port: 8012
+        protocol: TCP
+      - port: 80
+        protocol: TCP
+    - cidr: 10.0.3.34
+      ports:
+      - port: 8080
+        protocol: TCP
+      - port: 8012
+        protocol: TCP
+      - port: 80
+        protocol: TCP
+    - cidr: 10.0.2.82
+      ports:
+      - port: 8080
+        protocol: TCP
+      - port: 8012
+        protocol: TCP
+      - port: 80
+        protocol: TCP
+    podIsolation:
+    - Ingress
+    podSelector:
+      matchExpressions:
+      - key: serving.kserve.io/inferenceservice
+        operator: Exists
+    podSelectorEndpoints:
+    - hostIP: 10.0.3.211
+      name: llm-qwen-1p5b-predictor-6b97dd6d8d-9xzk5
+      namespace: mlops
+      podIP: 10.0.3.36
+    - hostIP: 10.0.2.146
+      name: llm-qwen-1p5b-s3-predictor-d7d8d5c69-wkr9b
+      namespace: mlops
+      podIP: 10.0.2.49
+    policyRef:
+      name: allow-inference-ingress
+      namespace: mlops
+- apiVersion: networking.k8s.aws/v1alpha1
+  kind: PolicyEndpoint
+  metadata:
+    annotations:
+      networking.k8s.aws/last-change-trigger-time: "2026-12-23T22:48:14.691322674Z"
+    creationTimestamp: "2026-12-23T22:46:00Z"
+    generateName: allow-inference-internal-
+    generation: 3
+    name: allow-inference-internal-wxpg6
+    namespace: mlops
+    ownerReferences:
+    - apiVersion: networking.k8s.io/v1
+      blockOwnerDeletion: true
+      controller: true
+      kind: NetworkPolicy
+      name: allow-inference-internal
+      uid: 6b3d84a1-1a54-4ccd-bf1c-b664178a04c5
+    resourceVersion: "40989"
+    uid: 42bcef50-c82f-46e5-adc0-355ea2d25d62
+  spec:
+    ingress:
+    - cidr: 10.0.2.49
+      ports:
+      - port: 8080
+        protocol: TCP
+    - cidr: 10.0.3.36
+      ports:
+      - port: 8080
+        protocol: TCP
+    podIsolation:
+    - Ingress
+    podSelector:
+      matchExpressions:
+      - key: serving.kserve.io/inferenceservice
+        operator: Exists
+    podSelectorEndpoints:
+    - hostIP: 10.0.3.211
+      name: llm-qwen-1p5b-predictor-6b97dd6d8d-9xzk5
+      namespace: mlops
+      podIP: 10.0.3.36
+    - hostIP: 10.0.2.146
+      name: llm-qwen-1p5b-s3-predictor-d7d8d5c69-wkr9b
+      namespace: mlops
+      podIP: 10.0.2.49
+    policyRef:
+      name: allow-inference-internal
+      namespace: mlops
+- apiVersion: networking.k8s.aws/v1alpha1
+  kind: PolicyEndpoint
+  metadata:
+    annotations:
+      networking.k8s.aws/last-change-trigger-time: "2026-12-23T22:48:14.697004069Z"
+    creationTimestamp: "2026-12-23T22:46:00Z"
+    generateName: allow-inference-metrics-from-monitoring-
+    generation: 3
+    name: allow-inference-metrics-from-monitoring-6zw2q
+    namespace: mlops
+    ownerReferences:
+    - apiVersion: networking.k8s.io/v1
+      blockOwnerDeletion: true
+      controller: true
+      kind: NetworkPolicy
+      name: allow-inference-metrics-from-monitoring
+      uid: a6cb995e-4ac3-4f09-8170-049b0000fb3d
+    resourceVersion: "40990"
+    uid: fb88e611-c42e-4310-ba52-c683daebb76e
+  spec:
+    ingress:
+    - cidr: 10.0.1.120
+      ports:
+      - port: 8080
+        protocol: TCP
+    - cidr: 10.0.3.101
+      ports:
+      - port: 8080
+        protocol: TCP
+    - cidr: 10.0.3.33
+      ports:
+      - port: 8080
+        protocol: TCP
+    - cidr: 10.0.3.103
+      ports:
+      - port: 8080
+        protocol: TCP
+    - cidr: 10.0.2.185
+      ports:
+      - port: 8080
+        protocol: TCP
+    - cidr: 10.0.3.111
+      ports:
+      - port: 8080
+        protocol: TCP
+    - cidr: 10.0.2.181
+      ports:
+      - port: 8080
+        protocol: TCP
+    - cidr: 10.0.1.121
+      ports:
+      - port: 8080
+        protocol: TCP
+    - cidr: 10.0.3.211
+      ports:
+      - port: 8080
+        protocol: TCP
+    - cidr: 10.0.3.172
+      ports:
+      - port: 8080
+        protocol: TCP
+    - cidr: 10.0.3.35
+      ports:
+      - port: 8080
+        protocol: TCP
+    - cidr: 10.0.2.81
+      ports:
+      - port: 8080
+        protocol: TCP
+    - cidr: 10.0.2.83
+      ports:
+      - port: 8080
+        protocol: TCP
+    - cidr: 10.0.3.110
+      ports:
+      - port: 8080
+        protocol: TCP
+    - cidr: 10.0.2.22
+      ports:
+      - port: 8080
+        protocol: TCP
+    - cidr: 10.0.3.104
+      ports:
+      - port: 8080
+        protocol: TCP
+    - cidr: 10.0.2.146
+      ports:
+      - port: 8080
+        protocol: TCP
+    - cidr: 10.0.2.184
+      ports:
+      - port: 8080
+        protocol: TCP
+    - cidr: 10.0.1.183
+      ports:
+      - port: 8080
+        protocol: TCP
+    - cidr: 10.0.2.187
+      ports:
+      - port: 8080
+        protocol: TCP
+    podIsolation:
+    - Ingress
+    podSelector:
+      matchExpressions:
+      - key: serving.kserve.io/inferenceservice
+        operator: Exists
+    podSelectorEndpoints:
+    - hostIP: 10.0.3.211
+      name: llm-qwen-1p5b-predictor-6b97dd6d8d-9xzk5
+      namespace: mlops
+      podIP: 10.0.3.36
+    - hostIP: 10.0.2.146
+      name: llm-qwen-1p5b-s3-predictor-d7d8d5c69-wkr9b
+      namespace: mlops
+      podIP: 10.0.2.49
+    policyRef:
+      name: allow-inference-metrics-from-monitoring
+      namespace: mlops
+- apiVersion: networking.k8s.aws/v1alpha1
+  kind: PolicyEndpoint
+  metadata:
+    annotations:
+      networking.k8s.aws/last-change-trigger-time: "2026-12-23T22:46:00.360526171Z"
+    creationTimestamp: "2026-12-23T22:46:00Z"
+    generateName: allow-weights-from-hub-
+    generation: 1
+    name: allow-weights-from-hub-gpqxb
+    namespace: mlops
+    ownerReferences:
+    - apiVersion: networking.k8s.io/v1
+      blockOwnerDeletion: true
+      controller: true
+      kind: NetworkPolicy
+      name: allow-weights-from-hub
+      uid: 1342c19e-ceeb-4725-b976-ab487ad35813
+    resourceVersion: "39633"
+    uid: a084deea-16fb-40d7-8bfc-de9896e00696
+  spec:
+    egress:
+    - cidr: 0.0.0.0/0
+      ports:
+      - port: 443
+        protocol: TCP
+    - cidr: ::/0
+      ports:
+      - port: 443
+        protocol: TCP
+    podIsolation:
+    - Egress
+    podSelector:
+      matchLabels:
+        mlops.io/weights-source: hub
+    podSelectorEndpoints:
+    - hostIP: 10.0.3.211
+      name: llm-qwen-1p5b-predictor-6b97dd6d8d-9xzk5
+      namespace: mlops
+      podIP: 10.0.3.36
+    policyRef:
+      name: allow-weights-from-hub
+      namespace: mlops
+- apiVersion: networking.k8s.aws/v1alpha1
+  kind: PolicyEndpoint
+  metadata:
+    annotations:
+      networking.k8s.aws/last-change-trigger-time: "2026-12-23T22:48:14.676173478Z"
+    creationTimestamp: "2026-12-23T22:46:00Z"
+    generateName: allow-weights-from-s3-
+    generation: 4
+    name: allow-weights-from-s3-nrtfk
+    namespace: mlops
+    ownerReferences:
+    - apiVersion: networking.k8s.io/v1
+      blockOwnerDeletion: true
+      controller: true
+      kind: NetworkPolicy
+      name: allow-weights-from-s3
+      uid: 7ac87911-3619-4b37-b2de-48d659ed34e5
+    resourceVersion: "40984"
+    uid: 00214dcd-b329-455b-ae7b-0cb124235a90
+  spec:
+    egress:
+    - cidr: 3.5.72.0/22
+      ports:
+      - port: 443
+        protocol: TCP
+    - cidr: 52.92.0.0/17
+      ports:
+      - port: 443
+        protocol: TCP
+    - cidr: 3.5.94.0/23
+      ports:
+      - port: 443
+        protocol: TCP
+    - cidr: 10.0.2.164/32
+      ports:
+      - port: 443
+        protocol: TCP
+    - cidr: 3.5.64.0/21
+      ports:
+      - port: 443
+        protocol: TCP
+    - cidr: 10.0.1.17/32
+      ports:
+      - port: 443
+        protocol: TCP
+    - cidr: 10.0.3.51/32
+      ports:
+      - port: 443
+        protocol: TCP
+    - cidr: 52.218.0.0/17
+      ports:
+      - port: 443
+        protocol: TCP
+    - cidr: 3.5.96.0/22
+      ports:
+      - port: 443
+        protocol: TCP
+    podIsolation:
+    - Egress
+    podSelector:
+      matchLabels:
+        mlops.io/weights-source: s3
+    podSelectorEndpoints:
+    - hostIP: 10.0.2.146
+      name: llm-qwen-1p5b-s3-predictor-d7d8d5c69-wkr9b
+      namespace: mlops
+      podIP: 10.0.2.49
+    policyRef:
+      name: allow-weights-from-s3
+      namespace: mlops
+- apiVersion: networking.k8s.aws/v1alpha1
+  kind: PolicyEndpoint
+  metadata:
+    annotations:
+      networking.k8s.aws/last-change-trigger-time: "2026-12-23T22:48:14.676624941Z"
+    creationTimestamp: "2026-12-23T22:46:00Z"
+    generateName: default-deny-egress-
+    generation: 3
+    name: default-deny-egress-75mw6
+    namespace: mlops
+    ownerReferences:
+    - apiVersion: networking.k8s.io/v1
+      blockOwnerDeletion: true
+      controller: true
+      kind: NetworkPolicy
+      name: default-deny-egress
+      uid: bc230121-2e04-4aa0-af5c-a0178b9daf27
+    resourceVersion: "40985"
+    uid: ce67537e-8d6e-4652-b4d1-73f14c3ce9cd
+  spec:
+    egress:
+    - cidr: 10.0.3.96
+      ports:
+      - port: 53
+        protocol: UDP
+      - port: 53
+        protocol: TCP
+    - cidr: 10.0.2.176
+      ports:
+      - port: 53
+        protocol: UDP
+      - port: 53
+        protocol: TCP
+    - cidr: 172.20.0.10
+      ports:
+      - port: 53
+        protocol: UDP
+      - port: 53
+        protocol: TCP
+    podIsolation:
+    - Egress
+    podSelector: {}
+    podSelectorEndpoints:
+    - hostIP: 10.0.3.211
+      name: llm-qwen-1p5b-predictor-6b97dd6d8d-9xzk5
+      namespace: mlops
+      podIP: 10.0.3.36
+    - hostIP: 10.0.2.146
+      name: llm-qwen-1p5b-s3-predictor-d7d8d5c69-wkr9b
+      namespace: mlops
+      podIP: 10.0.2.49
+    policyRef:
+      name: default-deny-egress
+      namespace: mlops
+- apiVersion: networking.k8s.aws/v1alpha1
+  kind: PolicyEndpoint
+  metadata:
+    annotations:
+      networking.k8s.aws/last-change-trigger-time: "2026-12-23T22:48:14.676168869Z"
+    creationTimestamp: "2026-12-23T22:46:00Z"
+    generateName: default-deny-ingress-
+    generation: 3
+    name: default-deny-ingress-qf59p
+    namespace: mlops
+    ownerReferences:
+    - apiVersion: networking.k8s.io/v1
+      blockOwnerDeletion: true
+      controller: true
+      kind: NetworkPolicy
+      name: default-deny-ingress
+      uid: 9547c9c4-2993-43f2-b6b9-1feb849c3521
+    resourceVersion: "40986"
+    uid: be18b19d-85a6-489d-aff9-b2be2a41f2db
+  spec:
+    podIsolation:
+    - Ingress
+    podSelector: {}
+    podSelectorEndpoints:
+    - hostIP: 10.0.3.211
+      name: llm-qwen-1p5b-predictor-6b97dd6d8d-9xzk5
+      namespace: mlops
+      podIP: 10.0.3.36
+    - hostIP: 10.0.2.146
+      name: llm-qwen-1p5b-s3-predictor-d7d8d5c69-wkr9b
+      namespace: mlops
+      podIP: 10.0.2.49
+    policyRef:
+      name: default-deny-ingress
+      namespace: mlops
+kind: List
+metadata:
+  resourceVersion: ""

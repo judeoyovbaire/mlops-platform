@@ -1,0 +1,32 @@
+2026-12-23T22:55:28Z
+DCGM series names: ['DCGM_FI_DEV_BOARD_POWER_WATTS', 'DCGM_FI_DEV_DEC_UTIL_RATIO', 'DCGM_FI_DEV_ENC_UTIL_RATIO', 'DCGM_FI_DEV_FB_CAPACITY_BYTES', 'DCGM_FI_DEV_FB_FREE_BYTES', 'DCGM_FI_DEV_FB_RESERVED_BYTES', 'DCGM_FI_DEV_FB_USED_BYTES', 'DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL', 'DCGM_FI_DEV_GPU_TEMP_CELSIUS', 'DCGM_FI_DEV_GPU_UTIL_RATIO', 'DCGM_FI_DEV_MEMORY_CLOCK_HERTZ', 'DCGM_FI_DEV_MEMORY_UTIL_RATIO', 'DCGM_FI_DEV_PCIE_REPLAY_TOTAL', 'DCGM_FI_DEV_ROW_REMAP_CORRECTABLE_TOTAL', 'DCGM_FI_DEV_ROW_REMAP_FAILED', 'DCGM_FI_DEV_ROW_REMAP_UNCORRECTABLE_TOTAL', 'DCGM_FI_DEV_SM_CLOCK_HERTZ', 'DCGM_FI_DEV_VGPU_LICENSE_STATUS', 'DCGM_FI_PROF_DRAM_UTIL_RATIO', 'DCGM_FI_PROF_GR_ENGINE_UTIL_RATIO', 'DCGM_FI_PROF_PCIE_RX_BYTES_PER_SECOND', 'DCGM_FI_PROF_PCIE_TX_BYTES_PER_SECOND', 'DCGM_FI_PROF_TENSOR_UTIL_RATIO']
+vllm series: 104
+max GPU util 75m: [('ip-10-0-3-211.', '1'), ('ip-10-0-3-128.', '0.26'), ('ip-10-0-3-128.', '0'), ('ip-10-0-3-128.', '0'), ('ip-10-0-2-240.', '1'), ('ip-10-0-2-240.', '0'), ('ip-10-0-2-146.', '0.01'), ('ip-10-0-2-146.', '0'), ('ip-10-0-3-211.', '0.01')]
+max FB ratio 75m: [('ip-10-0-2-240.', 0.0), ('ip-10-0-3-211.', 0.8934), ('ip-10-0-2-146.', 0.8842), ('ip-10-0-2-146.', 0.8842), ('ip-10-0-3-211.', 0.8842), ('ip-10-0-3-128.', 0.8842), ('ip-10-0-3-128.', 0.8842), ('ip-10-0-3-128.', 0.0), ('ip-10-0-2-240.', 0.8899)]
+LowGPUUtilization health=ok state=pending
+HighGPUMemoryUsage health=ok state=inactive
+GPUXidError health=ok state=inactive
+VLLMRequestsQueued health=ok state=inactive
+VLLMKVCacheSaturated health=ok state=inactive
+--- dcgm pods at the end
+dcgm-exporter-94ssf   1/1   Running   0     20m   10.0.2.81   ip-10-0-2-146.eu-west-1.compute.internal   <none>   <none>
+dcgm-exporter-dv4nn   1/1   Running   0     71m   10.0.3.33   ip-10-0-3-211.eu-west-1.compute.internal   <none>   <none>
+--- nodes at the end
+ip-10-0-1-183.eu-west-1.compute.internal   Ready   <none>   81m   v1.37.3-eks-609cc31   t3.large            eu-west-1a
+ip-10-0-2-146.eu-west-1.compute.internal   Ready   <none>   20m   v1.37.3-eks-609cc31   g5.2xlarge   spot   eu-west-1b
+ip-10-0-2-22.eu-west-1.compute.internal    Ready   <none>   80m   v1.37.3-eks-609cc31   t3.large            eu-west-1b
+ip-10-0-3-172.eu-west-1.compute.internal   Ready   <none>   81m   v1.37.3-eks-609cc31   t3.large            eu-west-1c
+ip-10-0-3-211.eu-west-1.compute.internal   Ready   <none>   71m   v1.37.3-eks-609cc31   g5.xlarge    spot   eu-west-1c
+gpu-workloads-fgkgl   g5.xlarge    spot   eu-west-1c   ip-10-0-3-211.eu-west-1.compute.internal   True   72m   ami-085db8943e6af146d   aws:///eu-west-
+gpu-workloads-pvvth   g5.2xlarge   spot   eu-west-1b   ip-10-0-2-146.eu-west-1.compute.internal   True   21m   ami-085db8943e6af146d   aws:///eu-west-
+--- all GPU instances this session
+i-0e706c77a55e94da9	g5.2xlarge	eu-west-1b	running	2026-12-23T22:34:36+00:00
+i-0e0d35f3a2e06f752	g5.2xlarge	eu-west-1b	terminated	2026-12-23T22:01:25+00:00	User initiated (2026-12-23 22:29:23 GMT)
+i-0a9b72d928c8b072f	g5.xlarge	eu-west-1c	running	2026-12-23T21:43:34+00:00
+i-0b04cf07cf7909e37	g5.xlarge	eu-west-1c	terminated	2026-12-23T21:43:49+00:00	User initiated (2026-12-23 21:56:01 GMT)
+--- kyverno policy reports / verify-images for bench job
+{"ghcr.io/judeoyovbaire/mlops-platform/llm-bench@sha256:eb45c3f91212dbc804e0d102d745576c09891847295f67feca70bc88bf3f0951":"pass"}
+--- delete the inference services 2026-12-23T22:55:42Z
+inferenceservice.serving.kserve.io "llm-qwen-1p5b" deleted from mlops namespace
+inferenceservice.serving.kserve.io "llm-qwen-1p5b-s3" deleted from mlops namespace
+job.batch "llm-bench-two-replicas" deleted from mlops namespace

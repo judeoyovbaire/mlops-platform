@@ -1,0 +1,39 @@
+2026-12-23T21:42:49Z
+Added new context arn:aws:eks:eu-west-1:183590992229:cluster/mlops-platform-dev to <session-workdir>/kubeconfig-session6
+platform-baseline   Synced   Healthy
+ip-10-0-1-183.eu-west-1.compute.internal   Ready   <none>   8m51s   v1.37.3-eks-609cc31   t3.large         eu-west-1a
+ip-10-0-2-22.eu-west-1.compute.internal    Ready   <none>   7m36s   v1.37.3-eks-609cc31   t3.large         eu-west-1b
+ip-10-0-3-172.eu-west-1.compute.internal   Ready   <none>   9m      v1.37.3-eks-609cc31   t3.large         eu-west-1c
+pods not Running/Completed:
+pods total:       56
+NAME                NODECLASS   NODES   READY   AGE     WEIGHT   CPU   MEMORY
+general-workloads   default     0       True    5m19s   100      0     0
+gpu-workloads       gpu         0       True    5m19s            0     0
+{"cpu":"32","memory":"128Gi","nvidia.com/gpu":"2"}
+karpenter.k8s.aws/instance-category=["g"]
+karpenter.k8s.aws/instance-family=["g5"]
+karpenter.k8s.aws/instance-size=["xlarge","2xlarge","4xlarge"]
+karpenter.sh/capacity-type=["spot"]
+kubernetes.io/arch=["amd64"]
+Warning: https://kyverno.io/docs/guides/migration-to-cel/ see
+add-default-networkpolicy Ready 85s
+audit-unsigned-images Ready 85s
+disallow-latest-tag Ready 112s
+disallow-loadbalancer-services Ready 85s
+disallow-privileged-containers Ready 112s
+enforce-semantic-versioning Ready 85s
+generate-model-audit-log Ready 85s
+protect-production-models Ready 83s
+require-immutable-image-tags Ready 84s
+require-mlops-labels Ready 112s
+require-model-lineage Ready 84s
+require-model-metadata Ready 84s
+require-model-metrics Ready 83s
+require-production-approval Ready 83s
+require-resource-limits Ready 112s
+restrict-image-registries Ready 112s
+verify-image-signatures Ready 84s
+dcgm-exporter   0     0     0     0     0     node-type=gpu   3m13s
+keda-admission-webhooks-655f77855f-kqhgj          1/1   Running   0               3m1s
+keda-operator-5fbfd9cd7f-562ks                    1/1   Running   1 (2m50s ago)   3m1s
+keda-operator-metrics-apiserver-85ffbc578-5szkf   1/1   Running   0               3m1s

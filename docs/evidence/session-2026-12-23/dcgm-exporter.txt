@@ -1,0 +1,73 @@
+2026-12-23T21:53:21Z
+--- ds and pods
+NAME            DESIRED   CURRENT   READY   UP-TO-DATE   AVAILABLE   NODE SELECTOR   AGE   CONTAINERS   IMAGES                                    SELECTOR
+dcgm-exporter   2         2         2       2            2           node-type=gpu   13m   exporter     nvcr.io/nvidia/k8s/dcgm-exporter:4.10.0   app.kubernetes.io/component=dcgm-exporter,app.kubernetes.io/instance=dcgm-exporter,app.kubernetes.io/name=dcgm-exporter
+NAME                  READY   STATUS    RESTARTS   AGE     IP           NODE                                       NOMINATED NODE   READINESS GATES
+dcgm-exporter-c6llv   1/1     Running   0          9m1s    10.0.3.114   ip-10-0-3-128.eu-west-1.compute.internal   <none>           <none>
+dcgm-exporter-dv4nn   1/1     Running   0          9m16s   10.0.3.33    ip-10-0-3-211.eu-west-1.compute.internal   <none>           <none>
+--- probes and image
+    Image:       nvcr.io/nvidia/k8s/dcgm-exporter:4.10.0
+    Liveness:             http-get http://:health/healthz delay=0s timeout=1s period=5s successThreshold=1 failureThreshold=3
+    Readiness:            http-get http://:health/readyz delay=0s timeout=1s period=10s successThreshold=1 failureThreshold=3
+    Startup:              http-get http://:health/healthz delay=0s timeout=1s period=5s successThreshold=1 failureThreshold=60
+  ----    ------            ----   ----                  -------
+--- log lines
+pod/dcgm-exporter-c6llv
+time=2026-12-23T21:44:29.157Z level=INFO msg="Starting dcgm-exporter" Version=4.10.0
+time=2026-12-23T21:44:29.745Z level=INFO msg="HTTP health listener bound" address=[::]:9401
+pod/dcgm-exporter-dv4nn
+time=2026-12-23T21:44:14.835Z level=INFO msg="Starting dcgm-exporter" Version=4.10.0
+time=2026-12-23T21:44:15.449Z level=INFO msg="HTTP health listener bound" address=[::]:9401
+--- prometheus
+targets down:
+[]
+targets up by job:
+[('alloy', '5'), ('apiserver', '2'), ('coredns', '2'), ('dcgm-exporter', '2'), ('karpenter', '2'), ('keda-operator', '1'), ('kube-state-metrics', '1'), ('kubelet', '15'), ('kyverno-background-controller-metrics', '1'), ('kyverno-reports-controller-metrics', '1'), ('kyverno-svc-metrics', '2'), ('node-exporter', '5'), ('opencost', '1'), ('prometheus-grafana', '1'), ('prometheus-kube-prometheus-alertmanager', '2'), ('prometheus-kube-prometheus-operator', '1'), ('prometheus-kube-prometheus-prometheus', '2'), ('scrapeConfig/monitoring/vllm-inference', '2')]
+## DCGM_FI_DEV_GPU_UTIL_RATIO
+2 series
+   {'container': 'kserve-container', 'gpu': '0', 'hostname': 'ip-10-0-3-211.eu-west-1.compute.internal', 'job': 'dcgm-exporter', 'modelName': 'NVIDIA A10G', 'namespace': 'mlops', 'pod': 'llm-qwen-1p5b-predictor-6b97dd6d8d-9xzk5'} 0
+   {'container': 'kserve-container', 'gpu': '0', 'hostname': 'ip-10-0-3-128.eu-west-1.compute.internal', 'job': 'dcgm-exporter', 'modelName': 'NVIDIA A10G', 'namespace': 'mlops', 'pod': 'llm-qwen-1p5b-s3-predictor-d7d8d5c69-bkm26'} 0
+## DCGM_FI_DEV_FB_CAPACITY_BYTES
+2 series
+   {'container': 'kserve-container', 'gpu': '0', 'hostname': 'ip-10-0-3-211.eu-west-1.compute.internal', 'job': 'dcgm-exporter', 'modelName': 'NVIDIA A10G', 'namespace': 'mlops', 'pod': 'llm-qwen-1p5b-predictor-6b97dd6d8d-9xzk5'} 24146608128
+   {'container': 'kserve-container', 'gpu': '0', 'hostname': 'ip-10-0-3-128.eu-west-1.compute.internal', 'job': 'dcgm-exporter', 'modelName': 'NVIDIA A10G', 'namespace': 'mlops', 'pod': 'llm-qwen-1p5b-s3-predictor-d7d8d5c69-bkm26'} 24146608128
+## DCGM_FI_DEV_FB_USED_BYTES
+2 series
+   {'container': 'kserve-container', 'gpu': '0', 'hostname': 'ip-10-0-3-211.eu-west-1.compute.internal', 'job': 'dcgm-exporter', 'modelName': 'NVIDIA A10G', 'namespace': 'mlops', 'pod': 'llm-qwen-1p5b-predictor-6b97dd6d8d-9xzk5'} 21350907904
+   {'container': 'kserve-container', 'gpu': '0', 'hostname': 'ip-10-0-3-128.eu-west-1.compute.internal', 'job': 'dcgm-exporter', 'modelName': 'NVIDIA A10G', 'namespace': 'mlops', 'pod': 'llm-qwen-1p5b-s3-predictor-d7d8d5c69-bkm26'} 21350907904
+## vllm:num_requests_waiting
+2 series
+   {'job': 'scrapeConfig/monitoring/vllm-inference', 'model_name': 'qwen25-1.5b', 'namespace': 'mlops', 'node': 'ip-10-0-3-211.eu-west-1.compute.internal', 'pod': 'llm-qwen-1p5b-predictor-6b97dd6d8d-9xzk5'} 0
+   {'job': 'scrapeConfig/monitoring/vllm-inference', 'model_name': 'qwen25-1.5b', 'namespace': 'mlops', 'node': 'ip-10-0-3-128.eu-west-1.compute.internal', 'pod': 'llm-qwen-1p5b-s3-predictor-d7d8d5c69-bkm26'} 0
+## vllm:kv_cache_usage_perc
+2 series
+   {'job': 'scrapeConfig/monitoring/vllm-inference', 'model_name': 'qwen25-1.5b', 'namespace': 'mlops', 'node': 'ip-10-0-3-211.eu-west-1.compute.internal', 'pod': 'llm-qwen-1p5b-predictor-6b97dd6d8d-9xzk5'} 0
+   {'job': 'scrapeConfig/monitoring/vllm-inference', 'model_name': 'qwen25-1.5b', 'namespace': 'mlops', 'node': 'ip-10-0-3-128.eu-west-1.compute.internal', 'pod': 'llm-qwen-1p5b-s3-predictor-d7d8d5c69-bkm26'} 0
+## kube_node_labels{label_node_type="gpu"}
+4 series
+   {'container': 'kube-state-metrics', 'job': 'kube-state-metrics', 'namespace': 'monitoring', 'node': 'ip-10-0-3-211.eu-west-1.compute.internal', 'pod': 'prometheus-kube-state-metrics-54db49778b-9g6t4'} 1
+   {'container': 'opencost', 'job': 'opencost', 'namespace': 'opencost', 'node': 'ip-10-0-3-128.eu-west-1.compute.internal', 'pod': 'opencost-859c674958-ssbwz'} 1
+   {'container': 'opencost', 'job': 'opencost', 'namespace': 'opencost', 'node': 'ip-10-0-3-211.eu-west-1.compute.internal', 'pod': 'opencost-859c674958-ssbwz'} 1
+## karpenter_cloudprovider_instance_type_offering_price_estimate{capacity_type="spot",zone="eu-west-1c"}
+8 series
+   {'container': 'controller', 'instance_type': 'g5.12xlarge', 'job': 'karpenter', 'namespace': 'karpenter', 'pod': 'karpenter-848d45654b-xdx8l'} 4.159
+   {'container': 'controller', 'instance_type': 'g5.16xlarge', 'job': 'karpenter', 'namespace': 'karpenter', 'pod': 'karpenter-848d45654b-xdx8l'} 1.2972
+   {'container': 'controller', 'instance_type': 'g5.24xlarge', 'job': 'karpenter', 'namespace': 'karpenter', 'pod': 'karpenter-848d45654b-xdx8l'} 5.2762
+## DCGM_FI_DEV_XID_ERRORS
+0 series
+## DCGM_FI_DEV_GPU_TEMP
+0 series
+## DCGM_FI_DEV_POWER_USAGE
+0 series
+## ttft buckets
+[{'metric': {}, 'value': [1798062828.315, '46']}]
+--- alert rules health
+LowGPUUtilization health=ok state=pending alerts=2 | max by (hostname, gpu) (DCGM_FI_DEV_GPU_UTIL_RATIO) < 0.2
+HighGPUMemoryUsage health=ok state=inactive alerts=0 | max by (hostname, gpu) (DCGM_FI_DEV_FB_USED_BYTES) / max by (hostname, gpu) (DCGM_FI_DEV_FB_CAPACITY_BYTES) >
+GPUXidError health=ok state=inactive alerts=0 | max by (hostname, gpu) (DCGM_FI_DEV_XID_ERROR) > 0
+VLLMRequestsQueued health=ok state=inactive alerts=0 | sum by (inference_service) (vllm:num_requests_waiting{inference_service!=""}) > 0
+VLLMKVCacheSaturated health=ok state=inactive alerts=0 | max by (inference_service) (vllm:kv_cache_usage_perc{inference_service!=""}) > 0.95
+--- firing alerts
+['KubeCPUOvercommit', 'KubeCPUQuotaOvercommit', 'KyvernoAuditFindings', 'KyvernoPolicyViolations', 'Watchdog']
+## fb ratio
+[('llm-qwen-1p5b-predictor-6b97dd6d8d-9xzk5', 0.8842), ('llm-qwen-1p5b-s3-predictor-d7d8d5c69-bkm26', 0.8842)]

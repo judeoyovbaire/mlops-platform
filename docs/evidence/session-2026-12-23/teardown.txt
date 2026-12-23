@@ -1,0 +1,114 @@
+# scripts/destroy-aws.sh --force, Terraform 1.17.3. Phase and result lines from the script's output; the Terraform resource lines are left out.
+teardown start 2026-12-23T22:55:58Z
+Terraform v1.17.3
+183590992229
+runs in progress: 0
+ip-10-0-1-183.eu-west-1.compute.internal Ready
+ip-10-0-2-146.eu-west-1.compute.internal Ready
+ip-10-0-2-22.eu-west-1.compute.internal Ready
+ip-10-0-3-172.eu-west-1.compute.internal Ready
+ip-10-0-3-211.eu-west-1.compute.internal Ready
+If you ever set or change modules or backend configuration for Terraform,
+rerun this command to reinitialize your working directory. If you forget, other
+commands will detect it and remind you to do so if necessary.
+========================================
+  MLOps Platform - Infrastructure Destroy
+========================================
+[!] This will delete ALL resources including:
+  - EKS cluster and all workloads
+  - S3 buckets (Loki logs, Tempo traces, staged model weights)
+  - VPC and networking
+  - CloudWatch log groups
+[!] BEFORE destroying: cancel in-flight CI dispatches (deploy-infra).
+[!] A deploy racing the teardown recreates resources
+[!] mid-destroy - a July run recreated an InferenceService whose
+[!] orphaned finalizer wedged its namespace for the whole destroy.
+[i] Cluster: mlops-platform-dev
+[i] Region: eu-west-1
+Preflight
+========================================
+[i] Terraform state: 209 entries
+[✓] Cluster API reachable
+Phase 1: Kubernetes Resource Cleanup
+========================================
+[i] Detaching ArgoCD platform-baseline (no cascade)...
+application.argoproj.io/platform-baseline patched
+application.argoproj.io "platform-baseline" deleted from argocd namespace
+[i] Removing Kyverno webhooks...
+No resources found
+No resources found
+validatingwebhookconfiguration.admissionregistration.k8s.io "kyverno-policy-validating-webhook-cfg" deleted
+validatingwebhookconfiguration.admissionregistration.k8s.io "kyverno-resource-validating-webhook-cfg" deleted
+mutatingwebhookconfiguration.admissionregistration.k8s.io "kyverno-policy-mutating-webhook-cfg" deleted
+mutatingwebhookconfiguration.admissionregistration.k8s.io "kyverno-resource-mutating-webhook-cfg" deleted
+[i] Removing Kyverno policies...
+clusterpolicy.kyverno.io "add-default-networkpolicy" deleted
+clusterpolicy.kyverno.io "audit-unsigned-images" deleted
+clusterpolicy.kyverno.io "disallow-latest-tag" deleted
+clusterpolicy.kyverno.io "disallow-loadbalancer-services" deleted
+clusterpolicy.kyverno.io "disallow-privileged-containers" deleted
+clusterpolicy.kyverno.io "enforce-semantic-versioning" deleted
+clusterpolicy.kyverno.io "generate-model-audit-log" deleted
+clusterpolicy.kyverno.io "protect-production-models" deleted
+clusterpolicy.kyverno.io "require-immutable-image-tags" deleted
+clusterpolicy.kyverno.io "require-mlops-labels" deleted
+clusterpolicy.kyverno.io "require-model-lineage" deleted
+clusterpolicy.kyverno.io "require-model-metadata" deleted
+clusterpolicy.kyverno.io "require-model-metrics" deleted
+clusterpolicy.kyverno.io "require-production-approval" deleted
+clusterpolicy.kyverno.io "require-resource-limits" deleted
+clusterpolicy.kyverno.io "restrict-image-registries" deleted
+clusterpolicy.kyverno.io "verify-image-signatures" deleted
+No resources found
+[i] Removing Kyverno namespace...
+namespace "kyverno" deleted
+namespace/kyverno patched (no change)
+[i] Removing KEDA ScaledObjects...
+No resources found
+apiservice.apiregistration.k8s.io "v1beta1.external.metrics.k8s.io" deleted
+[i] Removing KServe InferenceServices...
+[i] Removing Karpenter resources...
+nodeclaim.karpenter.sh "gpu-workloads-fgkgl" deleted
+nodeclaim.karpenter.sh "gpu-workloads-pvvth" deleted
+nodepool.karpenter.sh "general-workloads" deleted
+nodepool.karpenter.sh "gpu-workloads" deleted
+ec2nodeclass.karpenter.k8s.aws "default" deleted
+ec2nodeclass.karpenter.k8s.aws "gpu" deleted
+[i] Waiting for resources to terminate...
+[✓] Kubernetes cleanup complete
+Phase 2: Terraform Destroy
+========================================
+[i] Running terraform destroy...
+Plan: 0 to add, 0 to change, 157 to destroy.
+Destroy complete! Resources: 157 destroyed.
+[✓] Terraform destroy completed successfully
+Phase 3: AWS Orphaned Resource Cleanup
+========================================
+[i] Cleaning up Karpenter instance profiles...
+[i] Cleaning up CloudWatch log groups...
+[i]   Already gone: /aws/eks/mlops-platform-dev/cluster
+[i]   Already gone: /aws/vpc-flow-logs/mlops-platform-dev
+[i] Checking for orphaned EC2 instances...
+[i]   No orphaned instances found
+[i] Checking for dangling network interfaces...
+[i] Checking for orphaned EBS volumes...
+[i]   Deleting volume: vol-0e449c43a779c7f46
+[i]   Deleting volume: vol-0dcd43d983b62aeb6
+[i]   Deleting volume: vol-06445234f23d16e62
+[i] Checking for soft-deleted Secrets Manager entries...
+[✓] AWS cleanup complete
+Phase 4: Verification
+========================================
+[i] Verifying cleanup...
+[✓] EKS cluster deleted
+[✓] No orphaned instance profiles
+[✓] No orphaned EC2 instances
+[✓] CloudWatch log groups deleted
+[✓] No Karpenter interruption queue or rules remain
+[✓] No cluster S3 buckets remain
+[✓] No orphaned EBS volumes
+[✓] No cluster secrets remain
+[✓] All resources cleaned up successfully!
+[✓] Destroy process complete!
+[i] Run 'kubectl config delete-context mlops-platform-dev' to clean up local kubeconfig
+teardown exit=0 2026-12-23T23:18:59Z

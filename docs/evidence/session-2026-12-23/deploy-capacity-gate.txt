@@ -1,0 +1,7 @@
+# "GPU spot capacity" step of the deploy job, run 51455776679 (the second dispatch). The same step succeeded in run 51440588571, 21:23:00 to 21:23:03; its lines were not saved.
+2026-12-23T22:45:30.8565756Z Spot placement score, 2 of [g5.xlarge g5.2xlarge g5.4xlarge], eu-west-1, 2026-12-23T22:45:30Z
+2026-12-23T22:45:30.8567071Z   region: 9 (1 = unlikely, 10 = very likely)
+2026-12-23T22:45:32.8605373Z   euw1-az1	9
+2026-12-23T22:45:32.8605862Z   euw1-az2	9
+2026-12-23T22:45:32.8606126Z   euw1-az3	9
+2026-12-23T22:45:32.8607216Z At or above the threshold of 5.

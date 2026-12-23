@@ -1,0 +1,54 @@
+# Session 6, 2026-12-23. What was read from the terminal during the session and not saved as a capture.
+# Written from the session's transcript the same evening. Times are UTC.
+
+## Before the session
+
+19:20  Spot quota (Service Quotas): All G and VT Spot Instance Requests 32.0 (the request of 2026-12-22 closed, granted);
+       Running On-Demand G and VT instances 0.0 (that request still open).
+19:27  Spot placement score, eu-west-1, target capacity 2, region score and all three zones:
+         g5.xlarge g5.2xlarge g5.4xlarge   9   (zones 9 9 9)
+         g5.xlarge g5.2xlarge              3   (zones 1 1 1)
+         g5.2xlarge                        3   (zones 1 1 1)
+         g5.4xlarge                        9   (zones 9 9 9)
+         g5.xlarge                         1   (zones 1 1 1)
+       g5.xlarge alone was not read again later.
+19:53  terraform plan of bootstrap/aws (Terraform 1.17.3): 0 to add, 4 to change, 2 to destroy. Besides adding
+       eks:DescribeUpdate and ec2:GetSpotPlacementScores to mlops-platform-gha-terraform-eks-ec2, it removes
+       the ECR, RDS and AWS Backup statements, kms:Decrypt and kms:GenerateDataKey on project keys, the
+       AWS_Load_Balancer_Controller policy pattern, and the policy mlops-platform-gha-secretsmanager-rds-managed
+       with its attachment. Not applied.
+19:55  terraform plan -target=aws_iam_policy.terraform_eks_ec2: 0 to add, 1 to change, 0 to destroy (the two actions).
+19:56  Applied, exit 0. aws iam simulate-principal-policy for the role mlops-platform-github-actions:
+       ec2:GetSpotPlacementScores allowed, eks:DescribeUpdate allowed.
+
+## The laptop's network
+
+20:10 to 21:16, home connection, HTTPS connections to sts, ec2 and eks in eu-west-1 and to api.github.com:
+  20:12  10 of 32 failed (6 s limit); DNS answered in milliseconds
+  20:15  IPv4 10 of 18 failed, IPv6 16 of 18 (5 s limit); ping to 1.1.1.1 0 % loss, about 160 ms
+  20:16  Zscaler off: IPv4 10 of 32, IPv6 16 of 32 (5 s limit); aws sts get-caller-identity without retries 1 of 8 failed
+  20:22  IPv4, 20 s limit: 3 of 20 never connected, 5 more took over 2 s to connect
+  21:08  IPv4 13 of 32, IPv6 17 of 32 never connected (10 s limit); aws sts 7 of 10 failed
+21:17  Phone hotspot: IPv4 32 of 32, IPv6 32 of 32, aws sts 10 of 10; ping about 170 ms. The session ran on it.
+
+## During the session
+
+21:19  ./scripts/check-gpu-capacity.sh from the laptop: region 9, zones 9 9 9, exit 0. Dispatch at 21:19:22.
+21:23  First deploy, step "GPU spot capacity": success, 21:23:00 to 21:23:03. Its output lines were not saved.
+21:24  Weights staging used --workdir <session-workdir>/weights-staging with --resume. That directory held the
+       nine files downloaded by the 2026-12-22 session's staging run, on the same laptop.
+21:51  The variable listing in weights-gpu-pod.txt ("env in kserve-container (names only)") is the output of
+         kubectl exec -n mlops "$POD" -c kserve-container -- sh -c 'env | cut -d= -f1 | grep -E "^AWS_|^HF_" | sort; echo "HF_HUB_OFFLINE=$HF_HUB_OFFLINE"'
+21:52  The command behind the denial in weights-gpu-requests.txt, with POD the S3 service's pod:
+         kubectl debug -n mlops "$POD" --profile=restricted --image=busybox:1.37 -- sleep 300
+22:17  The SSO access token expired (expiresAt 2026-12-23T22:17:34Z in the CLI's cache). aws and kubectl went on
+       answering on cached role credentials. A new aws sso login was done at about 22:23, before the teardown.
+22:23  Board screenshot: Grafana port-forwarded, the dashboard "LLM Serving on GPU" (uid gpu-monitoring) opened in
+       headless Chrome with credentials in the URL. The capture showed Grafana's sign-in page. Not retried.
+22:52  The NetworkPolicy bench Job was the below-target Job of bench-job.yaml applied under the name llm-bench-netpol
+       with REQUESTS 160. Its BASE_URL is unchanged: http://llm-qwen-1p5b-predictor.mlops.svc.cluster.local,
+       the Hub-path predictor's Service.
+22:55  The verify-images annotation in final-state.txt was read from the pod of the Job llm-bench-below-target
+       (kubectl get pod -n mlops -l job-name=llm-bench-below-target), which is run 1.
+22:57  Teardown: the script's Karpenter step printed both NodeClaims deleted at about 22:57:48 and
+       "Running terraform destroy" appeared at about 23:03.

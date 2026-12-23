@@ -1,0 +1,15 @@
+2026-12-23T21:54:07Z
+inferenceservice.serving.kserve.io "llm-qwen-1p5b-s3" deleted from mlops namespace
+inferenceservice.serving.kserve.io/llm-qwen-1p5b-s3 created
+21:54:24 Init:Error restarts=1
+NAME                                         READY   STATUS       RESTARTS      AGE
+llm-qwen-1p5b-predictor-6b97dd6d8d-9xzk5     2/2     Running      0             10m
+llm-qwen-1p5b-s3-predictor-89c69c749-z7gwp   0/2     Init:Error   1 (12s ago)   14s
+--- weights-fetch log (wrong digest)
+weights verification failed: manifest digest is 6a3394dc35284077ba17cf427681b41c51c427195e29f4396221117403142d84, the pinned digest is 0000000000000000000000000000000000000000000000000000000000000000
+unable to retrieve container logs for containerd://ac337b28df656f9f3878a0f363aaf750dbc51a59871bf669c596637cc94e1e37--- container states
+init weights-fetch restarts=2 last=1 state={"running":{"startedAt":"2026-12-23T21:54:31Z"}}
+kserve-container started=false state={"waiting":{"reason":"PodInitializing"}}
+route-allowlist started=false state={"waiting":{"reason":"PodInitializing"}}
+inferenceservice.serving.kserve.io "llm-qwen-1p5b-s3" deleted from mlops namespace
+2026-12-23T21:54:34Z

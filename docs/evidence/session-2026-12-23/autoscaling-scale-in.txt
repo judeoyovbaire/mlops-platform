@@ -1,0 +1,47 @@
+22:34:01
+2026-12-23T22:22:46Z 2026-12-23T22:33:43Z s=1 f= a=
+2026-12-23T22:33:40.324659299Z     }
+2026-12-23T22:33:40.324662619Z   ]
+2026-12-23T22:33:40.324665432Z }
+--- hpa events
+2026-12-23T22:01:21Z SuccessfulRescale New size: 2; reason: external metric s0-prometheus(&LabelSelector{MatchLabels:map
+2026-12-23T22:18:51Z FailedGetExternalMetric unable to get external metric mlops/s0-prometheus/&LabelSelector{MatchLabel
+2026-12-23T22:18:51Z FailedComputeMetricsReplicas invalid metrics (1 invalid out of 1), first error is: failed to get s0
+2026-12-23T22:27:30Z SuccessfulRescale New size: 1; reason: All metrics below target
+--- timeline since 22:26
+22:26:20 hpa[targets=7/24 (avg) 1 min=2 max=2 replicas=31m] so_ready=True active=True fallback=False pods[9xzk5:2/2:Running ht7mn:2/2:Running ] claims[gpu-workloads-fgkgl:g5.xlarge:True gpu-workloads-x8ht5:g5.2xlarge:True ]
+22:27:31 hpa[targets=11500m/24 (avg) 1 min=2 max=2 replicas=32m] so_ready=True active=True fallback=False pods[9xzk5:2/2:Running ht7mn:2/2:Running ] claims[gpu-workloads-fgkgl:g5.xlarge:True gpu-workloads-x8ht5:g5.2xlarge:True ]
+22:28:34 hpa[targets=16/24 (avg) 1 min=2 max=1 replicas=33m] so_ready=True active=True fallback=False pods[9xzk5:2/2:Running ] claims[gpu-workloads-fgkgl:g5.xlarge:True gpu-workloads-x8ht5:g5.2xlarge:True ]
+22:29:37 hpa[targets=16/24 (avg) 1 min=2 max=1 replicas=34m] so_ready=True active=True fallback=False pods[9xzk5:2/2:Running ] claims[gpu-workloads-fgkgl:g5.xlarge:True gpu-workloads-x8ht5:g5.2xlarge:True ]
+22:30:44 hpa[targets=16/24 (avg) 1 min=2 max=1 replicas=35m] so_ready=True active=True fallback=False pods[9xzk5:2/2:Running ] claims[gpu-workloads-fgkgl:g5.xlarge:True gpu-workloads-x8ht5:g5.2xlarge:True ]
+22:31:49 hpa[targets=15/24 (avg) 1 min=2 max=1 replicas=36m] so_ready=True active=True fallback=False pods[9xzk5:2/2:Running ] claims[gpu-workloads-fgkgl:g5.xlarge:True gpu-workloads-x8ht5:g5.2xlarge:True ]
+22:32:57 hpa[targets=16/24 (avg) 1 min=2 max=1 replicas=37m] so_ready=True active=True fallback=False pods[9xzk5:2/2:Running ] claims[gpu-workloads-fgkgl:g5.xlarge:True gpu-workloads-x8ht5:g5.2xlarge:True ]
+22:34:00 hpa[targets=16/24 (avg) 1 min=2 max=1 replicas=38m] so_ready=True active=True fallback=False pods[9xzk5:2/2:Running ] claims[gpu-workloads-fgkgl:g5.xlarge:True gpu-workloads-x8ht5:g5.2xlarge:True ]
+gpu-workloads-fgkgl   g5.xlarge    spot   eu-west-1c   ip-10-0-3-211.eu-west-1.compute.internal   True   50m
+gpu-workloads-x8ht5   g5.2xlarge   spot   eu-west-1b   ip-10-0-2-240.eu-west-1.compute.internal   True   32m
+2026-12-23T22:33:40.291752641Z {"requests": 4000, "ok": 3993, "errors": 7, "ttft_p50_s": 0.058, "ttft_p95_s": 0.222, "tpot_p50_ms": 9.6, "tpot_p95_ms": 10.3, "latency_p50_s": 2.641, "latency_p95_s": 2.684, "per_request_tokens_per_s_median": 96.9, "aggregate_tokens_per_s": 1571.6, "aggregate_input_tokens_per_s": 3110.6, "requests
+2026-12-23T22:33:40.324564931Z       "requests": 4000,
+| 506.7 | 256 | 16 | 3993/7 | 0.058s | 0.222s | 9.6ms | 10.3ms | 2.641s | 2.684s | 96.9 | 1571.6 | 3110.6 | 6.139 | 6.136 | 3.2% | 0.117 | 0.039 |
+--- why the empty GPU node stays
+default            4m9s        Normal    Ready                             node/ip-10-0-2-240.eu-west-1.compute.internal                                                                                          Status condition transitioned, Type: Ready, Status
+default            4m9s        Normal    PIDPressure                       node/ip-10-0-2-240.eu-west-1.compute.internal                                                                                          Status condition transitioned, Type: PIDPressure,
+default            4m9s        Normal    DiskPressure                      node/ip-10-0-2-240.eu-west-1.compute.internal                                                                                          Status condition transitioned, Type: DiskPressure,
+default            4m9s        Normal    MemoryPressure                    node/ip-10-0-2-240.eu-west-1.compute.internal                                                                                          Status condition transitioned, Type: MemoryPressur
+default            64s         Normal    DisruptionBlocked                 node/ip-10-0-2-240.eu-west-1.compute.internal                                                                                          Node is deleting or marked for deletion
+default            64s         Normal    DisruptionBlocked                 nodeclaim/gpu-workloads-x8ht5                                                                                                          Node is deleting or marked for deletion
+kube-system aws-node-z4qhb Pending
+kube-system ebs-csi-node-d67nd Pending
+kube-system eks-pod-identity-agent-q5bv2 Pending
+kube-system kube-proxy-b5vxm Pending
+monitoring alloy-wl8cc Pending
+monitoring prometheus-prometheus-node-exporter-vljwv Pending
+--- NetworkPolicy step 1: before
+inferenceservice.serving.kserve.io/llm-qwen-1p5b-s3 created
+2026-12-23T22:34:32Z
+kube-system        aws-node-z4qhb                                           0/2   Pending     0             5m9s
+kube-system        ebs-csi-node-d67nd                                       0/3   Pending     0             5m9s
+kube-system        eks-pod-identity-agent-q5bv2                             0/1   Pending     0             5m9s
+kube-system        kube-proxy-b5vxm                                         0/1   Pending     0             5m9s
+mlops              llm-qwen-1p5b-s3-predictor-d7d8d5c69-g46mj               0/2   Pending     0             1s
+monitoring         alloy-wl8cc                                              0/2   Pending     0             5m8s
+monitoring         prometheus-prometheus-node-exporter-vljwv                0/1   Pending     0             5m8s

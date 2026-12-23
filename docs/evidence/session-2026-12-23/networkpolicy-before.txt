@@ -1,0 +1,15 @@
+--- old node's instance
+i-0e0d35f3a2e06f752	g5.2xlarge	terminated	User initiated (2026-12-23 22:29:23 GMT)	2026-12-23T22:01:25+00:00
+gpu-workloads-fgkgl   g5.xlarge    spot   eu-west-1c   ip-10-0-3-211.eu-west-1.compute.internal   True      51m
+gpu-workloads-pvvth   g5.2xlarge   spot   eu-west-1b                                              Unknown   19s
+inferenceservice.serving.kserve.io/llm-qwen-1p5b-s3 condition met
+2026-12-23T22:41:29Z
+gpu-workloads-fgkgl   g5.xlarge    spot   eu-west-1c   ip-10-0-3-211.eu-west-1.compute.internal   True   57m     ami-085db8943e6af146d   aws:///eu-wes
+gpu-workloads-pvvth   g5.2xlarge   spot   eu-west-1b   ip-10-0-2-146.eu-west-1.compute.internal   True   6m56s   ami-085db8943e6af146d   aws:///eu-wes
+--- step 1 before: pods not running, targets down, one request via S3 service
+targets down: []
+with key, sidecar :8080 /v1/chat/completions: 200
+{"id":"chatcmpl-85ae2a8bd9447100","object":"chat.completion","created":1798065703,"model":"qwen25-1.5b","choices":[{"index":0,"message":{"role":"assistant","content":"Hello there!","refusal":null,"ann
+["--enable-ipv6=false","--enable-network-policy=false","--enable-cloudwatch-logs=false","--enable-policy-event-logs=false","--log-file=/var/log/aws-routed-eni/network-policy-agent.log","--metrics-bind-addr=:8162","--health-probe-bind-addr=:8163","--conntrack-cache-cleanup-period=300","--conntrack-cache-table-size=524288","--log-level=debug"]
+policyendpoints (kubectl get policyendpoints -A --no-headers | wc -l; the line is the 'No resources found' message): 1
+networkpolicies (kubectl get networkpolicy -A --no-headers | wc -l): 26
