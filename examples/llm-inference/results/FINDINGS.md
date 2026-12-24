@@ -84,8 +84,8 @@ Spot price of the GPU node over output tokens, 512:256:
 - **The 8-vCPU spot quota, not the price, was what blocked a node in this
   session.** Karpenter first launched a g5.2xlarge, which used the whole
   quota, so the second node failed. The pool was limited to g5.xlarge by
-  hand during the session; the same change in Terraform has not been applied
-  yet.
+  hand during the session and then in Terraform. Since 2026-12-23 it takes
+  g5.xlarge to g5.4xlarge again, with the spot quota raised to 32 vCPU.
 
 ## What is not known yet
 
@@ -95,5 +95,9 @@ Spot price of the GPU node over output tokens, 512:256:
   figures are the burst worst case.
 - One point (bf16, 512:256, concurrency 8) stalled for one round and was not
   rerun; it is the hollow marker on the chart.
-- Scaling from one replica to two under load: prepared
-  ([autoscaling](../README.md#autoscaling-prepared-not-yet-run)), not yet run on a cluster.
+- Scaling from one replica to two under load was run on 2026-12-23
+  ([autoscaling](../README.md#autoscaling),
+  [evidence](../../../docs/evidence/session-2026-12-23/README.md)): the second
+  replica served 6 min 18 s after the decision. Not known yet: the same with
+  a pre-pulled image, and what scale-in costs with a longer stop period (7 of
+  4,000 requests failed in the run across it).

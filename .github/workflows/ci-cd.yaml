@@ -34,7 +34,7 @@ on:
           - validate-only
           - deploy-infra
       network_policy:
-        description: "Enforce NetworkPolicy (VPC CNI agent, STS endpoint). Off until a session has proven it."
+        description: "Enforce NetworkPolicy (VPC CNI agent, STS endpoint). Off by default."
         required: false
         default: false
         type: boolean

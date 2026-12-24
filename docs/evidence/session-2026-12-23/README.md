@@ -242,7 +242,8 @@ models did not.
 - The "prepared, not yet run" notes for autoscaling, staged weights, the
   NetworkPolicy path and dcgm-exporter 4.10 in `README.md`,
   `docs/architecture.md`, `examples/llm-inference/README.md` and
-  `bench-job.yaml` still say so; they are updated separately.
+  `bench-job.yaml` still said so when this record was written; they were
+  updated in the change after it.
 
 ## Teardown
 

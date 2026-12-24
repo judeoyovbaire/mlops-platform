@@ -35,8 +35,10 @@
 # same board's "GPU nodes, cost per hour" panel is the total for the running
 # GPU nodes at their own types' prices, so with one replica it is that
 # node's price). The report's gpu field defaults to g5.xlarge: add --gpu to
-# the commands below if the node is another size. Nothing here has run on a
-# cluster yet.
+# the commands below if the node is another size. All four ran on 2026-12-23
+# (docs/evidence/session-2026-12-23) with one g5.xlarge price for every run,
+# which understates the cost of runs 2 to 4: two nodes served, and the second
+# was a g5.2xlarge.
 ---
 # Run 1: 16 clients, under the autoscaling target of 24 per replica. Stays at
 # one replica. About 5 minutes at the measured 5.7 requests per second.

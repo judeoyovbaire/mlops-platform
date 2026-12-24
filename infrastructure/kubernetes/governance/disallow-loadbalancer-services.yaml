@@ -10,7 +10,8 @@
 # Exposing something on purpose means removing or narrowing this policy in a
 # reviewed change, together with the controller that should serve it.
 #
-# Tested by tests/policies/service-type. Not yet run on a cluster.
+# Tested by tests/policies/service-type. Ready on a cluster on 2026-12-23;
+# a refusal has not been tried there.
 #
 # Not refused at admission: Services in kube-system, kube-public,
 # kube-node-lease and Kyverno's own namespace. The Kyverno chart's default

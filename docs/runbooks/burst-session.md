@@ -106,8 +106,8 @@ What the run does, after the validation jobs it waits on:
 
 The clean cycle took 33 minutes from dispatch: about 13 for queueing and the
 validation jobs, 11 for Stage 1 and 7.5 for Stage 2. Those timings include
-RDS, MLflow and the Argo controllers; a deploy without them has not been
-timed yet. Allow 45 minutes; a wait behind a push run comes on top.
+RDS, MLflow and the Argo controllers; without them a deploy took 23 minutes
+from dispatch on 2026-12-08 and 22 min 34 s on 2026-12-23. Allow 45 minutes; a wait behind a push run comes on top.
 
 ### Cancel or recover
 
@@ -300,7 +300,10 @@ that release has run the vLLM smoke.
 
 **Done on 2026-11-29**: results and findings in
 `docs/evidence/session-2026-11-29/README.md` and
-`examples/llm-inference/results/README.md`. The checklists below stay as the
+`examples/llm-inference/results/README.md`. **Run again on 2026-12-23**
+with dcgm-exporter 4.10, autoscaling, staged weights and NetworkPolicy
+enforcement: `docs/evidence/session-2026-12-23/README.md`, which also lists
+the checks below that were skipped. The checklists below stay as the
 procedure for the next GPU session.
 
 **JDH-399 checks on that session.** With `examples/llm-inference/kserve-vllm.yaml`
@@ -330,13 +333,15 @@ applied and `llm_bench.py` running:
    the run; the cost-per-hour panel matches the spot price of the node within
    a few cents. Screenshot to `docs/evidence/` (the JDH-399 exit criterion).
 
-**dcgm-exporter 4.10 on its first GPU session.** 4.10 serves the probes from
+**dcgm-exporter 4.10 checks.** 4.10 serves the probes from
 a separate listener (port 9401, `/healthz` and `/readyz`; `/health` on the
 metrics port is gone). With this repo's values, the chart-managed config gains
 three keys: `server.listen_health: :9401`, `sources.dcgm.detect_mig_changes`
 (on, every 10s) and `sources.dcgm.hostengine_unreachable_timeout: 5m`. The
-values file overrides none of them, and none has run here yet; the MIG watch
-and the host-engine timeout are untested on a g5 node. `/readyz` also means
+values file overrides none of them. 4.10 ran on GPU nodes on 2026-12-23. The
+checks below were read on the two g5.xlarge nodes, the first at 9 minutes
+and not ten; on the g5.2xlarge nodes only the series were read, and the pod
+status on one of them. The MIG watch and the host-engine timeout were not exercised. `/readyz` also means
 more than `/health` did: it answers 503 during metric warm-up and again
 when the DCGM connection is lost. On top of the JDH-399 checks:
 
@@ -359,9 +364,10 @@ when the DCGM connection is lost. On top of the JDH-399 checks:
    `DCGM_FI_DEV_FB_CAPACITY_BYTES` with the same labels and units (a ratio
    between 0 and 1, bytes), and the dcgm-exporter target stays UP in Prometheus.
 
-**JDH-400 checks on the next GPU session** (autoscaling, first run of KEDA
-on this cluster; KEDA 2.21 lists Kubernetes 1.34 to 1.36 as tested and the
-cluster runs 1.37). Deploy only the 1.5B model, then
+**JDH-400 checks on a GPU session** (autoscaling; first run on 2026-12-23,
+where steps 4, 7 and 8 were left incomplete: no board readings or screenshot,
+no `kubectl describe hpa`, no check for leftovers after the teardown. KEDA 2.21 lists Kubernetes 1.34 to 1.36 as tested
+and the cluster runs 1.37). Deploy only the 1.5B model, then
 `examples/llm-inference/autoscaling.yaml`. Record each result in
 `examples/llm-inference/results/`:
 
@@ -376,7 +382,7 @@ cluster runs 1.37). Deploy only the 1.5B model, then
 3. Run the load from inside the cluster with the Jobs in
    `examples/llm-inference/bench-job.yaml` (README there, "Autoscaling"),
    never through `kubectl port-forward` (to a pod or to the Service it pins
-   to one pod). The first Job is also the first admission of the signed
+   to one pod). The Jobs run the signed
    `llm-bench` image. Kyverno verifies it when the Job is created, so a
    failure is an error from `kubectl apply`. Record, as the evidence:
    `kubectl get clusterpolicy verify-image-signatures` is Ready, and
@@ -396,7 +402,8 @@ cluster runs 1.37). Deploy only the 1.5B model, then
    returns to 0 and both pods show requests running.
 5. Scale-in: start run 4 (16 clients) right after run 3. The HPA goes back
    to 1 about five minutes later while run 4 is still sending, the second
-   node leaves within about a minute, and run 4's failure count shows what
+   node's instance is terminated about two minutes after that (its NodeClaim
+   stays listed for about five more), and run 4's failure count shows what
    was cut off on the removed pod. Cost: one more GPU node at its spot price
    for the minutes the second replica existed.
 6. Failure path, under load at two replicas: point the trigger at a dead
@@ -413,10 +420,10 @@ cluster runs 1.37). Deploy only the 1.5B model, then
    or `external.metrics.k8s.io` APIService is left and the `mlops` and `keda`
    namespaces are gone.
 
-**JDH-401 checks on the next GPU session** (weights from S3, verified before
+**JDH-401 checks on a GPU session** (weights from S3, verified before
 vLLM starts). Admission, IRSA, fetch and verify, and the wrong-digest case ran
-once, on 2026-12-08, on a CPU pod against a test manifest of the model's eight
-small files; the real model and vLLM have not. Commands are in
+on 2026-12-08 on a CPU pod against a test manifest of the model's eight
+small files, and on 2026-12-23 with the real model served by vLLM on a GPU. Commands are in
 `examples/llm-inference/README.md`, "Serving from staged weights". Zscaler
 must be off for the staging step (the Hub). Record each result in
 `examples/llm-inference/results/`:
@@ -480,7 +487,8 @@ must be off for the staging step (the Hub). Record each result in
    the default profile adds `SYS_PTRACE`, and Pod Security in `mlops` refuses
    that before Kyverno sees the request. Both cases behaved this way on a
    probe pod on 2026-12-08 (and an untagged image was denied by
-   `require-image-tag`); it has not been run against the vLLM pod. Keep the
+   `require-image-tag`); on 2026-12-23 the busybox case was denied on the vLLM
+   pod, and the admitted-image case was not run there. Keep the
    message either way. A debug container in `mlops` or `kserve` then needs an
    image from an admitted publisher. The list no longer admits
    `*.amazonaws.com`. A denied pod is never created, so look for the denial,
@@ -494,12 +502,14 @@ Not covered by this: a node-local cache. Blocking Hub egress at the network
 is the next list.
 
 **NetworkPolicy checks (JDH-401 part 2), after everything above has passed.**
-Enforcement is off by default. It ran once, on 2026-12-08, for 38 minutes
+Enforcement is off by default. It ran on 2026-12-08 for 38 minutes
 with no GPU pod (`docs/evidence/session-2026-12-08/README.md`): steps 1 to 5
 and 7 to 9 were run, without step 1's request through the S3 service (no
 predictor ran), and with 4 and 5 on CPU probe pods in place of the vLLM
 services; the step 4 pod waited 30 s in an init container so that its policy
-was attached. Step 6 has never run. Turning it on enforces every
+was attached. It ran again on 2026-12-23 with both vLLM services on GPU
+nodes, step 6 included
+(`docs/evidence/session-2026-12-23/README.md`). Turning it on enforces every
 policy in `infrastructure/kubernetes/network-policies.yaml`, the KEDA chart's
 own, and `allow-weights-from-s3` at once. Do it on a healthy platform, so that
 what breaks is the policies' doing:

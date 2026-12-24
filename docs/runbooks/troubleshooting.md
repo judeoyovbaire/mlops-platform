@@ -167,7 +167,7 @@ The "LLM Serving on GPU" board in Grafana shows the same series.
 
 1. **Requests are queueing** (`vllm:num_requests_waiting` above 0)
 
-   The replica is saturated. Lower the client concurrency, or add a replica. `examples/llm-inference/autoscaling.yaml` scales `llm-qwen-1p5b` to two replicas with KEDA; it has not been run on a cluster yet. The GPU pool allows two nodes.
+   The replica is saturated. Lower the client concurrency, or add a replica. `examples/llm-inference/autoscaling.yaml` scales `llm-qwen-1p5b` to two replicas with KEDA. On 2026-12-23 the second replica served 6 min 18 s after the scale-out decision, so it relieves sustained load, not a short burst. The GPU pool allows two nodes.
 
 2. **Long prompts**
 
