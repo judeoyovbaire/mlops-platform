@@ -93,7 +93,7 @@ EOF
 deploy() {
     echo ""
     echo -e "${BLUE}Deploying AWS infrastructure...${NC}"
-    print_warning "The previous stack took about 33 minutes; this one has not been timed yet"
+    print_warning "Through CI this stack took about 23 minutes from dispatch; it has not been timed locally"
     echo ""
 
     cd "${TF_DIR}"

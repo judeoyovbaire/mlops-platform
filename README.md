@@ -57,7 +57,11 @@ a degraded version automatically. That loop is reproducible from tag
 The vLLM path got its first evidence on 2026-11-29
 ([session notes](docs/evidence/session-2026-11-29/README.md)): the benchmark above,
 GPU and request telemetry from a live spot node, and a route allowlist in front of
-vLLM checked from another namespace. The whole classic loop (sklearn pipeline,
+vLLM checked from another namespace. On 2026-12-23
+([session notes](docs/evidence/session-2026-12-23/README.md)) KEDA scaled the
+1.5B service from one replica to two and back under load, the same model was
+served from a verified copy in S3 with the Hub unreachable, and both signed
+images were verified at admission. The whole classic loop (sklearn pipeline,
 MLflow registry and its database, MLServer, Argo Workflows, Events and
 Rollouts) left `main` on 2026-11-29
 ([ADR-017, addendum](docs/adr/017-pivot-to-llm-inference-on-eks.md)) and is
@@ -112,19 +116,26 @@ What is enforced:
 Known gaps, tracked openly:
 
 - NetworkPolicies are written but not enforced by default: the VPC CNI network
-  policy agent is behind a flag (`enable_network_policy`) until a session has
-  run the platform with it on.
-- Model weights still come from the Hugging Face Hub at pod start, pinned to a
-  commit. A verified copy in S3 is prepared (staging script, a
-  `weights-fetch` image that checks every file against a pinned manifest, a
-  read-only role, and an InferenceService that uses them) but has not run, and
-  its manifest digest is not pinned yet.
+  policy agent is behind a flag (`enable_network_policy`). The platform has
+  run with it on twice, on 2026-12-08 and, with GPU pods serving, on
+  2026-12-23; the default is still off.
+- The three benchmark services still download their weights from the Hugging
+  Face Hub at pod start, pinned to a commit. The verified copy in S3 (staging
+  script, a `weights-fetch` image that checks every file against a manifest
+  whose digest is pinned in git, a read-only role, and an InferenceService
+  that uses them) served the 1.5B model on a GPU on 2026-12-23. The bucket is
+  destroyed with the cluster, so every session stages the model again, and
+  there is no node-local cache.
 - The signed-image path has two subjects, the benchmark harness image
-  (`llm-bench`) and `weights-fetch`. Both are signed and verified by digest in
-  the publish workflow. Neither has run in the cluster yet (the benchmark Jobs
-  in `examples/llm-inference/bench-job.yaml`, the init container in
-  `kserve-vllm-s3.yaml`), so Kyverno has not verified a signature at
-  admission.
+  (`llm-bench`) and `weights-fetch`. Kyverno verified both at admission on
+  2026-12-23 (a benchmark Job and the init container of the S3 service).
+  Third-party images are still not signature-verified.
+- Cost per token in the autoscaling run documents is priced for one
+  g5.xlarge while two nodes served: the harness takes one price.
+- 7 of 4,000 requests failed in the run across the scale-in on 2026-12-23,
+  most likely streams open on the removed pod.
+- The `GPUXidError` alert has never been seen to fire: its series only exists
+  after a GPU error.
 
 ## Run a session
 
@@ -165,8 +176,15 @@ docs/                      ADRs, retro, evidence, runbooks
    Evidence: [`docs/evidence/session-2026-11-29/`](docs/evidence/session-2026-11-29/).
 2. Next on the benchmark: output quality of AWQ against bf16, and an open-loop
    (steady arrival rate) run next to the burst numbers.
-3. Autoscaling on inference load (requests in flight per replica), with the scale-out on record.
-4. Weight supply chain: weights pinned and hashed in S3, egress to the Hub blocked.
+3. Done 2026-12-23: autoscaling on inference load (requests in flight per
+   replica), with the scale-out, the scale-in and the failure path on record.
+   Evidence: [`docs/evidence/session-2026-12-23/`](docs/evidence/session-2026-12-23/).
+   Open: the requests that failed at scale-in, and cost per token when two
+   nodes serve.
+4. Done 2026-12-23: weight supply chain. The 1.5B model was served from a
+   copy in S3 that is hashed and pinned, with egress to the Hub blocked by
+   NetworkPolicy (same evidence). Open: enforcement on by default, and the
+   two 7B models.
 5. Inference-aware routing with the Gateway API Inference Extension.
 6. Training side: Kueue and a LoRA job with checkpointing.
 

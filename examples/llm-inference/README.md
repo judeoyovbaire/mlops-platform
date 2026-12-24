@@ -25,7 +25,7 @@ two models by label (`mlops.io/bench-config`: `shared`, `bf16`, `awq`,
 
 `kserve-vllm-s3.yaml` is a fourth, `llm-qwen-1p5b-s3`: the 1.5B service
 loading weights that were staged in S3 and verified before start
-([below](#serving-from-staged-weights-prepared-not-yet-run)). It has not run.
+([below](#serving-from-staged-weights)). It ran on 2026-12-23.
 
 Each pod runs vLLM on `127.0.0.1:8000` behind an nginx sidecar on `:8080`.
 The sidecar forwards `/v1/` (vLLM checks the API key there), `GET /health`
@@ -151,14 +151,14 @@ benchmark run: queue depth and KV-cache use explain the latency numbers the
 harness reports. Do not pass `--disable-log-stats`; it removes the `vllm:`
 series.
 
-## Autoscaling (prepared, not yet run)
+## Autoscaling
 
 `autoscaling.yaml` scales `llm-qwen-1p5b` from one replica to two with KEDA
-(installed by the platform, `aws-platform/autoscaling.tf`). It has been
-checked against the manifests in unit tests, against the KEDA 2.21.1 CRD and
-against the chart with `helm template`; it has not run on a cluster.
-Everything below is what the next GPU session is expected to show, not a
-result.
+(installed by the platform, `aws-platform/autoscaling.tf`). It is
+checked against the manifests in unit tests and against the chart with
+`helm template`, and it ran on a cluster on 2026-12-23 with KEDA 2.21.2
+([evidence](../../docs/evidence/session-2026-12-23/README.md)). The results
+are at the end of this section.
 
 The signal is requests in flight (`vllm:num_requests_running` plus
 `vllm:num_requests_waiting`) per replica, with a target of 24, three quarters
@@ -217,30 +217,49 @@ kubectl get job -n mlops llm-bench-below-target \
   -o jsonpath='{.spec.template.spec.containers[0].image}{"\n"}'
 ```
 
-The request counts (1,760, 12,000, 4,512 and 4,000) are sized from the one
-measured rate there is, 5.7 requests per second at 512:256 and 16 clients on
-2026-11-29, and from extrapolations of it for 48 clients: about 10 per
-second on one replica and 15 on two. Those two are guesses, and the harness
-has no duration option, so check the wall clock rather than trust the
-counts. Run 2 reports one set of numbers for a period that starts on one
+The request counts (1,760, 12,000, 4,512 and 4,000) were sized from 5.7
+requests per second at 512:256 and 16 clients on 2026-11-29, and from
+guesses for 48 clients: about 10 per second on one replica and 15 on two.
+On 2026-12-23 two replicas gave 14.9. The harness has no duration option, so
+check the wall clock rather than trust the counts. Run 2 reports one set of numbers for a period that starts on one
 replica and ends on two; the board's latency panels show the two phases
 apart. With two replicas the "cache hit" column is not meaningful: the
 harness reads the counters before and after from whichever replica the
 Service picks.
 
-What to expect: the scale-out decision within about 30 seconds of the load
-rising (15 s scrape, 15 s autoscaler sync), then about ten minutes before
-the second replica serves (on 2026-11-29 a cold start took that long, half
-of it the image pull), during which requests wait on the first. Scale-in
-comes five minutes after load drops to the target or under. Requests in
-flight on the removed pod may be cut off (the pod gets the default 30
-seconds to stop); run 4's failure count shows whether they were.
+What happened on 2026-12-23, 512:256, one 1.5B replica per GPU node:
 
-## Serving from staged weights (prepared, not yet run)
+| Run | Clients | Replicas | ok / failed | TTFT p50 | TTFT p95 | req/s |
+|---|---|---|---|---|---|---|
+| 1, below target | 16 | 1 | 1760 / 0 | 0.246 s | 0.370 s | 5.9 |
+| 2, across the scale-out | 48 | 1 then 2 | 12000 / 0 | 0.089 s | 3.208 s | 12.7 |
+| 3, two replicas | 48 | 2 | 4512 / 0 | 0.076 s | 0.169 s | 14.9 |
+| 4, across the scale-in | 16 | 2 then 1 | 3993 / 7 | 0.058 s | 0.222 s | 6.1 |
+
+- Scale-out: the decision came 8 seconds after the load started, the new
+  node was Ready 48 seconds later, and the second replica served 6 min 18 s
+  after the decision. Requests waited on the first replica until then: over
+  run 2 as a whole 85 % met a 1 s TTFT target.
+- Scale-in came five minutes after the load dropped. 7 of 4,000 requests
+  failed in run 4 ("stream ended without a usage block"), which fits streams
+  open on the removed pod but is not tied to it by a capture; the pod gets
+  the default 30 seconds to stop.
+- With the trigger pointed at a dead port under load, the ScaledObject went
+  to its fallback and the replica count stayed at two.
+- The run documents are `results/autoscaling-*.json`. Their cost per token
+  is priced for one g5.xlarge in every run, while two nodes served in runs 2
+  to 4 and the second was a g5.2xlarge: run 3's 0.048 USD per million output
+  tokens is about 0.117 at what the two nodes cost.
+
+## Serving from staged weights
 
 `kserve-vllm-s3.yaml` is the 1.5B service with one change: the weights come
 from the platform's S3 bucket and are verified before vLLM starts, and vLLM
-never asks the Hub for anything. Nothing below has run on a cluster.
+never asks the Hub for anything. It ran on a GPU on 2026-12-23
+([evidence](../../docs/evidence/session-2026-12-23/README.md)): the init
+container verified nine files (3.1 GB) in 40 seconds, vLLM served the model
+offline, and the wrong-digest case below stopped the pod. On a cold node
+fetch plus load took 2 min 38 s, against 2 min 08 s on the Hub path.
 
 How the check works:
 
@@ -337,7 +356,9 @@ Traffic to the Hub is refused twice: by the client library's offline
 switches, and, once NetworkPolicy is enforced, by the network. The pod's label
 `mlops.io/weights-source: s3` selects a policy that allows S3 and STS only
 (`allow-weights-from-s3`, Terraform). Enforcement is behind a flag that is off
-by default and has not run on a cluster (runbook, "NetworkPolicy checks").
+by default (runbook, "NetworkPolicy checks"). With it on, on 2026-12-23, this
+pod got "Network is unreachable" for `huggingface.co` and reached S3 and
+STS.
 
 ## Session economics
 

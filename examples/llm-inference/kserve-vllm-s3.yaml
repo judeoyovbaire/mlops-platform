@@ -13,10 +13,13 @@
 # - The pod runs as the ServiceAccount vllm-weights, whose role can only
 #   read the bucket.
 #
-# NOT YET RUN. Open until a session has proven it: the weights-fetch image's
-# signature at admission, IRSA with automountServiceAccountToken false and
-# the skip-containers annotation, vLLM v0.32 starting from a local directory
-# with the offline switches, and the cold-start time against the Hub path.
+# Ran on a GPU on 2026-12-23 (docs/evidence/session-2026-12-23): the
+# weights-fetch image's signature verified at admission, the init container
+# fetched with the role's credentials and vLLM's container held none of
+# them, vLLM v0.32 started from the local
+# directory with the offline switches, and a wrong digest stopped the pod.
+# Cold start on a new node: 2 min 38 s fetch plus load, against 2 min 08 s
+# on the Hub path.
 #
 # Before applying (README, "Serving from staged weights"):
 #   1. stage the revision:  scripts/weights/stage_weights.py

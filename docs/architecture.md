@@ -7,8 +7,10 @@ An LLM inference platform on **AWS EKS** (ADR-017). Terraform builds the cluster
 What has run on a cluster and what has not:
 
 - **Run (2026-11-29):** the three vLLM InferenceServices on g5.xlarge spot nodes, the benchmark in `examples/llm-inference/results/`, DCGM and vLLM metrics in Prometheus, the route allowlist in front of vLLM. Evidence: [`docs/evidence/session-2026-11-29/`](evidence/session-2026-11-29/README.md).
-- **Prepared, not yet run:** KEDA autoscaling of the vLLM predictor, the generated LLM serving board as ArgoCD syncs it (the session's board was loaded by hand), Kyverno signature verification of the `llm-bench` image inside the cluster (the benchmark Jobs in `examples/llm-inference/bench-job.yaml` have not run yet), the pinned-revision admission rule (checked by the Kyverno CLI in CI only), and a deploy of this stack at all: every deploy so far included RDS, MLflow, the Argo controllers and the KServe ClusterServingRuntimes.
-- **Not enforced by default:** NetworkPolicies (the VPC CNI network policy agent is behind the `enable_network_policy` flag, off until a session has proven it).
+- **Run (2026-12-08, 2026-12-22):** a deploy of this stack without RDS, MLflow and the Argo controllers, and, on 2026-12-08 only, NetworkPolicy enforcement on a platform with no GPU pod. Evidence: [`docs/evidence/session-2026-12-08/`](evidence/session-2026-12-08/README.md), [`docs/evidence/session-2026-12-22/`](evidence/session-2026-12-22/README.md).
+- **Run (2026-12-23):** KEDA autoscaling of the vLLM predictor (scale-out, scale-in and the failure path), the 1.5B model served from verified weights in S3, Kyverno signature verification of `llm-bench` and `weights-fetch` at admission, NetworkPolicy enforcement with GPU pods serving, dcgm-exporter 4.10, the capacity gate in the deploy, and the GPU pool with three sizes (g5.xlarge and g5.2xlarge launched). Evidence: [`docs/evidence/session-2026-12-23/`](evidence/session-2026-12-23/README.md).
+- **Not yet shown on a cluster:** the generated LLM serving board as ArgoCD syncs it (the 2026-11-29 board was loaded by hand and no screenshot has been taken since), the pinned-revision admission rule refusing a service (it admitted the pinned ones; a refusal has been seen from the Kyverno CLI in CI only), the `GPUXidError` alert firing, a g5.4xlarge node, the capacity gate stopping a deploy, and the two 7B models since 2026-11-29.
+- **Not enforced by default:** NetworkPolicies (the VPC CNI network policy agent is behind the `enable_network_policy` flag; it has run on in two sessions and the default is still off).
 
 ## System Architecture
 
@@ -93,7 +95,7 @@ KServe creates no Ingress (`disableIngressCreation`); endpoints are reached by p
 | `llm-qwen-awq` | `Qwen/Qwen2.5-7B-Instruct-AWQ` | 4-bit AWQ |
 | `llm-qwen-1p5b` | `Qwen/Qwen2.5-1.5B-Instruct` | bfloat16 |
 
-All three are pinned to Hub commit SHAs (`--revision`, and the `mlops.io/hf-revision` annotation that an admission rule requires; the rule has not yet run on a cluster). vLLM listens on loopback; an nginx sidecar on the pod's serving port forwards only `/v1/` (API key checked by vLLM), `GET /health` and `GET /metrics`, because vLLM serves several other routes without a token. The pods use no IAM role: the weights are ungated and come from the Hugging Face Hub.
+All three are pinned to Hub commit SHAs (`--revision`, and the `mlops.io/hf-revision` annotation that an admission rule requires; on a cluster the rule has admitted the pinned services, and a refusal has not been tried there). vLLM listens on loopback; an nginx sidecar on the pod's serving port forwards only `/v1/` (API key checked by vLLM), `GET /health` and `GET /metrics`, because vLLM serves several other routes without a token. The pods use no IAM role: the weights are ungated and come from the Hugging Face Hub.
 
 They are applied by hand during a session (`kubectl apply`), not synced by ArgoCD and not deployed by CI.
 
@@ -114,11 +116,11 @@ One managed node group (`modules/eks/main.tf`, sizes from `environments/aws/dev/
 
 The node group and the Karpenter EC2NodeClasses boot the same amazon-eks-ami release, pinned once in `environments/aws/dev/variables.tf` (`eks_ami_release`) and bumped by Renovate.
 
-### 4. Autoscaling with KEDA (prepared, not yet run)
+### 4. Autoscaling with KEDA
 
 KEDA is installed by Terraform (`modules/aws-platform/autoscaling.tf`). [`examples/llm-inference/autoscaling.yaml`](../examples/llm-inference/autoscaling.yaml) holds a ScaledObject that scales `llm-qwen-1p5b` from one replica to two on requests in flight per replica, read from Prometheus. The second replica needs the GPU pool's second node.
 
-This has not been run on a cluster. The manifests are checked by unit tests (`tests/unit/test_vllm_autoscaling.py`) and the procedure is in the burst-session runbook (JDH-400 checks). KEDA's tested Kubernetes range for this chart ends at 1.36; the cluster is 1.37.
+It ran on 2026-12-23 ([evidence](evidence/session-2026-12-23/README.md)). Under 48 clients the HPA went to two replicas 8 seconds after the load started, Karpenter had a second GPU node Ready 48 seconds after that, and the second replica served 6 min 18 s after the decision, 4 min 06 s of it between the node being Ready and vLLM starting (assumed to be the image pull). Five minutes after the load dropped the replica was removed, and 7 of the 4,000 requests of the run across it failed; they are taken to be streams open on the removed pod, which no capture ties to it. With the trigger pointed at a dead port the ScaledObject went to its fallback and the replica count held. The manifests are checked by unit tests (`tests/unit/test_vllm_autoscaling.py`) and the procedure is in the burst-session runbook (JDH-400 checks). KEDA's tested Kubernetes range for this chart ends at 1.36; the cluster is 1.37.
 
 ### 5. GitOps with ArgoCD
 
@@ -224,7 +226,7 @@ Namespace labels (`modules/aws-platform/namespaces.tf`, `monitoring.tf`, `kyvern
 | `verify-image-signatures` | mlops | Enforce | Keyless Cosign signature on `ghcr.io/judeoyovbaire/mlops-platform/*` |
 | `audit-unsigned-images` | mlops | Audit | Reports images from outside this repository |
 | `require-immutable-image-tags` | mlops | Enforce | No `:main` or `:latest` |
-| `disallow-loadbalancer-services` | All namespaces; in `kube-system`, `kube-public`, `kube-node-lease` and `kyverno` reported, not refused | Enforce | No Service of type LoadBalancer: nothing is exposed through a load balancer, and without a controller EKS would create an internet-facing Classic one (not yet run) |
+| `disallow-loadbalancer-services` | All namespaces; in `kube-system`, `kube-public`, `kube-node-lease` and `kyverno` reported, not refused | Enforce | No Service of type LoadBalancer: nothing is exposed through a load balancer, and without a controller EKS would create an internet-facing Classic one (Ready on a cluster; a refusal has not been tried there) |
 | `add-default-networkpolicy` | New namespaces the baseline does not cover | Generate | Default-deny ingress (no effect until enforcement is on) |
 
 The first five are applied by Terraform (`modules/aws-platform/kyverno.tf`). The rest, and the model governance set below, are synced by ArgoCD from `infrastructure/kubernetes/governance/`. Generate policies are applied from ArgoCD because Kyverno 1.19 only admits them when the submitter can create the generated kind through Kubernetes RBAC, and the CI role is an admin through an EKS access policy instead.
@@ -233,18 +235,18 @@ The first five are applied by Terraform (`modules/aws-platform/kyverno.tf`). The
 
 `build-sign-publish` builds the benchmark harness image (`ghcr.io/judeoyovbaire/mlops-platform/llm-bench`), signs it by digest with keyless Cosign and attaches SLSA v1 Build L2 provenance ([ADR-008](adr/008-supply-chain-security.md)). `verify-image-signatures` admits images under that path in `mlops` only with a signature from this repository's workflow on `main`.
 
-The policy is tested without a cluster for its pinned identity (`tests/unit/test_supply_chain_policy.py`). It has not yet verified `llm-bench` at admission, because the Jobs that run that image in the cluster (`examples/llm-inference/bench-job.yaml`) have not run yet.
+The policy is tested without a cluster for its pinned identity (`tests/unit/test_supply_chain_policy.py`). On a cluster it verified `llm-bench` at admission as a server dry run on 2026-12-08 and for the benchmark Jobs (`examples/llm-inference/bench-job.yaml`) on 2026-12-23: all four were admitted under the enforcing policy, and for the first the captures show the Job's image rewritten to its digest and the pod carrying a `verify-images` pass.
 
 Third-party images, including vLLM and the nginx sidecar, are limited to the publisher allowlist and pinned by tag or digest. They are not signature-verified.
 
-**Model weights (prepared, not yet run).** The three benchmark services download their weights from the Hugging Face Hub at start, pinned to a commit. A fourth, `llm-qwen-1p5b-s3` (`examples/llm-inference/kserve-vllm-s3.yaml`), serves from a verified copy instead. None of this has run on a cluster:
+**Model weights.** The three benchmark services download their weights from the Hugging Face Hub at start, pinned to a commit. A fourth, `llm-qwen-1p5b-s3` (`examples/llm-inference/kserve-vllm-s3.yaml`), serves from a verified copy instead. It ran on a GPU on 2026-12-23 ([evidence](evidence/session-2026-12-23/README.md)):
 
 - `scripts/weights/stage_weights.py` copies one pinned revision into the weights bucket (`models/<name>/<revision>/`) with a `manifest.json` listing the size and SHA-256 of every file. It refuses a download that differs from what the Hub publishes for that commit (SHA-256 for the large files, git object id for the small ones). The manifest has a fixed order and no timestamp, so staging the same revision again gives the same digest.
-- `scripts/weights/fetch_weights.py`, the entry point of the `weights-fetch` image, is meant to run as an init container. It checks the manifest against a digest pinned in git, downloads only the files the manifest lists into a directory it empties first, and exits non-zero on any difference, emptying the directory again. `build-sign-publish` signs the image like `llm-bench`; the first one was published from commit `730ba66`. Write access to the bucket is therefore not enough to change what a GPU loads.
+- `scripts/weights/fetch_weights.py`, the entry point of the `weights-fetch` image, runs as an init container. It checks the manifest against a digest pinned in git, downloads only the files the manifest lists into a directory it empties first, and exits non-zero on any difference, emptying the directory again. `build-sign-publish` signs the image like `llm-bench`; the first one was published from commit `730ba66`. Write access to the bucket is therefore not enough to change what a GPU loads.
 - The bucket and a read-only role for the ServiceAccount `mlops:vllm-weights` are in Terraform (`modules/eks/storage.tf`, `iam.tf`; `modules/aws-platform/weights.tf`).
 - `kserve-vllm-s3.yaml` runs the fetcher as an init container under that ServiceAccount, mounts the result read-only into vLLM and sets the Hub client offline. Only the init container receives the role's credentials. Its manifest digest was pinned on 2026-12-07 from the hashes the Hub publishes for that commit; a manifest in the bucket that differs makes the pod fail closed.
 
-Still to come: a first run, the first session with NetworkPolicy enforcement on (the S3 service's egress is then S3 and STS only, which keeps it from the Hub), and cold-start numbers before and after.
+In that session the init container verified the nine files (3.1 GB) in 40 seconds, vLLM served the model offline, and a wrong pinned digest stopped the pod before vLLM started. With NetworkPolicy enforcement on, the S3 service reached S3 and STS and not the Hub. On a cold node, fetch plus load took 2 min 38 s from S3 against 2 min 08 s from the Hub for this model, so the verified path costs about half a minute here; it buys integrity, not speed. Still open: a node-local cache, the two 7B models on this path, and the bucket surviving the teardown (it is destroyed with the cluster, so each session stages again).
 
 ### Model governance
 
@@ -268,7 +270,7 @@ IRSA: pod-level IAM roles, no static credentials. Roles exist for the EBS CSI dr
 
 ### Network policies
 
-**NetworkPolicies are not enforced by default.** The VPC CNI network policy agent is behind `enable_network_policy` in `modules/eks` (the deploy workflow's `network_policy` input), off until a session has run the platform with it on. The policies in `infrastructure/kubernetes/network-policies.yaml` (default deny in `mlops`, `monitoring` and `argocd`, with the allowed paths listed) are synced by ArgoCD either way. In `mlops` a pod gets DNS and nothing else unless a policy selects it: the Hub-path vLLM services get HTTPS to everywhere, and the S3-weights service gets S3 and STS only (`allow-weights-from-s3`, in Terraform because the addresses are only known there), which is how it is kept from the Hugging Face Hub. The agent runs in standard mode, so a new pod is open until its policies are attached. None of this has run on a cluster.
+**NetworkPolicies are not enforced by default.** The VPC CNI network policy agent is behind `enable_network_policy` in `modules/eks` (the deploy workflow's `network_policy` input), off by default. The policies in `infrastructure/kubernetes/network-policies.yaml` (default deny in `mlops`, `monitoring` and `argocd`, with the allowed paths listed) are synced by ArgoCD either way. In `mlops` a pod gets DNS and nothing else unless a policy selects it: the Hub-path vLLM services get HTTPS to everywhere, and the S3-weights service gets S3 and STS only (`allow-weights-from-s3`, in Terraform because the addresses are only known there), which is how it is kept from the Hugging Face Hub. The agent runs in standard mode, so a new pod is open until its policies are attached. Enforcement ran on 2026-12-08 with no GPU pod and on 2026-12-23 with both vLLM services on GPU nodes; the platform stayed healthy both times, the S3-weights pod could not reach the Hub, and the Hub-path pod could.
 
 ## Observability
 
@@ -334,7 +336,7 @@ Cost levers in use: spot for GPU nodes, GPU nodes removed by Karpenter when empt
 ## Deployment workflow
 
 ```bash
-make deploy-aws     # EKS, controllers, ArgoCD baseline (not yet timed; the previous stack took about 33 minutes)
+make deploy-aws     # EKS, controllers, ArgoCD baseline (through CI about 23 minutes from dispatch, on 2026-12-08 and 2026-12-23; not timed locally)
 make status-aws
 make destroy-aws    # same day
 ```
@@ -396,8 +398,8 @@ Chart versions, from `infrastructure/terraform/helm-versions.auto.tfvars` and `e
 | External Secrets | 2.15.0 | `ClusterSecretStore aws-sm` |
 | Kyverno | 3.9.2 | Held below chart 3.10 (Kyverno 1.20 rejects new ClusterPolicy objects) |
 | OpenCost | 2.5.34 | |
-| KEDA | 2.21.1 | Not yet run on a cluster |
-| DCGM exporter | 4.10.0 | Defines the GPU metric names and units. 4.10 not yet run on a cluster |
+| KEDA | 2.21.2 | Scaled vLLM on 2026-12-23. On Kubernetes 1.37, past the chart's tested range (ends at 1.36) |
+| DCGM exporter | 4.10.0 | Defines the GPU metric names and units. 4.10 first ran on GPU nodes on 2026-12-23 |
 | NVIDIA device plugin | 0.20.2 | |
 | vLLM | v0.32.0 | Image tag in `examples/llm-inference` |
 

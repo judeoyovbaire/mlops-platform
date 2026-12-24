@@ -79,9 +79,9 @@ variable "enable_network_policy" {
   description = <<-EOT
     Enforce Kubernetes NetworkPolicy with the VPC CNI network policy agent, and
     create the STS interface endpoint that the S3-weights pod needs once its
-    egress is restricted. Off until a session has shown the platform healthy
-    with it on (JDH-401): every NetworkPolicy in the baseline takes effect at
-    once, and none has ever been enforced.
+    egress is restricted. Off by default (JDH-401): every NetworkPolicy in the
+    baseline takes effect at once. The platform ran healthy with it on in the
+    sessions of 2026-12-08 and 2026-12-23.
   EOT
   type        = bool
   default     = false
