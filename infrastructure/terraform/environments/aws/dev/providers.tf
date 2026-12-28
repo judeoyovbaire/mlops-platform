@@ -20,7 +20,7 @@ terraform {
       # fails at configure on an unknown host unless lazy_load is set (root
       # providers.tf). 3.x (plugin framework) is a separate upgrade.
       source  = "alekc/kubectl"
-      version = "~> 2.4"
+      version = "~> 3.0"
     }
     helm = {
       source  = "hashicorp/helm"
