@@ -93,7 +93,7 @@ data "aws_ssm_parameter" "al2023_nvidia_release" {
 # EKS Cluster
 module "eks" {
   source  = "terraform-aws-modules/eks/aws"
-  version = "21.30.2"
+  version = "21.31.0"
 
   name               = var.cluster_name
   kubernetes_version = var.cluster_version
