@@ -6,7 +6,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 license = {text = "MIT"}
 authors = [
-    {name = "Jude Oyovbaire", email = "jude@ratiolabs.dev"}
+    {name = "Jude Oyovbaire"}
 ]
 keywords = ["llm", "inference", "kubernetes", "kserve", "vllm", "eks", "karpenter", "gpu"]
 classifiers = [

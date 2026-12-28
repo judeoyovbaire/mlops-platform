@@ -98,7 +98,7 @@ preflight_checks() {
         elif ! api_err=$(kubectl get namespaces --request-timeout=20s -o name 2>&1 >/dev/null); then
             print_error "Cluster ${CLUSTER_NAME} exists but the API refused or dropped the request:"
             tail -3 <<<"$api_err" >&2
-            print_error "\"connection reset\" means Zscaler; Unauthorized means no access entry."
+            print_error "\"connection reset\" means a proxy client on this machine; Unauthorized means no access entry."
             print_error "Fix access and re-run, or set SKIP_API_PREFLIGHT=1 if no Kubernetes"
             print_error "resources remain in state. Nothing was changed."
             exit 1
@@ -516,7 +516,7 @@ verify_cleanup() {
 main() {
     echo ""
     echo -e "${RED}========================================${NC}"
-    echo -e "${RED}  MLOps Platform - Infrastructure Destroy${NC}"
+    echo -e "${RED}  GPU Inference Platform - Infrastructure Destroy${NC}"
     echo -e "${RED}========================================${NC}"
     echo ""
 

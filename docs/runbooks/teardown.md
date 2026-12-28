@@ -53,7 +53,7 @@ finding group 7.
 A preflight runs first and stops before anything changes if Terraform
 cannot read the state (expired credentials), if the cluster exists but the
 state is empty (backend not attached), or if the cluster exists and its API
-does not answer an authenticated request (Zscaler, or no access entry). Set
+does not answer an authenticated request (a proxy client on the laptop, or no access entry). Set
 `SKIP_API_PREFLIGHT=1` to skip only the API check, for example when the
 cluster is already deleting and no Kubernetes resources remain in state.
 

@@ -29,6 +29,8 @@ cross-check against `vllm bench serve` (within 3%) are in
 [one-page summary of the findings](examples/llm-inference/results/FINDINGS.md) and a
 chart. The numbers come from `scripts/benchmark/llm_bench.py`.
 
+![Output tokens per second against concurrency for the three models, 512 input and 256 output tokens](examples/llm-inference/results/throughput-512-256.svg)
+
 ![Grafana board during the benchmark: vLLM latency and queue depth, GPU utilisation and memory, spot cost](docs/evidence/session-2026-11-29/llm-serving-board.png)
 
 The board during the sweeps, all three models. It shows that the telemetry works;
@@ -40,35 +42,26 @@ session produced, loaded into Grafana by hand and rendered through a public view
 
 ## What is proven today
 
-The platform's first serving loop was run end to end on EKS in July 2026: a CI
-dispatch built the cluster, a training pipeline registered a model, CI deployed
-it to KServe through Kyverno admission, and a metric-gated analysis rolled back
-a degraded version automatically. That loop is reproducible from tag
-`classic-loop-final`, not from `main`.
+With 15 minutes, read in this order: the
+[one-page findings](examples/llm-inference/results/FINDINGS.md), the
+[record of the 2026-12-23 session](docs/evidence/session-2026-12-23/README.md),
+and the list of [what has run on a cluster and what has not](docs/architecture.md)
+at the top of the architecture document.
 
-- [Deployment retrospective](docs/retros/aws-deploy-retro-2026-07.md): 38 defects
-  found and fixed through the pipeline, and the green rebuild run.
-- [ADR-016](docs/adr/016-rawdeployment-canary-and-observability.md): why the
-  rollback is post-deploy verification, not traffic splitting, under KServe
-  RawDeployment.
-- [Rollback evidence](docs/evidence/): the AnalysisRun and the error-rate timeline
-  from the live demonstration.
+- **Benchmark on a spot A10G, 2026-11-29**
+  ([session notes](docs/evidence/session-2026-11-29/README.md)): the table
+  above, GPU and request telemetry from a live spot node, and a route
+  allowlist in front of vLLM checked from another namespace.
+- **Autoscaling on inference load, 2026-12-23**
+  ([session notes](docs/evidence/session-2026-12-23/README.md)): KEDA scaled
+  the 1.5B service from one replica to two and back under load.
+- **Weight supply chain, 2026-12-23** (same notes): the same model was served
+  from a verified copy in S3 with the Hub unreachable.
+- **Signed images, 2026-12-23** (same notes): both signed images were
+  verified at admission.
 
-The vLLM path got its first evidence on 2026-11-29
-([session notes](docs/evidence/session-2026-11-29/README.md)): the benchmark above,
-GPU and request telemetry from a live spot node, and a route allowlist in front of
-vLLM checked from another namespace. On 2026-12-23
-([session notes](docs/evidence/session-2026-12-23/README.md)) KEDA scaled the
-1.5B service from one replica to two and back under load, the same model was
-served from a verified copy in S3 with the Hub unreachable, and both signed
-images were verified at admission. The whole classic loop (sklearn pipeline,
-MLflow registry and its database, MLServer, Argo Workflows, Events and
-Rollouts) left `main` on 2026-11-29
-([ADR-017, addendum](docs/adr/017-pivot-to-llm-inference-on-eks.md)) and is
-preserved at tag
-[`classic-loop-final`](https://github.com/judeoyovbaire/mlops-platform/tree/classic-loop-final).
-The earlier multi-cloud version is preserved at tag
-[`v1-classic-mlops`](https://github.com/judeoyovbaire/mlops-platform/tree/v1-classic-mlops).
+Each session has a directory under [`docs/evidence/`](docs/evidence/) with its
+captures and a README that says what they show.
 
 ## Architecture
 
@@ -189,6 +182,32 @@ docs/                      ADRs, retro, evidence, runbooks
 6. Training side: Kueue and a LoRA job with checkpointing.
 
 Decisions and their reasoning are in [docs/adr](docs/adr/README.md).
+
+## History
+
+Before the pivot to LLM inference
+([ADR-017](docs/adr/017-pivot-to-llm-inference-on-eks.md)) this repository
+held a classic MLOps loop. It was run end to end on EKS in July 2026: a CI
+dispatch built the cluster, a training pipeline registered a model, CI deployed
+it to KServe through Kyverno admission, and a metric-gated analysis rolled back
+a degraded version automatically. That loop is reproducible from tag
+`classic-loop-final`, not from `main`.
+
+- [Deployment retrospective](docs/retros/aws-deploy-retro-2026-07.md): 38 defects
+  found and fixed through the pipeline, and the green rebuild run.
+- [ADR-016](docs/adr/016-rawdeployment-canary-and-observability.md): why the
+  rollback is post-deploy verification, not traffic splitting, under KServe
+  RawDeployment.
+- [Rollback evidence](docs/evidence/): the AnalysisRun and the error-rate timeline
+  from the live demonstration.
+
+The whole classic loop (sklearn pipeline, MLflow registry and its database,
+MLServer, Argo Workflows, Events and Rollouts) left `main` on 2026-11-29
+([ADR-017, addendum](docs/adr/017-pivot-to-llm-inference-on-eks.md)) and is
+preserved at tag
+[`classic-loop-final`](https://github.com/judeoyovbaire/mlops-platform/tree/classic-loop-final).
+The earlier multi-cloud version is preserved at tag
+[`v1-classic-mlops`](https://github.com/judeoyovbaire/mlops-platform/tree/v1-classic-mlops).
 
 ## License
 
