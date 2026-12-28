@@ -16,11 +16,12 @@ terraform {
     }
     kubectl = {
       # alekc/kubectl: maintained fork of gavinbunney/kubectl (no release
-      # since 2025-01). 2.x is schema-compatible for kubectl_manifest; it
-      # fails at configure on an unknown host unless lazy_load is set (root
-      # providers.tf). 3.x (plugin framework) is a separate upgrade.
+      # since 2025-01). 3.x is the plugin-framework rewrite; kubectl_manifest
+      # keeps the 2.x client-side drift detection by default. lazy_load stays
+      # set (root providers.tf): 2.3+ failed at configure on an unknown host
+      # without it, and that has not been retested on 3.x.
       source  = "alekc/kubectl"
-      version = "~> 2.4"
+      version = "~> 3.0"
     }
     helm = {
       source  = "hashicorp/helm"
