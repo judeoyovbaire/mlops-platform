@@ -93,25 +93,18 @@ repos:
       # Kubernetes manifest validation. yannh/kubeconform ships no
       # .pre-commit-hooks.yaml (no tag does), so a remote hook can never
       # install and, worse, aborts every other hook (InvalidManifestError).
-      # Needs kubeconform on PATH (brew install kubeconform); same flags and
-      # skip list as the validate-kubernetes CI job, which pins 0.8.0.
+      # Needs kubeconform on PATH (brew install kubeconform). The flags, the
+      # schema cache and the retry on a failed schema download are in the
+      # script, which the validate-kubernetes CI job (kubeconform 0.8.0)
+      # calls too. One process at a time: parallel runs would write the same
+      # cache files.
       - id: kubeconform
         name: kubeconform
-        entry: kubeconform
+        entry: scripts/validate-manifests.sh
         language: system
         files: ^(infrastructure/kubernetes|infrastructure/argocd)/.*\.ya?ml$
         exclude: (^|/)kustomization\.ya?ml$
-        args:
-          - -strict
-          - -summary
-          - -kubernetes-version
-          - "1.37.0"
-          - -schema-location
-          - default
-          - -schema-location
-          - "https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"
-          - -skip
-          - ClusterPolicy,InferenceService,ServiceMonitor,PodMonitor,PrometheusRule
+        require_serial: true
 
       # Run unit tests on commit
       - id: pytest-check
