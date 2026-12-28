@@ -12,6 +12,7 @@ built as a signed image), the dashboard generator, and operational checks.
 | `check-gpu-capacity.sh` | Spot placement score for the GPU pool; non-zero exit when a GPU session should not be dispatched |
 | `test-policies.sh` | Run the Kyverno policy tests in `tests/policies/` |
 | `validate-manifests.sh` | kubeconform over the manifests ArgoCD syncs; caches schemas and retries a failed schema download. CI and the pre-commit hook both call it |
+| `release/release_notes.py` | The changes since the previous tag, grouped by commit type; the release workflow runs it |
 | `benchmark/llm_bench.py` | LLM serving benchmark against an OpenAI-compatible endpoint |
 | `dashboards/llm_serving_board.py` | Writes the "LLM Serving on GPU" Grafana ConfigMap; `--check` compares it with the committed file |
 | `cost-optimization/` | Cost report generator and idle-resource scanner |
