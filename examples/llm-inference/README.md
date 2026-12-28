@@ -36,8 +36,10 @@ alone); the sidecar does not forward them. This is a route allowlist, not a
 second authentication layer: `/health` and `/metrics` stay open by design,
 `/v1` is protected by vLLM's own key check, and anyone who can
 `kubectl exec` or port-forward into the pod still reaches vLLM on loopback.
-It has been tested with podman against a stand-in upstream; the first GPU
-session checks it on the cluster (runbook, "JDH-421 checks"). Benchmark
+It was tested with podman against a stand-in upstream and checked on the
+cluster on 2026-11-29 from another namespace
+([capture](../../docs/evidence/session-2026-11-29/route-allowlist-checks.txt);
+[ADR-020](../../docs/adr/020-route-allowlist-in-front-of-vllm.md)). Benchmark
 numbers include the proxy hop, which is what a client of this endpoint sees.
 
 Why A10G and not L4: **eu-west-1 offers no g6/L4 instances** (verified via
