@@ -149,7 +149,7 @@ Pivot **in place**: keep the history, change what `main` is.
 ## Out of scope: renaming the repository
 
 The new name is decided: `gpu-inference-platform-eks`. The rename itself is a
-separate change (Linear JDH-411, ADR-018), because GitHub's URL redirect does not cover what
+separate change (Linear JDH-411, with an ADR of its own), because GitHub's URL redirect does not cover what
 the name is baked into: the AWS OIDC trust `sub` for CI
 (`bootstrap/aws/main.tf`, `var.github_repo`), the cosign keyless identity and
 image globs in the Enforce signature policy, every `ghcr.io/<owner>/<repo>`
