@@ -47,41 +47,36 @@ jobs:
           # Package documentation
           tar -czvf release/docs.tar.gz docs/
 
-      - name: Generate changelog
-        id: changelog
-        uses: mikepenz/release-changelog-builder-action@b0db9d18b53447ef9f940a46c8f31653c4d9f621 # v6
-        with:
-          configuration: |
-            {
-              "categories": [
-                {"title": "Features", "labels": ["feature", "enhancement"]},
-                {"title": "Bug Fixes", "labels": ["bug", "fix"]},
-                {"title": "Infrastructure", "labels": ["infrastructure", "terraform"]},
-                {"title": "Documentation", "labels": ["documentation"]}
-              ]
-            }
+      # The changes since the previous tag, from the squash-merge subjects on
+      # main (scripts/release/release_notes.py), then the fixed sections.
+      - name: Write release notes
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          {
+            echo "## GPU Inference Platform on AWS EKS ${TAG}"
+            echo
+            python3 scripts/release/release_notes.py "${TAG}" --repository "${REPOSITORY}"
+            echo
+            cat <<'NOTES'
+          ### Installation
+
+          **AWS:**
+          ```bash
+          ./deploy-aws.sh deploy
+          # Or: cd infrastructure/terraform/environments/aws/dev && terraform init && terraform apply
+          ```
+
+          ### Components
+          Chart versions: see `infrastructure/terraform/helm-versions.auto.tfvars` at this tag.
+          NOTES
+          } > release-notes.md
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
         with:
-          body: |
-            ## GPU Inference Platform on AWS EKS ${{ github.ref_name }}
-
-            ${{ steps.changelog.outputs.changelog }}
-
-            ### Installation
-
-            **AWS:**
-            ```bash
-            ./deploy-aws.sh deploy
-            # Or: cd infrastructure/terraform/environments/aws/dev && terraform init && terraform apply
-            ```
-
-            ### Components
-            Chart versions: see `infrastructure/terraform/helm-versions.auto.tfvars` at this tag.
-
+          body_path: release-notes.md
           files: |
             release/kubernetes-baseline.yaml
             release/terraform-eks-module.tar.gz
