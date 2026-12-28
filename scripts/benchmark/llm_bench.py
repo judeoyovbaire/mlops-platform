@@ -20,10 +20,25 @@ with a random tag, so only the chat-template preamble in front of the user
 text can come from the prefix cache. On vLLM the report shows the measured
 cache hit rate per level.
 
-Load model: closed loop. Each of N workers sends its next request when the
-previous one returns, and every level sends a whole number of rounds (at
-least three), so no part of a level runs below its stated concurrency.
-Workers start together, so TTFT is the TTFT of a burst of N arrivals.
+Load model, closed loop (the default): each of N workers sends its next
+request when the previous one returns, and every level sends a whole number
+of rounds (at least three), so no part of a level runs below its stated
+concurrency. Workers start together, so TTFT is the TTFT of a burst of N
+arrivals.
+
+Load model, open loop (--arrival-rate): requests are sent at Poisson arrival
+times at a set rate for --duration-s, whether or not earlier ones have
+returned, the way independent users arrive. Each level is one rate. The
+schedule comes from --seed and the rate, so a rerun sends at the same
+moments. Latencies cover every successful request. Rates (tokens/s,
+requests/s, goodput, $/Mtok) count the requests that returned inside the
+arrival window, over the window: below saturation that is a little under the
+offered load, because the window opens with no reply yet, and past it it is
+what the service delivered. A service that cannot keep up shows it as far
+more requests in flight when arrivals stop than rate times latency ("in
+flight end" in the report); past --max-in-flight the harness stops sending
+and counts those arrivals as failed ("not sent"), and such a level is not a
+measurement of the service.
 
 Stdlib only (urllib + threads): runs anywhere, no dependencies to drift.
 Results are written as JSON (machine) and Markdown (repo evidence).
@@ -35,14 +50,21 @@ Usage:
       --shapes 128:128,512:256,2048:256 \
       --output-json results-bf16.json --output-md results-bf16.md \
       --gpu-hourly-usd 0.77
+
+  # open loop: 2, 4 and 8 requests per second, one minute each
+  python llm_bench.py --base-url http://localhost:8080 --model qwen25-7b \
+      --arrival-rate 2,4,8 --duration-s 60 --shapes 512:256 \
+      --output-json results-open.json --output-md results-open.md
 """
 
 import argparse
 import json
 import math
 import os
+import random
 import re
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -126,6 +148,46 @@ def parse_concurrency(spec: str) -> list[int]:
             raise ValueError(f"concurrency {item!r} is not a positive integer")
         levels.append(int(item))
     return levels
+
+
+def parse_rates(spec: str) -> list[float]:
+    """Parse "2,4,8" into arrival rates in requests per second."""
+    rates = []
+    for item in spec.split(","):
+        try:
+            rate = float(item)
+        except ValueError:
+            rate = 0.0
+        if not math.isfinite(rate) or rate <= 0:
+            raise ValueError(f"arrival rate {item!r} is not a positive number of requests/s")
+        rates.append(rate)
+    return rates
+
+
+def arrival_offsets(rate: float, duration_s: float, rng: random.Random) -> list[float]:
+    """Poisson arrival times in seconds from the start of a level.
+
+    Gaps between arrivals are exponential with mean 1/rate, which is what
+    independent users sending at an average rate look like. The count is
+    random: about rate * duration_s.
+    """
+    offsets = []
+    t = rng.expovariate(rate)
+    while t < duration_s:
+        offsets.append(t)
+        t += rng.expovariate(rate)
+    return offsets
+
+
+def level_schedule(seed: int, rate: float, duration_s: float) -> list[float]:
+    """The arrival schedule of one level.
+
+    Seeded by (seed, rate), not drawn from one generator across the run: the
+    same rate then gets the same schedule for every shape and whatever levels
+    ran before it, so shapes are compared at the same offered load.
+    """
+    rng = random.Random(f"{seed}:{rate!r}")  # nosec B311 - a load schedule, not a secret
+    return arrival_offsets(rate, duration_s, rng)
 
 
 def requests_for(concurrency: int, requested: int) -> int:
@@ -508,6 +570,129 @@ def run_level(
     return level
 
 
+def run_open_level(
+    base_url: str,
+    model: str,
+    rate: float,
+    offsets: list[float],
+    duration_s: float,
+    max_tokens: int,
+    prompts: list[str],
+    api_key: str | None = None,
+    ignore_eos: bool = False,
+    slo_ttft_s: float | None = None,
+    slo_tpot_s: float | None = None,
+    max_in_flight: int = 256,
+) -> dict:
+    """Run one arrival rate, open loop: request i is sent `offsets[i]` seconds
+    after the start, on its own thread, whether or not earlier ones returned.
+
+    An arrival that finds max_in_flight requests already open is not sent and
+    counts as failed: past that point the client, not the service, would set
+    the pace. The level ends when every sent request has returned.
+
+    Latencies cover every request that succeeded, including those that
+    returned after arrivals stopped: under overload those are the ones that
+    waited longest. Rates (tokens/s, requests/s, goodput) count only the
+    requests that returned inside the arrival window, over the window. One
+    stalled request then costs its own tokens and nothing else; over the time
+    to the last reply it would drag every rate of the level down with it.
+    """
+    n = len(offsets)
+    results: list[RequestResult | None] = [None] * n
+    finished: list[float | None] = [None] * n
+    lags: list[float] = [0.0] * n
+    lock = threading.Lock()
+    in_flight = 0
+    peak = 0
+    not_sent = 0
+    start = time.monotonic()
+
+    def fire(i: int) -> None:
+        nonlocal in_flight
+        # Taken on the request's own thread, so starting the thread counts.
+        lags[i] = max(0.0, time.monotonic() - (start + offsets[i]))
+        try:
+            results[i] = one_request(base_url, model, prompts[i], max_tokens, api_key, ignore_eos)
+        except Exception as e:  # noqa: BLE001 - a lost request must still be counted
+            results[i] = RequestResult(0.0, 0.0, 0, ok=False, error=f"harness error: {e!r}")
+        finally:
+            finished[i] = time.monotonic() - start
+            with lock:
+                in_flight -= 1
+
+    threads = []
+    for i, offset in enumerate(offsets):
+        delay = start + offset - time.monotonic()
+        if delay > 0:
+            time.sleep(delay)
+        with lock:
+            full = in_flight >= max_in_flight
+            if not full:
+                in_flight += 1
+                peak = max(peak, in_flight)
+        if full:
+            not_sent += 1
+            lags[i] = max(0.0, time.monotonic() - (start + offset))
+            results[i] = RequestResult(
+                ttft_s=0.0,
+                total_s=0.0,
+                output_tokens=0,
+                ok=False,
+                error=f"not sent: {max_in_flight} requests already in flight (--max-in-flight)",
+            )
+            continue
+        thread = threading.Thread(target=fire, args=(i,), daemon=True)
+        thread.start()
+        threads.append(thread)
+    # The schedule's last arrival is before duration_s; wait the window out so
+    # "in flight end" is read at the same moment in every level.
+    remaining = start + duration_s - time.monotonic()
+    if remaining > 0:
+        time.sleep(remaining)
+    with lock:
+        at_window_end = in_flight
+    for thread in threads:
+        thread.join()
+    wall = time.monotonic() - start
+
+    done = [
+        r
+        if r is not None
+        else RequestResult(0.0, 0.0, 0, ok=False, error="harness error: no result recorded")
+        for r in results
+    ]
+    level = aggregate(done, wall, slo_ttft_s, slo_tpot_s)
+    in_window = [
+        r for r, t in zip(done, finished, strict=True) if t is not None and t <= duration_s
+    ]
+    window = aggregate(in_window, duration_s, slo_ttft_s, slo_tpot_s)
+    for key in (
+        "aggregate_tokens_per_s",
+        "aggregate_input_tokens_per_s",
+        "requests_per_s",
+        "goodput_requests_per_s",
+    ):
+        if key in window:
+            level[key] = window[key]
+    level["returned_in_window"] = window["ok"]
+    level["arrival_rate"] = rate
+    level["arrival_window_s"] = duration_s
+    level["offered_requests_per_s"] = round(n / duration_s, 3)
+    level["sent_requests_per_s"] = round((n - not_sent) / duration_s, 3)
+    level["not_sent"] = not_sent
+    level["max_in_flight"] = peak
+    level["in_flight_at_window_end"] = at_window_end
+    # How late the client itself was in sending: if this is not small next to
+    # TTFT, the load generator was the bottleneck and the level is not valid.
+    level["dispatch_lag_p95_ms"] = round(percentile(lags, 95) * 1000, 1)
+    level["dispatch_lag_max_ms"] = round(max(lags, default=0.0) * 1000, 1)
+    errors = [r.error for r in done if r.error]
+    if errors:
+        level["first_error"] = errors[0][:300]
+    return level
+
+
 def _cell(value: Any, suffix: str = "") -> str:
     return "-" if value is None else f"{value}{suffix}"
 
@@ -517,17 +702,30 @@ def to_markdown(run: dict) -> str:
     swept = any("input_len" in lv for lv in run["levels"])
     slo = run.get("slo")
     cached = any(lv.get("prefix_cache_hit_rate") is not None for lv in run["levels"])
+    open_loop = run.get("load") == "open"
+    if open_loop:
+        load_line = (
+            f"- load: open loop, Poisson arrivals for {run['duration_s']:g} s per level "
+            f"(seed {run['seed']}); rates count replies inside that window"
+        )
+    elif swept:
+        load_line = f"- requests/level: at least {run['requests_per_level']}, in whole rounds"
+    else:
+        load_line = (
+            f"- max_tokens: {run['max_tokens']}, requests/level: at least "
+            f"{run['requests_per_level']}, in whole rounds"
+        )
     lines = [
         f"# LLM benchmark: {run['model']}",
         "",
         f"- endpoint: `{run['base_url']}`",
+        load_line,
         (
-            f"- requests/level: at least {run['requests_per_level']}, in whole rounds"
-            if swept
-            else f"- max_tokens: {run['max_tokens']}, requests/level: at least "
-            f"{run['requests_per_level']}, in whole rounds"
+            f"- GPU: {run['gpu']} @ ${run['gpu_hourly_usd']}/hr (spot), priced at each "
+            "level's own throughput"
+            if open_loop
+            else f"- GPU: {run['gpu']} @ ${run['gpu_hourly_usd']}/hr (spot), assumed busy all hour"
         ),
-        f"- GPU: {run['gpu']} @ ${run['gpu_hourly_usd']}/hr (spot), assumed busy all hour",
         f"- date: {run['date']}",
     ]
     if swept:
@@ -544,8 +742,13 @@ def to_markdown(run: dict) -> str:
             f"- goodput target: TTFT <= {slo['ttft_ms']:g} ms and TPOT <= {slo['tpot_ms']:g} ms"
         )
 
-    header = ["conc", "ok/err", "TTFT p50", "TTFT p95", "TPOT p50", "TPOT p95", "e2e p50"]
+    header = ["ok/err", "TTFT p50", "TTFT p95", "TPOT p50", "TPOT p95", "e2e p50"]
     header += ["e2e p95", "tok/s per-req", "tok/s out", "tok/s in", "req/s"]
+    if open_loop:
+        load = ["rate req/s", "sent req/s", "not sent", "in flight max", "in flight end"]
+        header = [*load, *header]
+    else:
+        header = ["conc", *header]
     if slo:
         header.append("goodput req/s")
     if cached:
@@ -555,8 +758,18 @@ def to_markdown(run: dict) -> str:
         header = ["ISL", "OSL", *header]
     lines += ["", "| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
     for lv in run["levels"]:
+        if open_loop:
+            load_cells = [
+                f"{lv['arrival_rate']:g}",
+                f"{lv['sent_requests_per_s']:g}",
+                str(lv["not_sent"]),
+                str(lv["max_in_flight"]),
+                str(lv["in_flight_at_window_end"]),
+            ]
+        else:
+            load_cells = [str(lv["concurrency"])]
         cells = [
-            str(lv["concurrency"]),
+            *load_cells,
             f"{lv['ok']}/{lv['errors']}",
             f"{lv['ttft_p50_s']}s",
             f"{lv['ttft_p95_s']}s",
@@ -643,7 +856,41 @@ def main() -> None:
     )
     parser.add_argument("--base-url", required=True, type=http_url)
     parser.add_argument("--model", required=True, help="served-model-name of the endpoint")
-    parser.add_argument("--concurrency", default="1,4,8,16")
+    parser.add_argument(
+        "--concurrency",
+        default=None,
+        help="closed loop: workers per level (default 1,4,8,16)",
+    )
+    parser.add_argument(
+        "--arrival-rate",
+        default=None,
+        help=(
+            "open loop: requests per second per level, e.g. 2,4,8. Requests are sent "
+            "at Poisson arrival times for --duration-s whether or not earlier ones "
+            "returned. Not with --concurrency."
+        ),
+    )
+    parser.add_argument(
+        "--duration-s",
+        type=float,
+        default=60.0,
+        help="open loop: seconds of arrivals per level (the level then waits for the replies)",
+    )
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=1,
+        help="open loop: seed of the arrival schedule, so a rerun sends at the same moments",
+    )
+    parser.add_argument(
+        "--max-in-flight",
+        type=int,
+        default=256,
+        help=(
+            "open loop: stop sending while this many requests are open; arrivals in "
+            "that state count as failed"
+        ),
+    )
     parser.add_argument(
         "--requests-per-level",
         type=int,
@@ -708,11 +955,22 @@ def main() -> None:
     )
     args = parser.parse_args()
 
+    if args.arrival_rate is not None and args.concurrency is not None:
+        parser.error("--arrival-rate (open loop) and --concurrency (closed loop) do not combine")
     try:
         shapes = parse_shapes(args.shapes) if args.shapes else []
-        concurrencies = parse_concurrency(args.concurrency)
+        rates = parse_rates(args.arrival_rate) if args.arrival_rate is not None else []
+        concurrencies = (
+            []
+            if rates
+            else parse_concurrency("1,4,8,16" if args.concurrency is None else args.concurrency)
+        )
     except ValueError as e:
         parser.error(str(e))
+    if rates and (not math.isfinite(args.duration_s) or args.duration_s <= 0):
+        parser.error("--duration-s must be a positive number of seconds")
+    if rates and args.max_in_flight < 1:
+        parser.error("--max-in-flight must be at least 1")
     ignore_eos = bool(shapes) if args.ignore_eos is None else args.ignore_eos
     slo_ttft_s = args.slo_ttft_ms / 1000
     slo_tpot_s = args.slo_tpot_ms / 1000
@@ -735,6 +993,12 @@ def main() -> None:
         "health_rtt_ms": health_rtt_ms,
         "levels": levels,
     }
+    if rates:
+        run["load"] = "open"
+        run["arrival_rates"] = rates
+        run["duration_s"] = args.duration_s
+        run["seed"] = args.seed
+        run["in_flight_limit"] = args.max_in_flight
 
     def write_outputs() -> None:
         """Rewritten after every level, so a failure later in the sweep (or an
@@ -762,25 +1026,54 @@ def main() -> None:
                 args.warmup,
                 ignore_eos,
             )
-        for c in concurrencies:
-            n_requests = requests_for(c, args.requests_per_level)
+        for step in rates or concurrencies:
+            offsets: list[float] = []
+            if rates:
+                offsets = level_schedule(args.seed, step, args.duration_s)
+                if not offsets:
+                    sys.exit(
+                        f"arrival rate {step:g}/s over {args.duration_s:g} s scheduled no "
+                        "request; raise --duration-s or the rate"
+                    )
+                n_requests = len(offsets)
+                label = f"arrival rate {step:g}/s"
+                print(f"{label}: {n_requests} requests over {args.duration_s:g} s...", flush=True)
+            else:
+                n_requests = requests_for(int(step), args.requests_per_level)
+                label = f"concurrency {step}"
+                print(f"concurrency={step}: {n_requests} requests...", flush=True)
             prompts = None
             if shape is not None:
                 prompts = [synthetic_prompt(words, new_tag()) for _ in range(n_requests)]
-            print(f"concurrency={c}: {n_requests} requests...", flush=True)
             cache_before = prefix_cache_counters(args.base_url)
-            level = run_level(
-                args.base_url,
-                args.model,
-                c,
-                n_requests,
-                max_tokens,
-                args.api_key,
-                prompts=prompts,
-                ignore_eos=ignore_eos,
-                slo_ttft_s=slo_ttft_s,
-                slo_tpot_s=slo_tpot_s,
-            )
+            if rates:
+                level = run_open_level(
+                    args.base_url,
+                    args.model,
+                    step,
+                    offsets,
+                    args.duration_s,
+                    max_tokens,
+                    prompts or [PROMPTS[i % len(PROMPTS)] for i in range(n_requests)],
+                    args.api_key,
+                    ignore_eos=ignore_eos,
+                    slo_ttft_s=slo_ttft_s,
+                    slo_tpot_s=slo_tpot_s,
+                    max_in_flight=args.max_in_flight,
+                )
+            else:
+                level = run_level(
+                    args.base_url,
+                    args.model,
+                    int(step),
+                    n_requests,
+                    max_tokens,
+                    args.api_key,
+                    prompts=prompts,
+                    ignore_eos=ignore_eos,
+                    slo_ttft_s=slo_ttft_s,
+                    slo_tpot_s=slo_tpot_s,
+                )
             level["prefix_cache_hit_rate"] = cache_hit_rate(
                 cache_before, prefix_cache_counters(args.base_url)
             )
@@ -795,7 +1088,7 @@ def main() -> None:
                 # A dead port-forward or a wrong key fails every request; the
                 # remaining levels would only add rows of errors.
                 sys.exit(
-                    f"no request succeeded at concurrency {c}; stopping. "
+                    f"no request succeeded at {label}; stopping. "
                     f"First error: {level.get('first_error', 'unknown')}"
                 )
 
