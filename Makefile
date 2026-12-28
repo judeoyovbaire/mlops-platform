@@ -1,4 +1,4 @@
-# MLOps Platform Makefile
+# GPU Inference Platform Makefile
 # AWS EKS deployment (ADR-017: single cloud)
 
 .PHONY: help deploy deploy-aws status status-aws \
@@ -11,7 +11,7 @@
 
 # Default target
 help:
-	@echo "MLOps Platform - Commands"
+	@echo "GPU Inference Platform - Commands"
 	@echo "========================="
 	@echo ""
 	@echo "Quick Deployment (AWS default):"
@@ -66,7 +66,7 @@ secrets: secrets-aws
 # AWS EKS Deployment
 
 deploy-aws:
-	@echo "Deploying MLOps Platform to AWS EKS..."
+	@echo "Deploying the platform to AWS EKS..."
 	./scripts/deploy-aws.sh deploy
 
 status-aws:

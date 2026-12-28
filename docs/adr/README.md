@@ -1,6 +1,6 @@
 # Architecture Decision Records
 
-This directory contains Architecture Decision Records (ADRs) for the MLOps Platform.
+This directory contains Architecture Decision Records (ADRs) for this platform.
 
 ## What is an ADR?
 

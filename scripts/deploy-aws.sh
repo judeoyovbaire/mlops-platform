@@ -12,7 +12,7 @@ TF_DIR="${PROJECT_ROOT}/infrastructure/terraform/environments/aws/dev"
 DEFAULT_CLUSTER_NAME="mlops-platform-dev"
 DEFAULT_AWS_REGION="eu-west-1"
 
-print_header "MLOps Platform - AWS EKS Deployment"
+print_header "GPU Inference Platform - AWS EKS Deployment"
 echo -e "${CYAN}Features:${NC}"
 echo "  • Auto-generated Grafana password (SSM)"
 echo "  • External Secrets Operator for K8s sync"

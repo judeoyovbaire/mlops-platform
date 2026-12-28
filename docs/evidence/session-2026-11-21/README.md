@@ -1,8 +1,8 @@
 # Burst session 2, 2026-11-21: CPU-only verification
 
 Cluster `mlops-platform-dev` (EKS 1.37, AMI release `1.37.1-20261031`, eu-west-1),
-deployed through the GitHub Actions OIDC role, checked from a laptop outside
-the corporate proxy with the `mlops` SSO profile. Cluster time about 2 h 45 min
+deployed through the GitHub Actions OIDC role, checked from a laptop with its
+proxy client off and the `mlops` SSO profile. Cluster time about 2 h 45 min
 (17:47 UTC to the teardown), with two on-demand c6a.large Karpenter nodes for
 most of it. Cost Explorer for the day (read on 2026-12-07): 2.38 USD.
 
@@ -10,7 +10,8 @@ Figures below that have no file in this directory were read live from
 `kubectl` and `aws` output during the session and not captured.
 
 Twelve tickets had live checks pending from the 2026-11-01 cycle
-(`docs/runbooks/burst-session.md`, "Session 2 plan"). Eleven checks were
+(`plan.md` in this directory, moved from the burst-session runbook on
+2026-12-28). Eleven checks were
 completed, two of them with fixes to follow (JDH-417: the alert needs a
 ServiceMonitor; JDH-418: one Alloy pod stayed Pending), and one (JDH-425)
 proved its plumbing and left a design follow-up. Three fixes were
@@ -192,3 +193,9 @@ recorded in `pipelines/serving-runtime-contract.yaml`). register-model registere
 | `fis-node-timeline.txt` | node taints, probe pod and experiment state every 10 s |
 | `fis-karpenter-log.jsonl` | Karpenter's three interruption lines |
 | `fis-cloudwatch.txt` | SQS and EventBridge metrics for the experiment window |
+
+## Correction, 2026-12-28
+
+Two sentences of the introduction were reworded: the description of the
+laptop's proxy, and the pointer to the session plan, which moved from the
+runbook to `plan.md` here. Nothing else in this record was changed.

@@ -26,7 +26,7 @@
 20:10 to 21:16, home connection, HTTPS connections to sts, ec2 and eks in eu-west-1 and to api.github.com:
   20:12  10 of 32 failed (6 s limit); DNS answered in milliseconds
   20:15  IPv4 10 of 18 failed, IPv6 16 of 18 (5 s limit); ping to 1.1.1.1 0 % loss, about 160 ms
-  20:16  Zscaler off: IPv4 10 of 32, IPv6 16 of 32 (5 s limit); aws sts get-caller-identity without retries 1 of 8 failed
+  20:16  proxy client off: IPv4 10 of 32, IPv6 16 of 32 (5 s limit); aws sts get-caller-identity without retries 1 of 8 failed
   20:22  IPv4, 20 s limit: 3 of 20 never connected, 5 more took over 2 s to connect
   21:08  IPv4 13 of 32, IPv6 17 of 32 never connected (10 s limit); aws sts 7 of 10 failed
 21:17  Phone hotspot: IPv4 32 of 32, IPv6 32 of 32, aws sts 10 of 10; ping about 170 ms. The session ran on it.

@@ -1,4 +1,4 @@
-# Release Pipeline for MLOps Platform
+# Release pipeline for the GPU inference platform
 # Triggered on version tags
 
 name: Release
@@ -33,7 +33,7 @@ jobs:
           mkdir -p release
 
           # Build Kustomize manifests
-          kustomize build infrastructure/kubernetes/ > release/mlops-platform.yaml
+          kustomize build infrastructure/kubernetes/ > release/kubernetes-baseline.yaml
 
           # Package Terraform modules
           tar -czvf release/terraform-eks-module.tar.gz -C infrastructure/terraform/modules eks
@@ -67,7 +67,7 @@ jobs:
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
         with:
           body: |
-            ## MLOps Platform ${{ github.ref_name }}
+            ## GPU Inference Platform on AWS EKS ${{ github.ref_name }}
 
             ${{ steps.changelog.outputs.changelog }}
 
@@ -83,7 +83,7 @@ jobs:
             Chart versions: see `infrastructure/terraform/helm-versions.auto.tfvars` at this tag.
 
           files: |
-            release/mlops-platform.yaml
+            release/kubernetes-baseline.yaml
             release/terraform-eks-module.tar.gz
             release/examples.tar.gz
             release/docs.tar.gz

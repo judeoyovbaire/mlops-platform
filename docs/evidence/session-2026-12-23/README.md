@@ -217,7 +217,7 @@ models did not.
    teardown, as the runbook says (terminal excerpts).
 7. **The laptop's network decides whether a session can start.** On the home
    connection between 3 of 20 and 10 of 18 IPv4 HTTPS connections failed
-   (about half on IPv6), with ping and DNS fine and Zscaler off; the session started only after a switch to a
+   (about half on IPv6), with ping and DNS fine and the laptop's proxy client off; the session started only after a switch to a
    phone hotspot (terminal excerpts).
 
 ## Not done
@@ -269,3 +269,9 @@ Not known yet. Cost Explorer lags by hours; read it on 2026-12-24 and add
 the figure and the usage-type breakdown here, as `cost-by-usage-type.txt`.
 GPU time, from the launch and termination times: 1 h 26 min of g5.xlarge
 (two instances) and 50 min 34 s of g5.2xlarge (two instances).
+
+## Correction, 2026-12-28
+
+The product name of the proxy client on the laptop was replaced by "proxy
+client" in finding 7 above and in the 20:16 line of
+`session-terminal-excerpts.txt`. Nothing else in this record was changed.
