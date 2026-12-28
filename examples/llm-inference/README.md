@@ -113,6 +113,51 @@ Every level sends whole rounds of its concurrency, at least three, so
 counts as failed if the stream carries an error, ends without a usage block,
 or (with `ignore_eos`) is not exactly the output length.
 
+### Open loop: a steady arrival rate
+
+The sweep above is closed loop: the latencies are those of bursts of N
+requests. `--arrival-rate` sends requests at Poisson arrival times at a set
+rate instead, whether or not earlier ones have returned, which is how
+independent users arrive. It has not been run against a GPU. It was tried
+against a local stand-in endpoint while it was written, and no capture of
+that was saved.
+
+```bash
+python ../../scripts/benchmark/llm_bench.py \
+  --base-url http://localhost:8080 --model qwen25-7b-awq \
+  --arrival-rate 2,4,8,12 --duration-s 120 --shapes 512:256 \
+  --gpu-hourly-usd 0.77 --date $(date -u +%F) \
+  --output-json results/awq-open.json --output-md results/awq-open.md
+```
+
+Each level is one rate for `--duration-s` of arrivals, then the wait for the
+replies. Reading the report:
+
+- **Latencies** cover every request that succeeded, including those that
+  returned after arrivals stopped.
+- **tok/s, req/s, goodput and $/Mtok** count the requests that returned
+  inside the arrival window, over the window. Below saturation that is a
+  little under the offered load, because the window opens with no reply yet.
+  Past it, it is what the service delivered. The price is for that level's
+  throughput, not for a GPU kept busy.
+- **"sent req/s"** is what went out. A Poisson count is random, so it differs
+  from the rate; `--seed` and the rate fix the schedule, and every shape gets
+  the same schedule for a rate.
+- **"in flight end"** is the number of requests open when arrivals stopped.
+  A service that keeps up holds about the rate times the end-to-end latency
+  (8 requests per second at 2 s each is about 16). Far more than that means
+  it was falling behind for the whole level: its TTFT is a queue that was
+  still growing, and a longer run would show a worse number.
+- **"not sent"** counts arrivals that found `--max-in-flight` (256) requests
+  already open. If it is not zero the level is not a measurement of the
+  service: the latencies are those of the requests that got in.
+- The JSON also has `dispatch_lag_p95_ms` and `dispatch_lag_max_ms`, how late
+  the harness itself was in sending. If they are not small next to TTFT, the
+  client was the bottleneck.
+
+Pick rates around the closed-loop throughput: a level at concurrency N that
+gave R requests per second says where saturation is likely to be.
+
 ### Cross-check one point against vLLM's own benchmark
 
 The harness is hand-written, so one point per session is checked against
@@ -222,8 +267,8 @@ kubectl get job -n mlops llm-bench-below-target \
 The request counts (1,760, 12,000, 4,512 and 4,000) were sized from 5.7
 requests per second at 512:256 and 16 clients on 2026-11-29, and from
 guesses for 48 clients: about 10 per second on one replica and 15 on two.
-On 2026-12-23 two replicas gave 14.9. The harness has no duration option, so
-check the wall clock rather than trust the counts. Run 2 reports one set of numbers for a period that starts on one
+On 2026-12-23 two replicas gave 14.9. A closed-loop level has no duration
+option, so check the wall clock rather than trust the counts. Run 2 reports one set of numbers for a period that starts on one
 replica and ends on two; the board's latency panels show the two phases
 apart. With two replicas the "cache hit" column is not meaningful: the
 harness reads the counters before and after from whichever replica the

@@ -96,7 +96,9 @@ open under JDH-376; the last two follow from the limits above and are
 proposed here.
 
 - An open-loop mode: arrivals at a set rate, swept until the service
-  saturates, next to the burst numbers.
+  saturates, next to the burst numbers. The mode is in the harness
+  (`--arrival-rate`, Poisson arrivals) and its unit tests; it has not been
+  run against a GPU.
 - The stalled point rerun, and the two 7B models run again.
 - The harness as a Job inside the cluster for the sweep, which takes the
   laptop and the port-forward out of the path. The signed `llm-bench` image

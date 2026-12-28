@@ -679,3 +679,218 @@ def test_base_url_keeps_http_and_drops_the_trailing_slash() -> None:
         "http://svc.mlops.svc.cluster.local"
     )
     assert llm_bench.http_url("https://example.test:8443") == "https://example.test:8443"
+
+
+class TestOpenLoop:
+    """--arrival-rate: requests go out on a schedule, not when the last one returns."""
+
+    def test_rates_parse(self):
+        assert llm_bench.parse_rates("2, 4,0.5") == [2.0, 4.0, 0.5]
+
+    @pytest.mark.parametrize("spec", ["0", "-1", "a", "2,,4", "", "inf", "nan"])
+    def test_bad_rates_are_rejected(self, spec):
+        with pytest.raises(ValueError, match="positive number"):
+            llm_bench.parse_rates(spec)
+
+    def test_schedule_is_poisson_at_the_rate_and_repeats_with_the_seed(self):
+        import random
+
+        offsets = llm_bench.arrival_offsets(10.0, 100.0, random.Random(1))
+        assert offsets == llm_bench.arrival_offsets(10.0, 100.0, random.Random(1))
+        assert offsets != llm_bench.arrival_offsets(10.0, 100.0, random.Random(2))
+        assert offsets == sorted(offsets) and 0 < offsets[0] and offsets[-1] < 100.0
+        # 1,000 expected; a Poisson count is within 4 standard deviations (~126).
+        assert 874 <= len(offsets) <= 1126
+        gaps = [b - a for a, b in zip(offsets, offsets[1:], strict=False)]
+        mean = sum(gaps) / len(gaps)
+        # Exponential gaps: the standard deviation equals the mean. Evenly
+        # spaced arrivals would give a deviation of zero.
+        deviation = (sum((g - mean) ** 2 for g in gaps) / len(gaps)) ** 0.5
+        assert 0.8 < deviation / mean < 1.2
+
+    def _slow(self, monkeypatch, seconds):
+        import time
+
+        def fake_one_request(base_url, model, prompt, max_tokens, api_key=None, ignore_eos=False):
+            time.sleep(seconds)
+            return RequestResult(0.05, seconds, max_tokens, ok=True, prompt_tokens=100)
+
+        monkeypatch.setattr(llm_bench, "one_request", fake_one_request)
+
+    def test_a_request_is_sent_before_the_previous_one_returns(self, monkeypatch):
+        # Six arrivals 20 ms apart, each reply takes 600 ms. A closed loop of
+        # one worker would need 3.6 s; an open loop has all six open at once.
+        self._slow(monkeypatch, 0.6)
+        offsets = [0.02 * i for i in range(1, 7)]
+        level = llm_bench.run_open_level(
+            "http://x", "m", 50.0, offsets, 0.2, 8, [f"p{i}" for i in range(6)]
+        )
+        assert level["ok"] == 6 and level["errors"] == 0
+        assert level["max_in_flight"] == 6 and level["in_flight_at_window_end"] == 6
+        assert level["wall_clock_s"] < 2.0
+        assert level["arrival_rate"] == 50.0 and level["offered_requests_per_s"] == 30.0
+        assert level["sent_requests_per_s"] == 30.0
+        assert level["not_sent"] == 0 and "concurrency" not in level
+        assert level["dispatch_lag_max_ms"] >= level["dispatch_lag_p95_ms"] >= 0
+
+    def test_arrivals_past_the_in_flight_limit_are_not_sent_and_the_row_says_so(self, monkeypatch):
+        self._slow(monkeypatch, 0.6)
+        offsets = [0.02 * i for i in range(1, 7)]
+        level = llm_bench.run_open_level(
+            "http://x", "m", 50.0, offsets, 0.2, 8, ["p"] * 6, max_in_flight=2
+        )
+        assert level["ok"] == 2 and level["errors"] == 4 and level["not_sent"] == 4
+        assert level["max_in_flight"] == 2
+        assert "--max-in-flight" in level["first_error"]
+        # What was scheduled and what went out are different numbers.
+        assert level["offered_requests_per_s"] == 30.0
+        assert level["sent_requests_per_s"] == 10.0
+        run = {
+            "model": "m", "base_url": "http://x", "max_tokens": 8, "requests_per_level": 24,
+            "gpu": "g", "gpu_hourly_usd": 0.7, "date": "d", "load": "open",
+            "duration_s": 0.2, "seed": 1,
+            "levels": [llm_bench.finish_level(level, 0.7)],
+        }  # fmt: skip
+        md = to_markdown(run)
+        row = md.splitlines()[-1].split(" | ")
+        assert md.splitlines()[-3].startswith("| rate req/s | sent req/s | not sent |")
+        assert row[1:3] == ["10", "4"]
+
+    def test_a_service_that_keeps_up_has_nothing_in_flight_when_arrivals_stop(self, monkeypatch):
+        self._slow(monkeypatch, 0.01)
+        level = llm_bench.run_open_level("http://x", "m", 10.0, [0.05, 0.1], 0.5, 8, ["p", "p"])
+        assert level["ok"] == 2 and level["in_flight_at_window_end"] == 0
+        assert level["returned_in_window"] == 2
+
+    def test_rates_count_replies_inside_the_window_so_one_stalled_request_costs_only_itself(
+        self, monkeypatch
+    ):
+        import time
+
+        def fake_one_request(base_url, model, prompt, max_tokens, api_key=None, ignore_eos=False):
+            time.sleep(1.2 if prompt == "stall" else 0.01)
+            return RequestResult(0.005, 0.01, 10, ok=True, prompt_tokens=100)
+
+        monkeypatch.setattr(llm_bench, "one_request", fake_one_request)
+        offsets = [0.05, 0.1, 0.15, 0.2]
+        level = llm_bench.run_open_level(
+            "http://x",
+            "m",
+            8.0,
+            offsets,
+            0.5,
+            10,
+            ["p", "stall", "p", "p"],
+            slo_ttft_s=1.0,
+            slo_tpot_s=0.1,
+        )
+        assert level["ok"] == 4 and level["returned_in_window"] == 3
+        assert level["wall_clock_s"] >= 1.2
+        # Three replies of ten tokens inside a 0.5 s window, whatever the stall did.
+        assert level["aggregate_tokens_per_s"] == 60.0
+        assert level["requests_per_s"] == 6.0 and level["goodput_requests_per_s"] == 6.0
+        # The stalled request is still in the totals.
+        assert level["total_output_tokens"] == 40 and level["in_flight_at_window_end"] == 1
+
+    def test_a_request_the_harness_loses_is_counted_as_failed(self, monkeypatch):
+        def fake_one_request(base_url, model, prompt, max_tokens, api_key=None, ignore_eos=False):
+            if prompt == "boom":
+                raise RuntimeError("worker died")
+            return RequestResult(0.005, 0.01, 10, ok=True, prompt_tokens=100)
+
+        monkeypatch.setattr(llm_bench, "one_request", fake_one_request)
+        level = llm_bench.run_open_level(
+            "http://x", "m", 10.0, [0.01, 0.02, 0.03], 0.2, 10, ["p", "boom", "p"]
+        )
+        assert level["requests"] == 3 and level["ok"] == 2 and level["errors"] == 1
+        assert "harness error" in level["first_error"] and "worker died" in level["first_error"]
+
+    def test_a_rate_has_the_same_schedule_whatever_ran_before_it(self):
+        first = llm_bench.level_schedule(7, 4.0, 60.0)
+        assert first == llm_bench.level_schedule(7, 4.0, 60.0)
+        assert first != llm_bench.level_schedule(8, 4.0, 60.0)
+        assert first != llm_bench.level_schedule(7, 2.0, 60.0)
+
+    def _main(self, monkeypatch, tmp_path, argv):
+        monkeypatch.setattr(
+            llm_bench,
+            "one_request",
+            lambda *a, **k: RequestResult(0.01, 0.02, 64, ok=True, prompt_tokens=130),
+        )
+        monkeypatch.setattr(llm_bench, "calibrate_words", lambda *a, **k: (90, 130))
+        monkeypatch.setattr(llm_bench, "max_context_tokens", lambda *a, **k: 8192)
+        monkeypatch.setattr(llm_bench, "health_round_trip_ms", lambda *a, **k: 3.0)
+        monkeypatch.setattr(llm_bench, "prefix_cache_counters", lambda *a, **k: None)
+        out, md = tmp_path / "run.json", tmp_path / "run.md"
+        monkeypatch.setattr(
+            "sys.argv",
+            ["llm_bench.py", "--base-url", "http://x", "--model", "m"]
+            + ["--output-json", str(out), "--output-md", str(md)]
+            + argv,
+        )
+        llm_bench.main()
+        return json.loads(out.read_text()), md.read_text()
+
+    def test_main_runs_one_level_per_rate_and_reports_them_as_rates(self, monkeypatch, tmp_path):
+        run, md = self._main(
+            monkeypatch,
+            tmp_path,
+            ["--shapes", "128:64", "--arrival-rate", "40,80", "--duration-s", "0.25"],
+        )
+        assert run["load"] == "open" and run["arrival_rates"] == [40.0, 80.0]
+        assert run["duration_s"] == 0.25 and run["seed"] == 1 and run["in_flight_limit"] == 256
+        assert [lv["arrival_rate"] for lv in run["levels"]] == [40.0, 80.0]
+        assert all("concurrency" not in lv and lv["ok"] == lv["requests"] for lv in run["levels"])
+        assert all("cost_per_mtok_usd" in lv and lv["input_len"] == 128 for lv in run["levels"])
+        assert "open loop, Poisson arrivals for 0.25 s per level (seed 1)" in md
+        assert "priced at each level's own throughput" in md and "busy all hour" not in md
+        header = next(line for line in md.splitlines() if line.startswith("| ISL"))
+        assert (
+            "| rate req/s | sent req/s | not sent | in flight max | in flight end | ok/err |"
+            in header
+        )
+        assert "conc" not in header
+
+    def test_every_shape_gets_the_same_schedule_for_a_rate(self, monkeypatch, tmp_path):
+        run, _ = self._main(
+            monkeypatch,
+            tmp_path,
+            ["--shapes", "128:64,512:64", "--arrival-rate", "60,120", "--duration-s", "0.25"],
+        )
+        counts = [(lv["input_len"], lv["arrival_rate"], lv["requests"]) for lv in run["levels"]]
+        assert counts[0][2] == counts[2][2] > 0 and counts[1][2] == counts[3][2] > 0
+
+    def test_a_closed_loop_run_document_is_unchanged(self, monkeypatch, tmp_path):
+        run, md = self._main(monkeypatch, tmp_path, ["--concurrency", "2", "--max-tokens", "64"])
+        assert "load" not in run and "arrival_rates" not in run
+        assert run["levels"][0]["concurrency"] == 2 and "arrival_rate" not in run["levels"][0]
+        assert "| conc | ok/err |" in md and "open loop" not in md
+        assert "assumed busy all hour" in md
+
+    @pytest.mark.parametrize("name", ["bf16", "awq", "1p5b"])
+    def test_the_committed_closed_loop_reports_still_render_byte_for_byte(self, name):
+        results = Path(__file__).resolve().parents[2] / "examples/llm-inference/results"
+        run = json.loads((results / f"{name}.json").read_text())
+        assert to_markdown(run) == (results / f"{name}.md").read_text()
+
+    @pytest.mark.parametrize(
+        "argv, message",
+        [
+            (["--arrival-rate", "2", "--concurrency", "4"], "do not combine"),
+            (["--arrival-rate", "0"], "positive number"),
+            (["--arrival-rate", ""], "positive number"),
+            (["--concurrency", ""], "positive integer"),
+            (["--arrival-rate", "2", "--duration-s", "0"], "--duration-s"),
+            (["--arrival-rate", "2", "--max-in-flight", "0"], "--max-in-flight"),
+        ],
+    )
+    def test_bad_open_loop_arguments_are_refused(
+        self, monkeypatch, tmp_path, capsys, argv, message
+    ):
+        with pytest.raises(SystemExit):
+            self._main(monkeypatch, tmp_path, argv)
+        assert message in capsys.readouterr().err
+
+    def test_a_rate_too_low_to_schedule_a_request_stops_with_a_message(self, monkeypatch, tmp_path):
+        with pytest.raises(SystemExit, match="scheduled no request"):
+            self._main(monkeypatch, tmp_path, ["--arrival-rate", "0.001", "--duration-s", "0.01"])
