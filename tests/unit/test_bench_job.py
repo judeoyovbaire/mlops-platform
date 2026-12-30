@@ -6,13 +6,20 @@ a paid session finding that out. Each of those is pinned here against the
 manifest or policy it has to match.
 """
 
+import json
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO_ROOT / "scripts" / "benchmark"))
+
+from llm_bench import level_schedule, parse_rates, parse_shapes  # noqa: E402
+
 EXAMPLE_DIR = REPO_ROOT / "examples/llm-inference"
 NETWORK_POLICIES = REPO_ROOT / "infrastructure/kubernetes/network-policies.yaml"
 SIGNATURE_POLICY = REPO_ROOT / "infrastructure/kubernetes/governance/image-signature-policy.yaml"
@@ -38,6 +45,20 @@ def env(job: dict) -> dict[str, str]:
     return {e["name"]: e.get("value", "") for e in container(job)["env"]}
 
 
+def is_open_loop(job: dict) -> bool:
+    return "ARRIVAL_RATES" in env(job)
+
+
+# The autoscaling runs hold a number of clients; the benchmark sweeps send at
+# a set rate. One pod template, two command lines.
+CLOSED_JOBS = [job for job in JOBS if not is_open_loop(job)]
+OPEN_JOBS = [job for job in JOBS if is_open_loop(job)]
+
+
+def flags(job: dict) -> set[str]:
+    return set(re.findall(r"(--[a-z][a-z-]+)", container(job)["args"][0]))
+
+
 def predictors() -> dict[str, dict]:
     return {
         d["metadata"]["name"]: d
@@ -46,38 +67,102 @@ def predictors() -> dict[str, dict]:
     }
 
 
-def test_there_is_one_job_per_autoscaling_run() -> None:
-    runs = [job["metadata"]["labels"]["mlops.io/bench-run"] for job in JOBS]
-    assert runs == ["below-target", "scale-out", "two-replicas", "scale-in"]
+def test_there_is_one_job_per_run() -> None:
+    def runs(jobs: list[dict]) -> list[str]:
+        return [job["metadata"]["labels"]["mlops.io/bench-run"] for job in jobs]
+
+    assert runs(CLOSED_JOBS) == ["below-target", "scale-out", "two-replicas", "scale-in"]
+    assert runs(OPEN_JOBS) == ["open-bf16", "open-awq"]
     assert len({job["metadata"]["name"] for job in JOBS}) == len(JOBS)
+    for job in JOBS:
+        # The Job is picked with -l, and the pod carries the same label.
+        run = job["metadata"]["labels"]["mlops.io/bench-run"]
+        assert job["metadata"]["name"] == f"llm-bench-{run}"
+        assert job["spec"]["template"]["metadata"]["labels"]["mlops.io/bench-run"] == run
 
 
-def test_jobs_differ_only_in_run_name_and_load() -> None:
+def normalised(job: dict, load: dict[str, str]) -> str:
+    """The Job as text, with its run name and its load settings blanked."""
+    run = job["metadata"]["labels"]["mlops.io/bench-run"]
+    text = yaml.safe_dump(job, sort_keys=True).replace(run, "RUN")
+    for name, pattern in load.items():
+        text, count = re.subn(rf"(- name: {name}\n\s+value: ){pattern}\n", r"\1X\n", text)
+        assert count == 1, (run, name)
+    return text
+
+
+def test_autoscaling_jobs_differ_only_in_run_name_and_load() -> None:
     # Four copies of one pod template: a fix applied to one and not the others
     # would be invisible in review.
-    def normalised(job: dict) -> str:
-        run = job["metadata"]["labels"]["mlops.io/bench-run"]
-        text = yaml.safe_dump(job, sort_keys=True).replace(run, "RUN")
-        for name in ("CONCURRENCY", "REQUESTS"):
-            text = re.sub(rf"(- name: {name}\n\s+value: )'\d+'", r"\1'N'", text)
+    load = {"CONCURRENCY": r"'\d+'", "REQUESTS": r"'\d+'"}
+    assert len({normalised(job, load) for job in CLOSED_JOBS}) == 1
+
+
+def test_open_loop_jobs_differ_only_in_run_name_target_and_rates() -> None:
+    load = {"ARRIVAL_RATES": r"\S+", "BASE_URL": r"\S+", "MODEL": r"\S+"}
+    assert len({normalised(job, load) for job in OPEN_JOBS}) == 1
+
+
+def test_open_and_closed_jobs_share_everything_but_the_load_flags() -> None:
+    # Six copies of one pod: the two kinds may differ in the command line and
+    # the variables that feed it, and in nothing else.
+    def shell(job: dict) -> str:
+        script = container(job)["args"][0]
+        text, count = re.subn(r"\n\s+--(?:concurrency|arrival-rate) [^\n]+\n", "\nLOAD\n", script)
+        assert count == 1, script
         return text
 
-    assert len({normalised(job) for job in JOBS}) == 1
+    def outside_the_load(job: dict) -> str:
+        run = job["metadata"]["labels"]["mlops.io/bench-run"]
+        spec = container(job)
+        fixed = {k: v for k, v in spec.items() if k not in ("args", "env")}
+        kept = [e for e in spec["env"] if e["name"] in ("SHAPES", "GPU_HOURLY_USD", "VLLM_API_KEY")]
+        assert len(kept) == 3
+        pod = {**job["spec"]["template"]["spec"], "containers": [fixed]}
+        rest = {
+            **job,
+            "spec": {**job["spec"], "template": {**job["spec"]["template"], "spec": pod}},
+        }
+        return yaml.safe_dump([rest, kept, shell(job)], sort_keys=True).replace(run, "RUN")
+
+    assert len({outside_the_load(job) for job in JOBS}) == 1
+    closed, opened = flags(CLOSED_JOBS[0]), flags(OPEN_JOBS[0])
+    assert closed - opened == {"--concurrency", "--requests-per-level"}
+    assert opened - closed == {"--arrival-rate", "--duration-s"}
 
 
-def test_every_flag_exists_in_the_harness() -> None:
-    # The image is pinned to an older commit than this tree may be; at least
-    # the flags the Jobs pass must still be ones the harness defines.
+@pytest.mark.parametrize("job", JOBS, ids=lambda j: j["metadata"]["name"])
+def test_every_flag_exists_in_the_harness(job: dict) -> None:
     harness = (REPO_ROOT / "scripts/benchmark/llm_bench.py").read_text()
-    flags = set(re.findall(r"(--[a-z][a-z-]+)", container(JOBS[0])["args"][0]))
-    assert flags >= {"--base-url", "--output-json", "--output-md"}
-    for flag in flags:
+    assert flags(job) >= {"--base-url", "--output-json", "--output-md"}
+    for flag in flags(job):
         assert f'"{flag}"' in harness, flag
+
+
+def test_the_pinned_image_was_built_from_a_harness_with_every_flag() -> None:
+    # The tag is the commit the image was built from. A flag added to a Job
+    # without repointing the tag is an argparse error inside the pod, found
+    # during a paid session. Needs that commit in the clone; CI checks out
+    # one commit, so this runs on a developer's machine and is skipped there.
+    tags = {container(job)["image"].rsplit(":", 1)[1] for job in JOBS}
+    assert len(tags) == 1, tags
+    shown = subprocess.run(  # noqa: S603
+        ["git", "show", f"{tags.pop()}:scripts/benchmark/llm_bench.py"],  # noqa: S607
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if shown.returncode != 0:
+        pytest.skip("the tagged commit is not in this clone")
+    for job in JOBS:
+        for flag in flags(job):
+            assert f'"{flag}"' in shown.stdout, flag
 
 
 def test_readme_quotes_the_request_counts_in_the_manifest() -> None:
     readme = (EXAMPLE_DIR / "README.md").read_text()
-    for job in JOBS:
+    for job in CLOSED_JOBS:
         assert f"{int(env(job)['REQUESTS']):,}" in readme
 
 
@@ -105,10 +190,51 @@ def test_target_is_a_predictor_service_and_its_served_model(job: dict) -> None:
     assert f"--served-model-name={values['MODEL']}" in args
 
 
-@pytest.mark.parametrize("job", JOBS, ids=lambda j: j["metadata"]["name"])
+@pytest.mark.parametrize("job", CLOSED_JOBS, ids=lambda j: j["metadata"]["name"])
 def test_requests_are_whole_rounds_of_the_concurrency(job: dict) -> None:
     values = env(job)
     assert int(values["REQUESTS"]) % int(values["CONCURRENCY"]) == 0
+
+
+@pytest.mark.parametrize("job", OPEN_JOBS, ids=lambda j: j["metadata"]["name"])
+def test_open_loop_sweep_is_one_the_harness_accepts_and_fits_the_deadline(job: dict) -> None:
+    values = env(job)
+    rates = parse_rates(values["ARRIVAL_RATES"])
+    assert rates == sorted(set(rates)), "rates rise, so the sweep ends at saturation"
+    duration = float(values["DURATION_S"])
+    assert duration > 0
+    # The schedule the harness will draw (default seed) has enough requests
+    # at the lowest rate for a 95th percentile to mean something.
+    assert len(level_schedule(1, rates[0], duration)) >= 30
+    # Arrivals alone, for every shape and rate, in at most half the deadline:
+    # the rest is for the replies still open when each level's arrivals stop.
+    shapes = parse_shapes(values["SHAPES"])
+    assert len(shapes) * len(rates) * duration <= job["spec"]["activeDeadlineSeconds"] / 2
+
+
+@pytest.mark.parametrize("job", OPEN_JOBS, ids=lambda j: j["metadata"]["name"])
+def test_open_loop_rates_bracket_the_closed_loop_result_for_that_model(job: dict) -> None:
+    # The comments in the manifest say the sweep starts under what the model
+    # did inside the latency target and ends over what it did at 16 clients.
+    # Those are the committed 2026-11-29 results for the same shape.
+    values = env(job)
+    assert values["SHAPES"] == "512:256"
+    results = [
+        json.loads(path.read_text())
+        for path in sorted((EXAMPLE_DIR / "results").glob("*.json"))
+        if not path.name.startswith("autoscaling-")
+    ]
+    # Closed-loop runs only: the sweeps' own results will land beside them.
+    run = next(r for r in results if r["model"] == values["MODEL"] and r.get("load") != "open")
+    levels = {
+        level["concurrency"]: level
+        for level in run["levels"]
+        if (level["input_len"], level["output_len"]) == (512, 256)
+    }
+    rates = parse_rates(values["ARRIVAL_RATES"])
+    assert levels[4]["slo_attainment"] == 1.0
+    assert rates[0] < levels[4]["requests_per_s"]
+    assert rates[-1] > 2 * levels[16]["requests_per_s"]
 
 
 @pytest.mark.parametrize("job", JOBS, ids=lambda j: j["metadata"]["name"])
