@@ -64,6 +64,15 @@ spec:
     # for the new pod, and with the pool at its limit it would wait forever.
     deploymentStrategy:
       type: Recreate
+    # Drain before stopping (JDH-400). When the pod is deleted (scale-in, a
+    # spot reclaim, a rollout) it leaves the Service's endpoints and both
+    # containers wait 45 s in preStop before they get SIGTERM, so requests
+    # already streaming can finish through the sidecar. 45 s is about twice
+    # the slowest p95 measured (20.3 s: bf16, 2048:256, 16 clients,
+    # results/bf16.json); a longer request is still cut off. The grace period
+    # leaves vLLM 30 s to exit after the wait. Not run on a cluster: on
+    # 2026-12-23, without it, scale-in cut off 7 of 4,000 requests.
+    terminationGracePeriodSeconds: 75
     # Pod label the vllm-inference ScrapeConfig keys on
     # (infrastructure/kubernetes/monitoring.yaml): /metrics on the API port.
     labels:
@@ -207,12 +216,24 @@ spec:
           periodSeconds: 30
           timeoutSeconds: 5
           failureThreshold: 3
+        # See terminationGracePeriodSeconds above.
+        lifecycle:
+          preStop:
+            sleep:
+              seconds: 45
       # The only listener on the pod IP (JDH-421): forwards /v1/, /health
       # and /metrics to vLLM on loopback, 404 for everything else. The vLLM
       # probes above pass through it, so if this container stayed down for
       # 90 s the kubelet would restart vLLM too; accepted for a benchmark pod.
       - name: route-allowlist
         image: quay.io/nginx/nginx-unprivileged:1.31.7-alpine@sha256:bc2c6cf6c2ec2ca26ee495cb23e4599adc8a5d0b90abbd5621c4605abc59ddd5
+        # The same wait as vLLM. Every request reaches vLLM through nginx,
+        # and nginx stops listening when it gets its stop signal, so it must
+        # not get one while requests may still arrive or be streaming.
+        lifecycle:
+          preStop:
+            sleep:
+              seconds: 45
         resources:
           # The mlops LimitRange minimum per container (50m / 64Mi).
           requests:

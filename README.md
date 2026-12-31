@@ -126,7 +126,8 @@ Known gaps, tracked openly:
 - Cost per token in the autoscaling run documents is priced for one
   g5.xlarge while two nodes served: the harness takes one price.
 - 7 of 4,000 requests failed in the run across the scale-in on 2026-12-23,
-  most likely streams open on the removed pod.
+  most likely streams open on the removed pod. The predictors now wait 45 s
+  before stopping; that has not run on a cluster.
 - The `GPUXidError` alert has never been seen to fire: its series only exists
   after a GPU error.
 
@@ -172,8 +173,9 @@ docs/                      ADRs, retro, evidence, runbooks
 3. Done 2026-12-23: autoscaling on inference load (requests in flight per
    replica), with the scale-out, the scale-in and the failure path on record.
    Evidence: [`docs/evidence/session-2026-12-23/`](docs/evidence/session-2026-12-23/).
-   Open: the requests that failed at scale-in, and cost per token when two
-   nodes serve.
+   Open: the requests that failed at scale-in (a wait before the pod stops
+   is in the manifests and has not been measured), and cost per token when
+   two nodes serve.
 4. Done 2026-12-23: weight supply chain. The 1.5B model was served from a
    copy in S3 that is hashed and pinned, with egress to the Hub blocked by
    NetworkPolicy (same evidence). Open: enforcement on by default, and the

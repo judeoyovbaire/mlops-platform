@@ -66,7 +66,10 @@ describe load are vLLM's own, scraped by Prometheus:
   neither has been tried.
 - Scale-in cut requests off: 7 of 4,000 failed in the run across it. They
   are taken to be streams open on the removed pod; no capture ties them to
-  it. The pod gets the default 30 seconds to stop.
+  it. The pod had the default 30 seconds to stop and no wait before
+  SIGTERM. Since 2026-12-31 both containers wait 45 s in `preStop` and the
+  pod has 75 s (`kserve-vllm.yaml`); whether that removes the failures has
+  not been measured.
 - The ScaledObject may show FALLBACK while no pod is Ready, including the
   first minutes after it is applied to a cold model. That is the cost of
   decision 5 and would look like a fault to someone who has not read the

@@ -2,7 +2,8 @@
 #
 # Four closed-loop runs against llm-qwen-1p5b for the autoscaling session,
 # and two open-loop sweeps for the benchmark, one per 7B model. Each is
-# picked by label; run one at a time:
+# picked by label; run the autoscaling runs one at a time (they share one
+# model), and see the runbook for the two sweeps:
 #
 #   kubectl apply -f bench-job.yaml -l mlops.io/bench-run=below-target
 #   kubectl logs -n mlops -f --timestamps job/llm-bench-below-target
