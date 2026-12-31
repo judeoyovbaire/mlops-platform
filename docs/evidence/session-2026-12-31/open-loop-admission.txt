@@ -1,0 +1,12 @@
+2026-12-31T18:48:22Z
+NAME                      ADMISSION   BACKGROUND   READY   AGE   MESSAGE
+verify-image-signatures   true        true         True    13m   Ready
+Error from server: error when creating "<session-workdir>/bench-job-session.yaml": admission webhook "mutate.kyverno.svc-fail" denied the request:
+
+resource Job/mlops/llm-bench-open-awq was blocked due to the following policies
+
+verify-image-signatures:
+  autogen-verify-cosign-signature: 'failed to verify image ghcr.io/judeoyovbaire/mlops-platform/llm-bench:f7be71f: .attestors[0].entries[0].keyless: no signatures found'
+image as admitted:
+Error from server (NotFound): jobs.batch "llm-bench-open-awq" not found
+No resources found in mlops namespace.

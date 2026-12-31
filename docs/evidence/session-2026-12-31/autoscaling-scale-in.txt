@@ -1,0 +1,49 @@
+2026-12-31T20:26:25Z
+Name:                                      keda-hpa-llm-qwen-1p5b
+Namespace:                                 mlops
+Labels:                                    app.kubernetes.io/managed-by=keda-operator
+                                           app.kubernetes.io/name=llm-qwen-1p5b
+                                           app.kubernetes.io/part-of=mlops-platform
+                                           app.kubernetes.io/version=2.21.2
+                                           mlops.io/bench-config=1p5b-autoscaling
+                                           scaledobject.keda.sh/name=llm-qwen-1p5b
+Annotations:                               <none>
+CreationTimestamp:                         Thu, 31 Dec 2026 20:27:31 +0100
+Reference:                                 Deployment/llm-qwen-1p5b-predictor
+Metrics:                                   ( current / target )
+  "s0-prometheus" (target average value):  0 / 24
+Min replicas:                              1
+Max replicas:                              2
+Behavior:
+  Scale Up:
+    Stabilization Window: 0 seconds
+    Select Policy: Max
+    Policies:
+      - Type: Pods     Value: 4    Period: 15 seconds
+      - Type: Percent  Value: 100  Period: 15 seconds
+  Scale Down:
+    Stabilization Window: 300 seconds
+    Select Policy: Max
+    Policies:
+      - Type: Pods  Value: 1  Period: 60 seconds
+Deployment pods:    1 current / 1 desired
+Conditions:
+  Type            Status  Reason               Message
+  ----            ------  ------               -------
+  AbleToScale     True    ScaleDownStabilized  recent recommendations were higher than current one, applying the highest recent recommendation
+  ScalingActive   True    ValidMetricFound     the HPA was able to successfully calculate a replica count from external metric s0-prometheus(&LabelSelector{MatchLabels:map[string]string{scaledobject.keda.sh/name: llm-qwen-1p5b,},MatchExpressions:[]LabelSelectorRequirement{},})
+  ScalingLimited  False   DesiredWithinRange   the desired count is within the acceptable range
+  ScaledToZero    False   NotScaledToZero      the HPA controller did not scale the workload to zero
+Events:
+  Type    Reason             Age   From                       Message
+  ----    ------             ----  ----                       -------
+  Normal  SuccessfulRescale  32m   horizontal-pod-autoscaler  New size: 2; reason: external metric s0-prometheus(&LabelSelector{MatchLabels:map[string]string{scaledobject.keda.sh/name: llm-qwen-1p5b,},MatchExpressions:[]LabelSelectorRequirement{},}) above target
+  Normal  SuccessfulRescale  6m4s  horizontal-pod-autoscaler  New size: 1; reason: All metrics below target
+
+NAME                  TYPE        CAPACITY   ZONE         NODE                                       READY   AGE
+gpu-workloads-2bfrn   g5.xlarge   spot       eu-west-1a   ip-10-0-1-152.eu-west-1.compute.internal   True    109m
+gpu-workloads-fsr4j   g5.xlarge   spot       eu-west-1b   ip-10-0-2-80.eu-west-1.compute.internal    True    32m
+default       3m58s       Normal    DisruptionTerminating      nodeclaim/gpu-workloads-fsr4j                    Disrupting NodeClaim: Empty
+default       3m58s       Normal    DisruptionTerminating      node/ip-10-0-2-80.eu-west-1.compute.internal     Disrupting Node: Empty
+default       116s        Normal    DisruptionBlocked          nodeclaim/gpu-workloads-fsr4j                    Node is deleting or marked for deletion
+default       116s        Normal    DisruptionBlocked          node/ip-10-0-2-80.eu-west-1.compute.internal     Node is deleting or marked for deletion

@@ -1,0 +1,16 @@
+2026-12-31T19:27:27Z
+# hpa before
+NAME                      REFERENCE                            TARGETS       MINPODS   MAXPODS   REPLICAS   AGE
+llm-qwen-bf16-predictor   Deployment/llm-qwen-bf16-predictor   cpu: 4%/80%   1         1         1          50m
+scaledobject.keda.sh/llm-qwen-1p5b created
+NAME                                 SCALETARGETKIND      SCALETARGETNAME           MIN   MAX   READY   ACTIVE    FALLBACK   PAUSED   TRIGGERS     AUTHENTICATIONS   AGE
+scaledobject.keda.sh/llm-qwen-1p5b   apps/v1.Deployment   llm-qwen-1p5b-predictor   1     2     True    Unknown   Unknown    False    prometheus                     21s
+
+NAME                                                          REFERENCE                            TARGETS       MINPODS   MAXPODS   REPLICAS   AGE
+horizontalpodautoscaler.autoscaling/keda-hpa-llm-qwen-1p5b    Deployment/llm-qwen-1p5b-predictor   0/24 (avg)    1         2         1          22s
+horizontalpodautoscaler.autoscaling/llm-qwen-bf16-predictor   Deployment/llm-qwen-bf16-predictor   cpu: 5%/80%   1         1         1          51m
+
+# run 1
+2026-12-31T19:27:53Z
+job.batch/llm-bench-below-target created
+ghcr.io/judeoyovbaire/mlops-platform/llm-bench:bd714ef@sha256:eb45c3f91212dbc804e0d102d745576c09891847295f67feca70bc88bf3f0951

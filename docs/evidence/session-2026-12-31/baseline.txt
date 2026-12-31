@@ -1,0 +1,17 @@
+2026-12-31T18:36:16Z
+NAME                SYNC STATUS   HEALTH STATUS
+platform-baseline   Synced        Healthy
+
+No resources found
+
+No resources found
+
+ip-10-0-1-254.eu-west-1.compute.internal Ready v1.37.3-eks-609cc31 t3.large eu-west-1a
+ip-10-0-2-140.eu-west-1.compute.internal Ready v1.37.3-eks-609cc31 t3.large eu-west-1b
+ip-10-0-3-53.eu-west-1.compute.internal Ready v1.37.3-eks-609cc31 t3.large eu-west-1c
+
+      26
+  39 1/1
+  11 2/2
+   4 3/3
+   2 6/6

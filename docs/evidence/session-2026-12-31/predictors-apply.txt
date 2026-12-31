@@ -1,0 +1,4 @@
+2026-12-31T18:36:46Z
+configmap/vllm-route-allowlist created
+inferenceservice.serving.kserve.io/llm-qwen-bf16 created
+inferenceservice.serving.kserve.io/llm-qwen-awq created

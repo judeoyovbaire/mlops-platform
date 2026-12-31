@@ -1,0 +1,62 @@
+2026-12-31T18:48:01Z
+NAME            URL                                                READY   PREV   LATEST   PREVROLLEDOUTREVISION   LATESTREADYREVISION   AGE
+llm-qwen-awq    http://llm-qwen-awq-mlops.inference.mlops.local    True                                                                  11m
+llm-qwen-bf16   http://llm-qwen-bf16-mlops.inference.mlops.local   True                                                                  11m
+
+NAME                                       READY   STATUS    RESTARTS   AGE   IP           NODE                                       NOMINATED NODE   READINESS GATES
+llm-qwen-awq-predictor-988d96994-rgk6x     2/2     Running   0          11m   10.0.1.195   ip-10-0-1-152.eu-west-1.compute.internal   <none>           <none>
+llm-qwen-bf16-predictor-6d5bc5d65f-lk6z4   2/2     Running   0          11m   10.0.1.68    ip-10-0-1-18.eu-west-1.compute.internal    <none>           <none>
+
+# pod conditions (lastTransitionTime)
+llm-qwen-awq-predictor-988d96994-rgk6x created 2026-12-31T18:36:51Z
+  PodReadyToStartContainers=True 2026-12-31T18:37:39Z
+  Initialized=True 2026-12-31T18:37:38Z
+  Ready=True 2026-12-31T18:45:28Z
+  ContainersReady=True 2026-12-31T18:45:28Z
+  PodScheduled=True 2026-12-31T18:37:38Z
+  container kserve-container started 2026-12-31T18:42:31Z restarts 0
+  container route-allowlist started 2026-12-31T18:42:38Z restarts 0
+llm-qwen-bf16-predictor-6d5bc5d65f-lk6z4 created 2026-12-31T18:36:50Z
+  PodReadyToStartContainers=True 2026-12-31T18:37:39Z
+  Initialized=True 2026-12-31T18:37:38Z
+  Ready=True 2026-12-31T18:47:38Z
+  ContainersReady=True 2026-12-31T18:47:38Z
+  PodScheduled=True 2026-12-31T18:37:38Z
+  container kserve-container started 2026-12-31T18:42:32Z restarts 0
+  container route-allowlist started 2026-12-31T18:42:38Z restarts 0
+
+# node creation
+N                                          CREATED
+ip-10-0-1-152.eu-west-1.compute.internal   2026-12-31T18:37:18Z
+ip-10-0-1-18.eu-west-1.compute.internal    2026-12-31T18:37:17Z
+
+2026-12-31T18:37:29Z   FailedScheduling               llm-qwen-awq-predictor-988d96994-rgk6x     0/5 nodes are available: 1 Insufficient nvidia.com/gpu, 1 node(s) had untolerated taint(s), 3 node(s) didn't match Pod's node affinity/selector. preemption: 0/5 nodes are available: 5 Preemption is not helpful for scheduling.
+2026-12-31T18:37:29Z   FailedScheduling               llm-qwen-awq-predictor-988d96994-rgk6x     0/5 nodes are available: 2 Insufficient nvidia.com/gpu, 3 node(s) didn't match Pod's node affinity/selector. preemption: 0/5 nodes are available: 5 Preemption is not helpful for scheduling.
+2026-12-31T18:37:38Z   Scheduled                      llm-qwen-bf16-predictor-6d5bc5d65f-lk6z4   Successfully assigned mlops/llm-qwen-bf16-predictor-6d5bc5d65f-lk6z4 to ip-10-0-1-18.eu-west-1.compute.internal
+2026-12-31T18:37:38Z   FailedScheduling               llm-qwen-awq-predictor-988d96994-rgk6x     0/5 nodes are available: 1 Insufficient cpu, 1 Insufficient memory, 2 Insufficient nvidia.com/gpu, 3 node(s) didn't match Pod's node affinity/selector. preemption: 0/5 nodes are available: 1 No preemption victims found for incoming pod, 4 Preemption is not helpful for scheduling.
+2026-12-31T18:37:38Z   Scheduled                      llm-qwen-awq-predictor-988d96994-rgk6x     Successfully assigned mlops/llm-qwen-awq-predictor-988d96994-rgk6x to ip-10-0-1-152.eu-west-1.compute.internal
+2026-12-31T18:37:39Z   Pulling                        llm-qwen-bf16-predictor-6d5bc5d65f-lk6z4   Pulling image "vllm/vllm-openai:v0.32.0"
+2026-12-31T18:37:39Z   Pulling                        llm-qwen-awq-predictor-988d96994-rgk6x     Pulling image "vllm/vllm-openai:v0.32.0"
+2026-12-31T18:39:36Z   FailedComputeMetricsReplicas   llm-qwen-bf16-predictor                    invalid metrics (1 invalid out of 1), first error is: failed to get cpu resource metric value: failed to get cpu utilization: unable to get metrics for resource cpu: no metrics returned from resource metrics API
+2026-12-31T18:39:36Z   FailedComputeMetricsReplicas   llm-qwen-awq-predictor                     invalid metrics (1 invalid out of 1), first error is: failed to get cpu resource metric value: failed to get cpu utilization: unable to get metrics for resource cpu: no metrics returned from resource metrics API
+2026-12-31T18:41:51Z   FailedGetResourceMetric        llm-qwen-awq-predictor                     failed to get cpu utilization: unable to get metrics for resource cpu: no metrics returned from resource metrics API
+2026-12-31T18:41:51Z   FailedGetResourceMetric        llm-qwen-bf16-predictor                    failed to get cpu utilization: unable to get metrics for resource cpu: no metrics returned from resource metrics API
+2026-12-31T18:42:26Z   Pulled                         llm-qwen-awq-predictor-988d96994-rgk6x     Successfully pulled image "vllm/vllm-openai:v0.32.0" in 4m46.358s (4m46.358s including waiting). Image size: 9205781514 bytes.
+2026-12-31T18:42:26Z   Created                        llm-qwen-awq-predictor-988d96994-rgk6x     Container created
+2026-12-31T18:42:27Z   Pulled                         llm-qwen-bf16-predictor-6d5bc5d65f-lk6z4   Successfully pulled image "vllm/vllm-openai:v0.32.0" in 4m47.966s (4m47.966s including waiting). Image size: 9205781514 bytes.
+2026-12-31T18:42:27Z   Created                        llm-qwen-bf16-predictor-6d5bc5d65f-lk6z4   Container created
+2026-12-31T18:42:31Z   Pulling                        llm-qwen-awq-predictor-988d96994-rgk6x     Pulling image "quay.io/nginx/nginx-unprivileged:1.31.7-alpine@sha256:bc2c6cf6c2ec2ca26ee495cb23e4599adc8a5d0b90abbd5621c4605abc59ddd5"
+2026-12-31T18:42:31Z   Started                        llm-qwen-awq-predictor-988d96994-rgk6x     Container started
+2026-12-31T18:42:32Z   Pulling                        llm-qwen-bf16-predictor-6d5bc5d65f-lk6z4   Pulling image "quay.io/nginx/nginx-unprivileged:1.31.7-alpine@sha256:bc2c6cf6c2ec2ca26ee495cb23e4599adc8a5d0b90abbd5621c4605abc59ddd5"
+2026-12-31T18:42:32Z   Started                        llm-qwen-bf16-predictor-6d5bc5d65f-lk6z4   Container started
+2026-12-31T18:42:38Z   Started                        llm-qwen-awq-predictor-988d96994-rgk6x     Container started
+2026-12-31T18:42:38Z   Started                        llm-qwen-bf16-predictor-6d5bc5d65f-lk6z4   Container started
+2026-12-31T18:42:38Z   Created                        llm-qwen-bf16-predictor-6d5bc5d65f-lk6z4   Container created
+2026-12-31T18:42:38Z   Pulled                         llm-qwen-bf16-predictor-6d5bc5d65f-lk6z4   Successfully pulled image "quay.io/nginx/nginx-unprivileged:1.31.7-alpine@sha256:bc2c6cf6c2ec2ca26ee495cb23e4599adc8a5d0b90abbd5621c4605abc59ddd5" in 5.781s (5.781s including waiting). Image size: 25865688 bytes.
+2026-12-31T18:42:38Z   Created                        llm-qwen-awq-predictor-988d96994-rgk6x     Container created
+2026-12-31T18:42:38Z   Pulled                         llm-qwen-awq-predictor-988d96994-rgk6x     Successfully pulled image "quay.io/nginx/nginx-unprivileged:1.31.7-alpine@sha256:bc2c6cf6c2ec2ca26ee495cb23e4599adc8a5d0b90abbd5621c4605abc59ddd5" in 6.801s (6.801s including waiting). Image size: 25865688 bytes.
+2026-12-31T18:45:18Z   Unhealthy                      llm-qwen-awq-predictor-988d96994-rgk6x     Startup probe failed: HTTP probe failed with statuscode: 502
+2026-12-31T18:45:28Z   InferenceServiceReady          llm-qwen-awq                               InferenceService [llm-qwen-awq] is Ready
+2026-12-31T18:46:38Z   Unhealthy                      llm-qwen-bf16-predictor-6d5bc5d65f-lk6z4   Startup probe failed: HTTP probe failed with statuscode: 502
+2026-12-31T18:46:51Z   FailedGetResourceMetric        llm-qwen-bf16-predictor                    failed to get cpu utilization: did not receive metrics for targeted pods (pods might be unready)
+2026-12-31T18:47:38Z   InferenceServiceReady          llm-qwen-bf16                              InferenceService [llm-qwen-bf16] is Ready

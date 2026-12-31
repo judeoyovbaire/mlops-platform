@@ -1,0 +1,11 @@
+2026-12-31T20:27:49Z
+scaledobject.keda.sh "llm-qwen-1p5b" deleted from mlops namespace
+inferenceservice.serving.kserve.io "llm-qwen-1p5b" deleted from mlops namespace
+job.batch "llm-bench-below-target" deleted from mlops namespace
+job.batch "llm-bench-scale-in" deleted from mlops namespace
+job.batch "llm-bench-scale-out" deleted from mlops namespace
+job.batch "llm-bench-two-replicas" deleted from mlops namespace
+2026-12-31T20:29:28Z
+No resources found in mlops namespace.
+NAME                  TYPE        CAPACITY   ZONE         NODE                                       READY   AGE
+gpu-workloads-2bfrn   g5.xlarge   spot       eu-west-1a   ip-10-0-1-152.eu-west-1.compute.internal   True    112m

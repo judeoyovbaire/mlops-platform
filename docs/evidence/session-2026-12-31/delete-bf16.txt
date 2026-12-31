@@ -1,0 +1,2 @@
+2026-12-31T19:45:38Z
+inferenceservice.serving.kserve.io "llm-qwen-bf16" deleted from mlops namespace
