@@ -87,6 +87,42 @@ Spot price of the GPU node over output tokens, 512:256:
   hand during the session and then in Terraform. Since 2026-12-23 it takes
   g5.xlarge to g5.4xlarge again, with the spot quota raised to 32 vCPU.
 
+## 4. What the second replica cost
+
+The autoscaling runs of 2026-12-23, the 1.5B model at 512:256
+([autoscaling](../README.md#autoscaling),
+[evidence](../../../docs/evidence/session-2026-12-23/README.md)):
+
+![Requests in flight against the target, and replicas counted by the HPA and Ready, over the four autoscaling runs of 2026-12-23](autoscaling-timeline.svg)
+
+The chart is drawn from the session's captures by
+`scripts/benchmark/autoscaling_chart.py`. It shows the HPA's reading about
+every 20 seconds, not the Prometheus series, and one TTFT figure per run:
+TTFT was not sampled over time. The replica count is the one the HPA
+reported, which follows a decision by up to 40 seconds.
+
+- **The second node was a dearer size.** The first replica ran on a g5.xlarge
+  at 0.66 USD per hour; Karpenter launched a g5.2xlarge at 0.95 for the
+  second, so two replicas cost 1.61 USD per hour, 2.4 times one. (Spot
+  prices by zone as listed during the session, not a bill.)
+- **Per token it came out level, at unequal load.** Two replicas under 48
+  clients produced 2.5 times the tokens of one replica under 16, for 0.117
+  USD per million output tokens against 0.121. That is 24 clients per
+  replica against 16, and one replica at 16 was not saturated: the level
+  price comes from the heavier load as much as from the second node. At the
+  first run's rate per replica, two nodes would be about 0.148 USD
+  (arithmetic, not a run). The run documents say 0.048, because the harness
+  takes one price and was given the first node's. With a second g5.xlarge at
+  the eu-west-1b price it would have been 0.101; that too is arithmetic.
+- **29 % of what the second node cost bought no serving.** The instance
+  existed for 27 min 58 s (0.44 USD) and its replica served for 19 min 51 s
+  of that. The rest is the start, during which requests queued on the first
+  replica, and the minutes between the scale-in and the termination.
+- **One replica at 48 clients was not measured on its own**, so there is no
+  figure for what the second replica saved in latency at equal load, only
+  run 2's mixed one: 85 % of requests inside the latency target across the
+  scale-out, 99.9 % once both served.
+
 ## What is not known yet
 
 - Output quality of AWQ against bf16.
