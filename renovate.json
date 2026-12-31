@@ -6,6 +6,17 @@
     "helpers:pinGitHubActionDigests",
     ":maintainLockFilesWeekly"
   ],
+  "ignorePaths": [
+    "**/node_modules/**",
+    "**/bower_components/**",
+    "**/vendor/**",
+    "**/__tests__/**",
+    "**/test/**",
+    "**/tests/**",
+    "**/__fixtures__/**",
+    "**/.mise/locks/**",
+    "**/.config/mise/locks/**"
+  ],
   "labels": [
     "dependencies"
   ],

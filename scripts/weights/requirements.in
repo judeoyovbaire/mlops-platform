@@ -1,4 +1,7 @@
 # The one dependency of the weights-fetch image (fetch_weights.py).
-# Regenerate the lock: uv pip compile --generate-hashes --python-version 3.12 \
-#   scripts/weights/requirements.in -o scripts/weights/requirements.txt
+# Regenerate the lock, from the repository root, with every option written
+# as --name=value: Renovate reads the command back from the lock's header to
+# update it, and refuses "-o FILE" and "--python-version 3.12".
+#   uv pip compile --generate-hashes --python-version=3.12 \
+#     --output-file=scripts/weights/requirements.txt scripts/weights/requirements.in
 boto3
