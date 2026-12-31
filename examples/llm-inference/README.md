@@ -314,14 +314,25 @@ What happened on 2026-12-23, 512:256, one 1.5B replica per GPU node:
   run 2 as a whole 85 % met a 1 s TTFT target.
 - Scale-in came five minutes after the load dropped. 7 of 4,000 requests
   failed in run 4 ("stream ended without a usage block"), which fits streams
-  open on the removed pod but is not tied to it by a capture; the pod gets
-  the default 30 seconds to stop.
+  open on the removed pod but is not tied to it by a capture; the pod had
+  the default 30 seconds to stop and got SIGTERM at once.
 - With the trigger pointed at a dead port under load, the ScaledObject went
   to its fallback and the replica count stayed at two.
+
 - The run documents are `results/autoscaling-*.json`. Their cost per token
   is priced for one g5.xlarge in every run, while two nodes served in runs 2
   to 4 and the second was a g5.2xlarge: run 3's 0.048 USD per million output
   tokens is about 0.117 at what the two nodes cost.
+
+Since then the predictors drain before they stop. A deleted pod is taken out
+of the Service's endpoints, which takes a moment to reach every node, and
+both containers wait 45 s in `preStop` before their stop signal, so late
+arrivals are still served and a stream that is already open can finish
+through the sidecar; the pod has 75 s in all. 45 s is about twice the slowest
+p95 in [results/](results/README.md) (20.3 s). The price is that a removed
+replica's GPU node stays about 45 s longer, and so does a rollout. It has not
+run on a cluster: run 4 again is the test, and its failure count is the
+result.
 
 ## Serving from staged weights
 

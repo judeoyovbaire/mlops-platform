@@ -287,9 +287,16 @@ and the cluster runs 1.37). Deploy only the 1.5B model, then
    returns to 0 and both pods show requests running.
 5. Scale-in: start run 4 (16 clients) right after run 3. The HPA goes back
    to 1 about five minutes later while run 4 is still sending, the second
-   node's instance is terminated about two minutes after that (its NodeClaim
+   node's instance is terminated about two minutes after that (measured
+   before the 45 s wait; expect about 45 s more; its NodeClaim
    stays listed for about five more), and run 4's failure count shows what
-   was cut off on the removed pod. Cost: one more GPU node at its spot price
+   was cut off on the removed pod: 7 of 4,000 on 2026-12-23, before the
+   predictors had a wait before stopping. With the 45 s `preStop` wait the
+   expected count is 0, and the removed pod should show Terminating for
+   about 45 s with both containers still running
+   (`kubectl get pod -n mlops -w`, saved with timestamps). A count above 0
+   is a finding: save the harness's `first_error` and the removed pod's
+   sidecar log. Cost: one more GPU node at its spot price
    for the minutes the second replica existed.
 6. Failure path, under load at two replicas: point the trigger at a dead
    port for about two minutes, which leaves Prometheus and the board up
@@ -497,7 +504,63 @@ Record each result in `examples/llm-inference/results/`:
 **JDH-376 run** (after the checks above): the sweep in
 `examples/llm-inference/README.md` against each configuration, two GPU nodes
 at a time; one `vllm bench serve` cross-check; results and the summary table
-committed on a branch before teardown.
+committed on a branch before teardown. That is what ran on 2026-11-29.
+
+**JDH-376, benchmark version 2** (not run; the reasons for each step are in
+[ADR-021](../adr/021-benchmark-method-and-its-limits.md)). It needs the two
+7B models and nothing else on the GPU pool, so it does not share its GPU
+time with the autoscaling checks, which need the 1.5B model on both nodes:
+run one, delete its services, then the other.
+
+1. Start the two 7B models first and do the CPU checks while they load:
+   `kubectl apply -f kserve-vllm.yaml -l 'mlops.io/bench-config in (shared, bf16, awq)'`.
+   Note each GPU node's instance type and spot price. Put the price in
+   `GPU_HOURLY_USD` on the two open-loop Jobs in a local copy of
+   `bench-job.yaml` before applying them (a Job cannot be edited once
+   created), and pass it to the closed-loop sweep as `--gpu-hourly-usd`.
+2. Record the NVIDIA driver version (580.178.04 on 2026-11-29; not saved
+   for the AMI of 2026-12-23):
+   `kubectl -n mlops exec <pod> -c kserve-container -- nvidia-smi --query-gpu=driver_version,name --format=csv`
+   (not tried; if the image has no `nvidia-smi`, read it from the
+   dcgm-exporter log).
+3. The closed-loop sweep again for both models, as in the README, so the
+   numbers can be set beside those of 2026-11-29. It still goes through a
+   port-forward: there is no Job for it. Watch bf16 at 512:256 and
+   concurrency 8, the point that stalled for one round that day. If it
+   stalls again, note the time and look at the port-forward's output and the
+   predictor log before going on.
+4. The open-loop sweeps, from inside the cluster. No Job has run from the
+   image at `f7be71f`, which all six now use: for the first one of the
+   session, record the admission evidence of JDH-400 step 3 again (the
+   policy is Ready and the Job's image is rewritten to a digest):
+   ```bash
+   kubectl apply -f bench-job.yaml -l mlops.io/bench-run=open-bf16
+   kubectl apply -f bench-job.yaml -l mlops.io/bench-run=open-awq
+   kubectl logs -n mlops -f --timestamps job/llm-bench-open-bf16
+   ```
+   Each takes 25 to 30 minutes. The two aim at different predictors, on
+   different nodes, from separate client pods, so they can run at the same
+   time (reasoned, not tried); nothing else may call either model meanwhile.
+   Take the board screenshot while they run. Save both documents from each
+   log before deleting the Job:
+   ```bash
+   kubectl logs -n mlops job/llm-bench-open-bf16 > /tmp/open-bf16.log
+   sed -n '/^--- run.json ---$/,$p' /tmp/open-bf16.log | tail -n +2 > results/bf16-open.json
+   sed -n '/^--- run.md ---$/,/^--- run.json ---$/p' /tmp/open-bf16.log | sed '1d;$d' > results/bf16-open.md
+   ```
+5. Read each report before the nodes go (README, "Open loop"). The sweep has
+   found saturation if a level shows requests "not sent", or "in flight end"
+   far above the rate times the latency, or goodput falling while the rate
+   rises. If the last level still keeps up, it has not: delete the Job, raise
+   `ARRIVAL_RATES` and run it again while the model is still loaded. In the
+   JSON, `dispatch_lag_p95_ms` must be small next to TTFT, or the client pod
+   was the limit and the level does not count.
+6. One `vllm bench serve` cross-check at 512:256 and concurrency 8, as in the
+   README.
+7. Delete the two InferenceServices as soon as the last run ends. Commit the
+   results on a branch before teardown. Afterwards, off the cluster:
+   `results/README.md`, `FINDINGS.md`, the chart, ADR-021 and the list of
+   what has run in `docs/architecture.md`.
 
 Lessons from the 2026-11-29 session:
 
@@ -507,9 +570,12 @@ Lessons from the 2026-11-29 session:
   mid image pull), force-delete it; the node does not go until it does, and
   the spot quota stays taken until the instance has shut down.
 - Delete the vLLM InferenceServices as soon as the last sweep ends. The GPU
-  nodes consolidate away about a minute later.
+  nodes consolidate away about a minute later (measured before the
+  predictors' 45 s wait before stopping).
 - Take the board screenshot while the load is running; the panels are 5-minute
-  rates.
+  rates. Take it from a browser signed in to Grafana by hand
+  (`make port-forward-grafana`): on 2026-12-23 a headless capture stopped at
+  the sign-in page and no screenshot was saved.
 - Sign in again (`aws sso login --profile mlops`) before the teardown even if
   the AWS CLI still answers: it runs on cached role credentials after the SSO
   token has expired, and Terraform does not.

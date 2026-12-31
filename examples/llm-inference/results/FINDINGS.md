@@ -99,5 +99,6 @@ Spot price of the GPU node over output tokens, 512:256:
   ([autoscaling](../README.md#autoscaling),
   [evidence](../../../docs/evidence/session-2026-12-23/README.md)): the second
   replica served 6 min 18 s after the decision. Not known yet: the same with
-  a pre-pulled image, and what scale-in costs with a longer stop period (7 of
-  4,000 requests failed in the run across it).
+  a pre-pulled image, and what scale-in costs with a wait before the pod
+  stops (7 of 4,000 requests failed in the run across it; a 45 s wait is in
+  the manifests since 2026-12-31 and has not been measured).

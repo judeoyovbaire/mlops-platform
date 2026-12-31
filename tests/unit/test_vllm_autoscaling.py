@@ -6,6 +6,7 @@ apply cleanly and then never scale. Each of those is pinned here against the
 manifest it has to match (JDH-400).
 """
 
+import json
 import re
 from pathlib import Path
 
@@ -109,3 +110,48 @@ def test_kserve_cannot_mistake_the_keda_hpa_for_its_own() -> None:
     labels = scaled_object()["metadata"].get("labels", {})
     assert not [key for key in labels if key.startswith("serving.kserve.io/")]
     assert "component" not in labels
+
+
+def all_predictors() -> dict[str, dict]:
+    found = {}
+    for name in ("kserve-vllm.yaml", "kserve-vllm-s3.yaml"):
+        for d in yaml.safe_load_all((EXAMPLE_DIR / name).read_text()):
+            if d and d["kind"] == "InferenceService":
+                found[d["metadata"]["name"]] = d["spec"]["predictor"]
+    assert len(found) >= 4, sorted(found)
+    return found
+
+
+def test_every_predictor_waits_before_it_stops_and_the_sidecar_waits_as_long() -> None:
+    # Scale-in deletes a pod that is still streaming replies (7 of 4,000
+    # failed on 2026-12-23). The wait is only a drain if no container gets
+    # its stop signal during it: nginx stops listening when it gets one, so a sidecar
+    # with a shorter wait, or none, undoes the one on vLLM.
+    for name, predictor in all_predictors().items():
+        waits = {
+            c["name"]: c["lifecycle"]["preStop"]["sleep"]["seconds"]
+            for c in predictor["containers"]
+        }
+        assert set(waits) == {"kserve-container", "route-allowlist"}, name
+        assert len(set(waits.values())) == 1, (name, waits)
+        wait = waits["kserve-container"]
+        grace = predictor["terminationGracePeriodSeconds"]
+        # The grace period runs from the deletion, the wait included: what is
+        # left after it is all vLLM has to exit before SIGKILL.
+        assert grace - wait >= 30, name
+        # A spot reclaim gives two minutes' notice; the pod must be gone by then.
+        assert grace <= 120, name
+
+
+def test_the_wait_covers_the_slowest_request_measured() -> None:
+    # The closed-loop benchmark of the three models, the runs the manifest's
+    # comment cites. An open-loop sweep is meant to end past saturation, where
+    # latency is a growing queue and not a request length to wait out.
+    slowest = max(
+        level["latency_p95_s"]
+        for name in ("bf16", "awq", "1p5b")
+        for level in json.loads((EXAMPLE_DIR / "results" / f"{name}.json").read_text())["levels"]
+    )
+    for name, predictor in all_predictors().items():
+        wait = predictor["containers"][0]["lifecycle"]["preStop"]["sleep"]["seconds"]
+        assert wait >= 2 * slowest, (name, wait, slowest)
