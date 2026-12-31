@@ -155,7 +155,8 @@ spec:
             summary: "GPU {{ $labels.gpu }} on {{ $labels.hostname }} is almost out of memory"
             description: "Framebuffer use is above 97% of capacity. Risk of CUDA out-of-memory errors."
 
-        # The gauge holds the last XID the driver reported (0 = none).
+        # The gauge holds the last XID the driver reported. A healthy GPU has
+        # no series at all (seen in both GPU sessions), not a 0.
         - alert: GPUXidError
           expr: |
             max by (hostname, gpu) (DCGM_FI_DEV_XID_ERROR) > 0
@@ -200,7 +201,7 @@ spec:
             severity: warning
           annotations:
             summary: "Inference service {{ $labels.deployment }} not fully available"
-            description: "{{ $labels.deployment }} has only {{ $value }} of {{ $labels.replicas }} replicas available"
+            description: "{{ $labels.deployment }} has had {{ $value }} replicas available, fewer than its spec asks for, for 5 minutes"
 
         # TLSCertificateExpiringSoon was removed (JDH-417): the platform
         # issues no Certificate and nothing scrapes cert-manager, so it could

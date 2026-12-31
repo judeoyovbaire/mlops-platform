@@ -1,0 +1,229 @@
+# promtool tests for the GPU, vLLM and serving alerts (JDH-399, JDH-418).
+# Run with scripts/test-alert-rules.sh, which extracts rules.yaml from
+# infrastructure/kubernetes/monitoring.yaml into rendered/.
+#
+# The DCGM series carry the labels both GPU sessions captured
+# (docs/evidence/session-2026-11-29/gpu-observability-series.txt,
+# docs/evidence/session-2026-12-23/dcgm-exporter.txt), the vLLM series those
+# of 2026-11-29 (the later capture prints fewer labels). The kube-state-metrics
+# series have only the labels the rules use. What these tests show is what
+# each expression does with such series. On a cluster no capture
+# shows any of the five GPU and vLLM alerts firing: all were inactive on
+# 2026-11-29, and on 2026-12-23 LowGPUUtilization was pending and the rest
+# inactive.
+rule_files: [rendered/rules.yaml]
+evaluation_interval: 1m
+
+tests:
+  # hostname is the node, so two GPU nodes are two alerts. The busy one
+  # must not be hidden by the idle one, nor the other way round.
+  - name: an idle GPU alerts after 30 minutes, and only that GPU
+    interval: 1m
+    input_series:
+      - series: 'DCGM_FI_DEV_GPU_UTIL_RATIO{job="dcgm-exporter",hostname="node-a",gpu="0",modelName="NVIDIA A10G",namespace="mlops",pod="llm-qwen-1p5b-predictor-a",container="kserve-container"}'
+        values: '0x60'
+      - series: 'DCGM_FI_DEV_GPU_UTIL_RATIO{job="dcgm-exporter",hostname="node-b",gpu="0",modelName="NVIDIA A10G",namespace="mlops",pod="llm-qwen-1p5b-predictor-b",container="kserve-container"}'
+        values: '0.95x60'
+    alert_rule_test:
+      - {eval_time: 29m, alertname: LowGPUUtilization, exp_alerts: []}
+      - eval_time: 30m
+        alertname: LowGPUUtilization
+        exp_alerts:
+          - exp_labels: {severity: info, hostname: node-a, gpu: "0"}
+            exp_annotations:
+              summary: "GPU 0 on node-a is idle"
+              description: "GPU utilisation has been below 20% for 30 minutes. Scale the workload down or tear the node down."
+
+  # With Kubernetes attribution one GPU can have a series per pod. The rule
+  # takes the highest: a GPU is idle only if every series on it is.
+  - name: a GPU with one idle and one busy series is not idle
+    interval: 1m
+    input_series:
+      - series: 'DCGM_FI_DEV_GPU_UTIL_RATIO{hostname="node-a",gpu="0",namespace="mlops",pod="idle",container="c"}'
+        values: '0x60'
+      - series: 'DCGM_FI_DEV_GPU_UTIL_RATIO{hostname="node-a",gpu="0",namespace="mlops",pod="busy",container="c"}'
+        values: '0.6x60'
+    alert_rule_test:
+      - {eval_time: 45m, alertname: LowGPUUtilization, exp_alerts: []}
+
+  - name: a burst of load restarts the 30 minutes
+    interval: 1m
+    input_series:
+      - series: 'DCGM_FI_DEV_GPU_UTIL_RATIO{hostname="node-a",gpu="0"}'
+        values: '0x19 0.9x2 0x40'
+    alert_rule_test:
+      # Idle from minute 0, busy at 20 to 22, idle again from 23.
+      - {eval_time: 45m, alertname: LowGPUUtilization, exp_alerts: []}
+      - {eval_time: 52m, alertname: LowGPUUtilization, exp_alerts: []}
+      - eval_time: 53m
+        alertname: LowGPUUtilization
+        exp_alerts:
+          - exp_labels: {severity: info, hostname: node-a, gpu: "0"}
+            exp_annotations:
+              summary: "GPU 0 on node-a is idle"
+              description: "GPU utilisation has been below 20% for 30 minutes. Scale the workload down or tear the node down."
+
+  # 21350907904 of 24146608128 bytes is what vLLM held on an A10G on
+  # 2026-12-23 with --gpu-memory-utilization=0.90: 88 %, under the threshold.
+  - name: the memory vLLM preallocates does not alert, growth past 97 % does
+    interval: 1m
+    input_series:
+      - series: 'DCGM_FI_DEV_FB_USED_BYTES{hostname="node-a",gpu="0",namespace="mlops",pod="p",container="kserve-container"}'
+        values: '21350907904x20 23600000000x20'
+      - series: 'DCGM_FI_DEV_FB_CAPACITY_BYTES{hostname="node-a",gpu="0",namespace="mlops",pod="p",container="kserve-container"}'
+        values: '24146608128x40'
+    alert_rule_test:
+      - {eval_time: 20m, alertname: HighGPUMemoryUsage, exp_alerts: []}
+      - {eval_time: 25m, alertname: HighGPUMemoryUsage, exp_alerts: []}
+      - eval_time: 26m
+        alertname: HighGPUMemoryUsage
+        exp_alerts:
+          - exp_labels: {severity: warning, hostname: node-a, gpu: "0"}
+            exp_annotations:
+              summary: "GPU 0 on node-a is almost out of memory"
+              description: "Framebuffer use is above 97% of capacity. Risk of CUDA out-of-memory errors."
+
+  # The series did not exist on the healthy GPUs of either session
+  # (gpu-observability-series.txt on 2026-11-29; finding 2 of the 2026-12-23
+  # record, from final-state.txt), so "no series" has to mean "no alert" and
+  # there is no 0-valued series to test. A code has never been seen: that the
+  # series appears with the code as its value, and keeps it, is read from the
+  # exporter's description of the field.
+  - name: an XID code alerts after a minute and stays; no series is no alert
+    interval: 1m
+    input_series:
+      - series: 'DCGM_FI_DEV_XID_ERROR{hostname="node-a",gpu="0",namespace="mlops",pod="p",container="kserve-container"}'
+        values: '_x16 79x30'
+    alert_rule_test:
+      # No series to minute 15, code 79 from 16.
+      - {eval_time: 5m, alertname: GPUXidError, exp_alerts: []}
+      - {eval_time: 14m, alertname: GPUXidError, exp_alerts: []}
+      - {eval_time: 16m, alertname: GPUXidError, exp_alerts: []}
+      - eval_time: 17m
+        alertname: GPUXidError
+        exp_alerts: &xid
+          - exp_labels: {severity: warning, hostname: node-a, gpu: "0"}
+            exp_annotations:
+              summary: "GPU 0 on node-a reported XID 79"
+              description: "The NVIDIA driver logged an XID error. Look the code up in NVIDIA's XID table; hardware codes mean replacing the node. The gauge keeps the last code, so this stays firing until the exporter or the node restarts."
+      - {eval_time: 40m, alertname: GPUXidError, exp_alerts: *xid}
+
+  # Two replicas of one service are one alert with the queue summed. The
+  # series without inference_service is the second scrape of the same pod
+  # that the 2026-11-29 capture shows; the rule leaves it out, or the queue
+  # would be counted twice under an empty name.
+  - name: a queue that lasts five minutes alerts once per service, summed over its pods
+    interval: 1m
+    input_series:
+      - series: 'vllm:num_requests_waiting{job="scrapeConfig/monitoring/vllm-inference",engine="0",inference_service="llm-qwen-1p5b",model_name="qwen25-1.5b",namespace="mlops",node="node-a",pod="llm-qwen-1p5b-predictor-a"}'
+        values: '0x5 3x20'
+      - series: 'vllm:num_requests_waiting{job="scrapeConfig/monitoring/vllm-inference",engine="0",inference_service="llm-qwen-1p5b",model_name="qwen25-1.5b",namespace="mlops",node="node-b",pod="llm-qwen-1p5b-predictor-b"}'
+        values: '0x5 2x20'
+      - series: 'vllm:num_requests_waiting{engine="0",model_name="qwen25-1.5b"}'
+        values: '0x5 5x20'
+      - series: 'vllm:num_requests_waiting{job="scrapeConfig/monitoring/vllm-inference",engine="0",inference_service="llm-qwen-awq",model_name="qwen25-7b-awq",namespace="mlops",node="node-c",pod="llm-qwen-awq-predictor-c"}'
+        values: '0x25'
+    alert_rule_test:
+      - {eval_time: 10m, alertname: VLLMRequestsQueued, exp_alerts: []}
+      - eval_time: 11m
+        alertname: VLLMRequestsQueued
+        exp_alerts:
+          - exp_labels: {severity: info, inference_service: llm-qwen-1p5b}
+            exp_annotations:
+              summary: "llm-qwen-1p5b has had queued requests for 5 minutes"
+              description: "5 requests are waiting. Time to first token grows with the queue; add a replica or lower the load."
+
+  # A queue at the start of a burst that clears is not worth a message.
+  - name: a queue shorter than five minutes does not alert
+    interval: 1m
+    input_series:
+      - series: 'vllm:num_requests_waiting{inference_service="llm-qwen-1p5b",namespace="mlops",pod="a"}'
+        values: '0x5 16x3 0x20'
+    alert_rule_test:
+      - {eval_time: 8m, alertname: VLLMRequestsQueued, exp_alerts: []}
+      - {eval_time: 20m, alertname: VLLMRequestsQueued, exp_alerts: []}
+
+  - name: a KV cache above 95 % on any replica alerts after five minutes
+    interval: 1m
+    input_series:
+      - series: 'vllm:kv_cache_usage_perc{inference_service="llm-qwen-bf16",model_name="qwen25-7b",namespace="mlops",pod="a"}'
+        values: '0.5x5 0.97x20'
+      - series: 'vllm:kv_cache_usage_perc{inference_service="llm-qwen-bf16",model_name="qwen25-7b",namespace="mlops",pod="b"}'
+        values: '0.1x25'
+      - series: 'vllm:kv_cache_usage_perc{inference_service="llm-qwen-awq",model_name="qwen25-7b-awq",namespace="mlops",pod="c"}'
+        values: '0.95x25'
+    alert_rule_test:
+      - {eval_time: 10m, alertname: VLLMKVCacheSaturated, exp_alerts: []}
+      - eval_time: 11m
+        alertname: VLLMKVCacheSaturated
+        exp_alerts:
+          - exp_labels: {severity: warning, inference_service: llm-qwen-bf16}
+            exp_annotations:
+              summary: "llm-qwen-bf16 KV cache is above 95%"
+              description: "The KV cache is nearly full; vLLM preempts and recomputes requests when it runs out."
+
+  # increase() extrapolates to the edges of its window, so the count is not
+  # exact. On a counter that starts at 0 inside the window it is: five
+  # restarts alert and three do not. On a counter that already existed three
+  # restarts come out just over 3 and alert too (the third pod below). The
+  # threshold is "about three", not "more than three".
+  - name: five restarts in an hour alert; three do not on a new counter, and do on an old one
+    interval: 1m
+    input_series:
+      - series: 'kube_pod_container_status_restarts_total{namespace="mlops",pod="llm-qwen-bf16-predictor-a",container="kserve-container"}'
+        values: '0x10 1x5 2x5 3x5 4x5 5x60'
+      - series: 'kube_pod_container_status_restarts_total{namespace="mlops",pod="llm-qwen-awq-predictor-b",container="kserve-container"}'
+        values: '0x10 1x5 2x5 3x70'
+      - series: 'kube_pod_container_status_restarts_total{namespace="mlops",pod="llm-qwen-1p5b-predictor-c",container="kserve-container"}'
+        values: '2x10 3x5 4x5 5x70'
+      - series: 'kube_pod_container_status_restarts_total{namespace="monitoring",pod="other",container="c"}'
+        values: '0+1x90'
+    alert_rule_test:
+      - {eval_time: 24m, alertname: InferenceServiceRestarts, exp_alerts: []}
+      # The old counter's third restart, at minute 20, already counts as 3.05.
+      - eval_time: 30m
+        alertname: InferenceServiceRestarts
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: mlops, pod: llm-qwen-1p5b-predictor-c, container: kserve-container}
+            exp_annotations:
+              summary: "Multiple restarts for llm-qwen-1p5b-predictor-c"
+              description: "Pod llm-qwen-1p5b-predictor-c has restarted 3.05 times in the last hour"
+      - eval_time: 45m
+        alertname: InferenceServiceRestarts
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: mlops, pod: llm-qwen-1p5b-predictor-c, container: kserve-container}
+            exp_annotations:
+              summary: "Multiple restarts for llm-qwen-1p5b-predictor-c"
+              description: "Pod llm-qwen-1p5b-predictor-c has restarted 3.033333333333333 times in the last hour"
+          - exp_labels: {severity: warning, namespace: mlops, pod: llm-qwen-bf16-predictor-a, container: kserve-container}
+            exp_annotations:
+              summary: "Multiple restarts for llm-qwen-bf16-predictor-a"
+              description: "Pod llm-qwen-bf16-predictor-a has restarted 5 times in the last hour"
+
+  # A cold scale-out took 6 min 18 s on 2026-12-23, longer than the five
+  # minutes here, so by the arithmetic this alert fires for about a minute
+  # on each one and clears when the new replica is Ready. No capture of that
+  # session shows it firing. The alert was seen firing for this Deployment
+  # on 2026-12-08, while no GPU node came
+  # (docs/evidence/session-2026-12-08/networkpolicy-on-after.txt).
+  - name: a Deployment short of its replicas alerts after five minutes, a cold scale-out included
+    interval: 1m
+    input_series:
+      - series: 'kube_deployment_spec_replicas{job="kube-state-metrics",container="kube-state-metrics",namespace="mlops",deployment="llm-qwen-1p5b-predictor"}'
+        values: '1x10 2x30'
+      - series: 'kube_deployment_status_replicas_available{job="kube-state-metrics",container="kube-state-metrics",namespace="mlops",deployment="llm-qwen-1p5b-predictor"}'
+        values: '1x17 2x23'
+      - series: 'kube_deployment_spec_replicas{namespace="kserve",deployment="kserve-controller-manager"}'
+        values: '1x40'
+      - series: 'kube_deployment_status_replicas_available{namespace="kserve",deployment="kserve-controller-manager"}'
+        values: '0x40'
+    alert_rule_test:
+      - {eval_time: 15m, alertname: InferenceServiceNotReady, exp_alerts: []}
+      - eval_time: 16m
+        alertname: InferenceServiceNotReady
+        exp_alerts:
+          - exp_labels: {severity: warning, job: kube-state-metrics, container: kube-state-metrics, namespace: mlops, deployment: llm-qwen-1p5b-predictor}
+            exp_annotations:
+              summary: "Inference service llm-qwen-1p5b-predictor not fully available"
+              description: "llm-qwen-1p5b-predictor has had 1 replicas available, fewer than its spec asks for, for 5 minutes"
+      - {eval_time: 19m, alertname: InferenceServiceNotReady, exp_alerts: []}
