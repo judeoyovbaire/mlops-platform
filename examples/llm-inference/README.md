@@ -308,6 +308,12 @@ What happened on 2026-12-23, 512:256, one 1.5B replica per GPU node:
 | 3, two replicas | 48 | 2 | 4512 / 0 | 0.076 s | 0.169 s | 14.9 |
 | 4, across the scale-in | 16 | 2 then 1 | 3993 / 7 | 0.058 s | 0.222 s | 6.1 |
 
+![Requests in flight against the target, and replicas counted by the HPA and Ready, over the four runs](results/autoscaling-timeline.svg)
+
+The timeline is drawn from the session's captures
+(`scripts/benchmark/autoscaling_chart.py`); what the second replica cost is
+in [the findings](results/FINDINGS.md#4-what-the-second-replica-cost).
+
 - Scale-out: the decision came 8 seconds after the load started, the new
   node was Ready 48 seconds later, and the second replica served 6 min 18 s
   after the decision. Requests waited on the first replica until then: over

@@ -66,10 +66,11 @@ relax the test.
 Without the `SKIP` list, `terraform_docs` rewrites module READMEs; leave
 that out of the change.
 
-Two files are generated, and a unit test fails if they drift: edit
+Three files are generated, and a unit test fails if they drift: edit
 `scripts/dashboards/llm_serving_board.py`, not
 `infrastructure/kubernetes/dashboards/gpu-dashboard.yaml`, and
-`scripts/benchmark/results_chart.py`, not the chart in
+`scripts/benchmark/results_chart.py` and
+`scripts/benchmark/autoscaling_chart.py`, not the two charts in
 `examples/llm-inference/results/`.
 
 ## Layout
