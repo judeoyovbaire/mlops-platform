@@ -1,10 +1,13 @@
 # The benchmark harness as Jobs inside the cluster (JDH-400, JDH-376).
 #
-# Four runs against llm-qwen-1p5b for the autoscaling session, picked by
-# label, one at a time:
+# Four closed-loop runs against llm-qwen-1p5b for the autoscaling session,
+# and two open-loop sweeps for the benchmark, one per 7B model. Each is
+# picked by label; run one at a time:
 #
 #   kubectl apply -f bench-job.yaml -l mlops.io/bench-run=below-target
 #   kubectl logs -n mlops -f --timestamps job/llm-bench-below-target
+#
+# Never apply the file without -l: that starts all six at once.
 #
 # Why in the cluster: kubectl port-forward pins to one pod, so the second
 # replica would start and serve nothing. Through the ClusterIP every request
@@ -17,7 +20,8 @@
 # main to exercise it: a failed verification rejects the `kubectl apply`. The
 # tag is the commit that built the image; bump it when scripts/benchmark/
 # changes (tests/unit/test_bench_job.py checks the flags used here against
-# the harness, not the tag).
+# the harness in this tree and, where git history is at hand, against the
+# harness at the tagged commit).
 #
 # Results: the harness prints one JSON line per level as it goes. At the end
 # the container prints the markdown table and the run document, so they
@@ -35,10 +39,12 @@
 # same board's "GPU nodes, cost per hour" panel is the total for the running
 # GPU nodes at their own types' prices, so with one replica it is that
 # node's price). The report's gpu field defaults to g5.xlarge: add --gpu to
-# the commands below if the node is another size. All four ran on 2026-12-23
-# (docs/evidence/session-2026-12-23) with one g5.xlarge price for every run,
-# which understates the cost of runs 2 to 4: two nodes served, and the second
-# was a g5.2xlarge.
+# the commands below if the node is another size. The four autoscaling
+# runs ran on 2026-12-23 (docs/evidence/session-2026-12-23), from the image
+# at bd714ef, with one g5.xlarge price for every run, which understates the
+# cost of runs 2 to 4: two nodes served, and the second was a g5.2xlarge.
+# The two open-loop sweeps have not run on a cluster, and nothing has run
+# from the image at f7be71f.
 ---
 # Run 1: 16 clients, under the autoscaling target of 24 per replica. Stays at
 # one replica. About 5 minutes at the measured 5.7 requests per second.
@@ -76,7 +82,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: llm-bench
-          image: ghcr.io/judeoyovbaire/mlops-platform/llm-bench:bd714ef
+          image: ghcr.io/judeoyovbaire/mlops-platform/llm-bench:f7be71f
           command: ["sh", "-c"]
           args:
             - |
@@ -168,7 +174,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: llm-bench
-          image: ghcr.io/judeoyovbaire/mlops-platform/llm-bench:bd714ef
+          image: ghcr.io/judeoyovbaire/mlops-platform/llm-bench:f7be71f
           command: ["sh", "-c"]
           args:
             - |
@@ -257,7 +263,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: llm-bench
-          image: ghcr.io/judeoyovbaire/mlops-platform/llm-bench:bd714ef
+          image: ghcr.io/judeoyovbaire/mlops-platform/llm-bench:f7be71f
           command: ["sh", "-c"]
           args:
             - |
@@ -348,7 +354,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: llm-bench
-          image: ghcr.io/judeoyovbaire/mlops-platform/llm-bench:bd714ef
+          image: ghcr.io/judeoyovbaire/mlops-platform/llm-bench:f7be71f
           command: ["sh", "-c"]
           args:
             - |
@@ -374,6 +380,196 @@ spec:
               value: "16"
             - name: REQUESTS
               value: "4000"
+            - name: GPU_HOURLY_USD
+              value: "0.72"
+            - name: VLLM_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: vllm-api-key
+                  key: api-key
+          resources:
+            requests:
+              cpu: 500m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: out
+              mountPath: /out
+      volumes:
+        - name: out
+          emptyDir:
+            sizeLimit: 16Mi
+---
+# Open-loop sweep, BF16 7B (JDH-376): Poisson arrivals at eight rates, three
+# minutes of arrivals each, 512:256 only. About 25 to 30 minutes with the
+# waits for replies. The rates start under what this model did closed loop
+# on 2026-11-29 at 512:256 (results/bf16.json), 0.44 requests per second at
+# 4 clients, all inside the latency target, and go to well over the 1.49 it
+# did at 16 clients. 16 clients was the highest level run that day, not a
+# ceiling, and most of its requests missed the target on TTFT, which a
+# burst of simultaneous starts inflates (results/README.md); steady arrivals
+# may keep up past it. Where saturation is has not been measured: if the
+# last level still keeps up, delete the Job and run it again with higher
+# rates. Needs llm-qwen-bf16 Ready, at one replica, with nothing else
+# calling it. Not run yet.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: llm-bench-open-bf16
+  namespace: mlops
+  labels:
+    app.kubernetes.io/name: llm-bench
+    app.kubernetes.io/part-of: mlops-platform
+    mlops.io/bench-run: open-bf16
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 3600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: llm-bench
+        app.kubernetes.io/part-of: mlops-platform
+        # network-policies.yaml (allow-bench-egress) keys on this label.
+        mlops.io/role: llm-bench
+        mlops.io/bench-run: open-bf16
+    spec:
+      restartPolicy: Never
+      # sh is PID 1 and does not pass SIGTERM on: without this a deleted Job
+      # keeps its clients running for the default 30 seconds.
+      terminationGracePeriodSeconds: 5
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: llm-bench
+          image: ghcr.io/judeoyovbaire/mlops-platform/llm-bench:f7be71f
+          command: ["sh", "-c"]
+          args:
+            - |
+              python /app/llm_bench.py \
+                --base-url "$BASE_URL" --model "$MODEL" --shapes "$SHAPES" \
+                --arrival-rate "$ARRIVAL_RATES" --duration-s "$DURATION_S" \
+                --gpu-hourly-usd "$GPU_HOURLY_USD" --date "$(date -u +%F)" \
+                --output-json /out/run.json --output-md /out/run.md
+              rc=$?
+              echo "--- run.md ---"
+              cat /out/run.md 2>/dev/null || echo "(no report: no level finished)"
+              echo "--- run.json ---"
+              cat /out/run.json 2>/dev/null || echo "{}"
+              exit $rc
+          env:
+            - name: BASE_URL
+              value: http://llm-qwen-bf16-predictor.mlops.svc.cluster.local
+            - name: MODEL
+              value: qwen25-7b
+            - name: SHAPES
+              value: "512:256"
+            - name: ARRIVAL_RATES
+              value: "0.25,0.5,0.75,1,1.5,2,3,4"
+            - name: DURATION_S
+              value: "180"
+            - name: GPU_HOURLY_USD
+              value: "0.72"
+            - name: VLLM_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: vllm-api-key
+                  key: api-key
+          resources:
+            requests:
+              cpu: 500m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: out
+              mountPath: /out
+      volumes:
+        - name: out
+          emptyDir:
+            sizeLimit: 16Mi
+---
+# Open-loop sweep, AWQ 7B: the same as above against llm-qwen-awq. Closed
+# loop on 2026-11-29 at 512:256 (results/awq.json) it did 1.21 requests per
+# second at 4 clients, inside the target, and 3.23 at 16, mostly outside;
+# the rates go to 8. Not run yet.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: llm-bench-open-awq
+  namespace: mlops
+  labels:
+    app.kubernetes.io/name: llm-bench
+    app.kubernetes.io/part-of: mlops-platform
+    mlops.io/bench-run: open-awq
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 3600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: llm-bench
+        app.kubernetes.io/part-of: mlops-platform
+        # network-policies.yaml (allow-bench-egress) keys on this label.
+        mlops.io/role: llm-bench
+        mlops.io/bench-run: open-awq
+    spec:
+      restartPolicy: Never
+      # sh is PID 1 and does not pass SIGTERM on: without this a deleted Job
+      # keeps its clients running for the default 30 seconds.
+      terminationGracePeriodSeconds: 5
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: llm-bench
+          image: ghcr.io/judeoyovbaire/mlops-platform/llm-bench:f7be71f
+          command: ["sh", "-c"]
+          args:
+            - |
+              python /app/llm_bench.py \
+                --base-url "$BASE_URL" --model "$MODEL" --shapes "$SHAPES" \
+                --arrival-rate "$ARRIVAL_RATES" --duration-s "$DURATION_S" \
+                --gpu-hourly-usd "$GPU_HOURLY_USD" --date "$(date -u +%F)" \
+                --output-json /out/run.json --output-md /out/run.md
+              rc=$?
+              echo "--- run.md ---"
+              cat /out/run.md 2>/dev/null || echo "(no report: no level finished)"
+              echo "--- run.json ---"
+              cat /out/run.json 2>/dev/null || echo "{}"
+              exit $rc
+          env:
+            - name: BASE_URL
+              value: http://llm-qwen-awq-predictor.mlops.svc.cluster.local
+            - name: MODEL
+              value: qwen25-7b-awq
+            - name: SHAPES
+              value: "512:256"
+            - name: ARRIVAL_RATES
+              value: "0.5,1,1.5,2,3,4,6,8"
+            - name: DURATION_S
+              value: "180"
             - name: GPU_HOURLY_USD
               value: "0.72"
             - name: VLLM_API_KEY

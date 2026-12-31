@@ -158,6 +158,29 @@ replies. Reading the report:
 Pick rates around the closed-loop throughput: a level at concurrency N that
 gave R requests per second says where saturation is likely to be.
 
+`bench-job.yaml` has the sweep as a Job for each 7B model, from the signed
+image, so that neither the laptop nor a port-forward is in the path. Neither
+has run on a cluster:
+
+```bash
+# llm-qwen-bf16 Ready, one replica, nothing else calling it.
+kubectl apply -f bench-job.yaml -l mlops.io/bench-run=open-bf16
+kubectl logs -n mlops -f --timestamps job/llm-bench-open-bf16
+kubectl logs -n mlops job/llm-bench-open-bf16 \
+  | sed -n '/^--- run.json ---$/,$p' | tail -n +2 > results/bf16-open.json
+# The same for the AWQ model: open-awq, results/awq-open.json.
+```
+
+Each sends at eight rates for three minutes of arrivals, at 512:256 only,
+about 25 to 30 minutes in all. The rates start under what the model did
+inside the latency target on 2026-11-29 and end at more than twice what it
+did at 16 clients ([results/](results/README.md)): 0.25 to 4 requests per
+second for BF16, 0.5 to 8 for AWQ. 16 clients was the highest level run that
+day, not a ceiling, so where saturation is has not been measured. If the last
+level still keeps up, the sweep has not reached it: delete the Job, raise
+`ARRIVAL_RATES` and run it again. Set
+`GPU_HOURLY_USD` to the day's spot price first, as for the autoscaling runs.
+
 ### Cross-check one point against vLLM's own benchmark
 
 The harness is hand-written, so one point per session is checked against
@@ -230,7 +253,9 @@ to a pod or to the Service, pins to one pod: all the clients would stay on
 the first replica and the second would start and serve nothing. Through the
 ClusterIP the harness is balanced, because it opens a new connection for
 every request. `bench-job.yaml` runs the harness as a Job from the signed
-`llm-bench` image, four runs picked by label and run one at a time:
+`llm-bench` image, four runs picked by label and run one at a time (the
+file also holds two open-loop sweeps, under "Open loop" above, so never
+apply it without `-l`):
 
 ```bash
 # 1. 16 clients, under the target, about 5 minutes: stays at one replica.

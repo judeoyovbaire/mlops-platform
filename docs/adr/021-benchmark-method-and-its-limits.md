@@ -103,7 +103,8 @@ proposed here.
 - The harness as a Job inside the cluster for the sweep, which takes the
   laptop and the port-forward out of the path. The signed `llm-bench` image
   and `bench-job.yaml` already did this for the autoscaling runs on
-  2026-12-23.
+  2026-12-23. The file now has an open-loop sweep Job for each 7B model;
+  neither has run.
 - A price that follows the nodes that served.
 
 A comparison of output quality is on the roadmap in the top-level README. It
