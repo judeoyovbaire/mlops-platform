@@ -1,0 +1,68 @@
+2026-12-31T20:10:13.742747839Z shape 512:256: 445 filler words = 506 prompt tokens
+2026-12-31T20:10:16.086759754Z concurrency=48: 4512 requests...
+2026-12-31T20:15:17.670116321Z {"requests": 4512, "ok": 4512, "errors": 0, "ttft_p50_s": 0.073, "ttft_p95_s": 0.22, "tpot_p50_ms": 12.2, "tpot_p95_ms": 13.4, "latency_p50_s": 3.207, "latency_p95_s": 3.55, "per_request_tokens_per_s_median": 79.8, "aggregate_tokens_per_s": 3830.6, "aggregate_input_tokens_per_s": 7596.8, "requests_per_s": 14.963, "total_output_tokens": 1155072, "total_input_tokens": 2290757, "mean_input_tokens": 507.7, "mean_output_tokens": 256.0, "wall_clock_s": 301.5, "goodput_requests_per_s": 14.957, "slo_attainment": 1.0, "concurrency": 48, "prefix_cache_hit_rate": 0.0315, "input_len": 512, "output_len": 256, "cost_per_mtok_usd": 0.048, "cost_per_mtok_blended_usd": 0.016}
+2026-12-31T20:15:17.671775021Z done
+2026-12-31T20:15:17.700040305Z --- run.md ---
+2026-12-31T20:15:17.701619102Z # LLM benchmark: qwen25-1.5b
+2026-12-31T20:15:17.701634445Z
+2026-12-31T20:15:17.701638878Z - endpoint: `http://llm-qwen-1p5b-predictor.mlops.svc.cluster.local`
+2026-12-31T20:15:17.701642422Z - requests/level: at least 4512, in whole rounds
+2026-12-31T20:15:17.701645798Z - GPU: g5.xlarge (A10G 24GB) @ $0.6596/hr (spot), assumed busy all hour
+2026-12-31T20:15:17.701649477Z - date: 2026-12-31
+2026-12-31T20:15:17.701653015Z - prompts: synthetic with a random leading tag; output length forced with ignore_eos
+2026-12-31T20:15:17.701656313Z - client hop: GET /health round trip 6.9 ms (in every TTFT)
+2026-12-31T20:15:17.701659556Z - goodput target: TTFT <= 1000 ms and TPOT <= 100 ms
+2026-12-31T20:15:17.701662295Z
+2026-12-31T20:15:17.701665760Z | ISL | OSL | conc | ok/err | TTFT p50 | TTFT p95 | TPOT p50 | TPOT p95 | e2e p50 | e2e p95 | tok/s per-req | tok/s out | tok/s in | req/s | goodput req/s | cache hit | $/Mtok out | $/Mtok blended |
+2026-12-31T20:15:17.701669229Z |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+2026-12-31T20:15:17.701672801Z | 507.7 | 256 | 48 | 4512/0 | 0.073s | 0.22s | 12.2ms | 13.4ms | 3.207s | 3.55s | 79.8 | 3830.6 | 7596.8 | 14.963 | 14.957 | 3.1% | 0.048 | 0.016 |
+2026-12-31T20:15:17.701676245Z --- run.json ---
+2026-12-31T20:15:17.702858849Z {
+2026-12-31T20:15:17.703096994Z   "model": "qwen25-1.5b",
+2026-12-31T20:15:17.703138897Z   "base_url": "http://llm-qwen-1p5b-predictor.mlops.svc.cluster.local",
+2026-12-31T20:15:17.703145326Z   "max_tokens": 256,
+2026-12-31T20:15:17.703149358Z   "requests_per_level": 4512,
+2026-12-31T20:15:17.703153357Z   "gpu": "g5.xlarge (A10G 24GB)",
+2026-12-31T20:15:17.703156449Z   "gpu_hourly_usd": 0.6596,
+2026-12-31T20:15:17.703159509Z   "date": "2026-12-31",
+2026-12-31T20:15:17.703162556Z   "shapes": [
+2026-12-31T20:15:17.703165680Z     "512:256"
+2026-12-31T20:15:17.703168909Z   ],
+2026-12-31T20:15:17.703172425Z   "ignore_eos": true,
+2026-12-31T20:15:17.703175776Z   "slo": {
+2026-12-31T20:15:17.703178992Z     "ttft_ms": 1000.0,
+2026-12-31T20:15:17.703182187Z     "tpot_ms": 100.0
+2026-12-31T20:15:17.703185317Z   },
+2026-12-31T20:15:17.703188393Z   "context_len": 8192,
+2026-12-31T20:15:17.703191588Z   "health_rtt_ms": 6.9,
+2026-12-31T20:15:17.703194327Z   "levels": [
+2026-12-31T20:15:17.703294397Z     {
+2026-12-31T20:15:17.703301018Z       "requests": 4512,
+2026-12-31T20:15:17.703304624Z       "ok": 4512,
+2026-12-31T20:15:17.703307943Z       "errors": 0,
+2026-12-31T20:15:17.703311303Z       "ttft_p50_s": 0.073,
+2026-12-31T20:15:17.703314383Z       "ttft_p95_s": 0.22,
+2026-12-31T20:15:17.703317362Z       "tpot_p50_ms": 12.2,
+2026-12-31T20:15:17.703320645Z       "tpot_p95_ms": 13.4,
+2026-12-31T20:15:17.703323656Z       "latency_p50_s": 3.207,
+2026-12-31T20:15:17.703339040Z       "latency_p95_s": 3.55,
+2026-12-31T20:15:17.703343023Z       "per_request_tokens_per_s_median": 79.8,
+2026-12-31T20:15:17.703346124Z       "aggregate_tokens_per_s": 3830.6,
+2026-12-31T20:15:17.703349442Z       "aggregate_input_tokens_per_s": 7596.8,
+2026-12-31T20:15:17.703352686Z       "requests_per_s": 14.963,
+2026-12-31T20:15:17.703355729Z       "total_output_tokens": 1155072,
+2026-12-31T20:15:17.703358742Z       "total_input_tokens": 2290757,
+2026-12-31T20:15:17.703361564Z       "mean_input_tokens": 507.7,
+2026-12-31T20:15:17.703365239Z       "mean_output_tokens": 256.0,
+2026-12-31T20:15:17.703368402Z       "wall_clock_s": 301.5,
+2026-12-31T20:15:17.703371733Z       "goodput_requests_per_s": 14.957,
+2026-12-31T20:15:17.703374926Z       "slo_attainment": 1.0,
+2026-12-31T20:15:17.703377740Z       "concurrency": 48,
+2026-12-31T20:15:17.703380659Z       "prefix_cache_hit_rate": 0.0315,
+2026-12-31T20:15:17.703383770Z       "input_len": 512,
+2026-12-31T20:15:17.703386771Z       "output_len": 256,
+2026-12-31T20:15:17.703390019Z       "cost_per_mtok_usd": 0.048,
+2026-12-31T20:15:17.703393025Z       "cost_per_mtok_blended_usd": 0.016
+2026-12-31T20:15:17.703396590Z     }
+2026-12-31T20:15:17.703400183Z   ]
+2026-12-31T20:15:17.703403077Z }

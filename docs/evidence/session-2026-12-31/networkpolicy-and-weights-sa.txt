@@ -1,0 +1,73 @@
+2026-12-31T20:43:17Z
+# vllm-weights ServiceAccount (role ARN account id masked)
+apiVersion: v1
+automountServiceAccountToken: false
+kind: ServiceAccount
+metadata:
+  annotations:
+    eks.amazonaws.com/role-arn: arn:aws:iam::<account>:role/mlops-platform-dev-model-weights-dc48fa4632d38b6692dfe79c26
+  creationTimestamp: "2026-12-31T18:30:56Z"
+  labels:
+    app.kubernetes.io/part-of: mlops-platform
+  name: vllm-weights
+  namespace: mlops
+
+# NetworkPolicies
+NAMESPACE    NAME                                      POD-SELECTOR                                AGE
+argocd       allow-argocd-internal                     <none>                                      128m
+argocd       allow-argocd-repo-server                  app.kubernetes.io/name=argocd-repo-server   128m
+argocd       allow-argocd-server                       app.kubernetes.io/name=argocd-server        128m
+argocd       default-deny-ingress                      <none>                                      128m
+keda         allow-apiserver-egress                    <none>                                      128m
+keda         keda-admission-webhooks                   app=keda-admission-webhooks                 129m
+keda         keda-operator                             app=keda-operator                           129m
+keda         keda-operator-metrics-apiserver           app=keda-operator-metrics-apiserver         129m
+kserve       allow-kserve-controller                   control-plane=kserve-controller-manager     128m
+kserve       allow-kserve-internal                     <none>                                      128m
+mlops        allow-bench-egress                        mlops.io/role=llm-bench                     128m
+mlops        allow-inference-ingress                   serving.kserve.io/inferenceservice          128m
+mlops        allow-inference-internal                  serving.kserve.io/inferenceservice          128m
+mlops        allow-inference-metrics-from-monitoring   serving.kserve.io/inferenceservice          128m
+mlops        allow-weights-from-hub                    mlops.io/weights-source=hub                 128m
+mlops        allow-weights-from-s3                     mlops.io/weights-source=s3                  132m
+mlops        default-deny-egress                       <none>                                      128m
+mlops        default-deny-ingress                      <none>                                      128m
+monitoring   allow-alertmanager                        app.kubernetes.io/name=alertmanager         128m
+monitoring   allow-grafana-ingress                     app.kubernetes.io/name=grafana              128m
+monitoring   allow-monitoring-egress                   <none>                                      128m
+monitoring   allow-monitoring-internal                 <none>                                      128m
+monitoring   allow-prometheus-operator-webhook         app=kube-prometheus-stack-operator          128m
+monitoring   allow-prometheus-scrape                   app.kubernetes.io/name=prometheus           128m
+monitoring   default-deny-egress                       <none>                                      128m
+monitoring   default-deny-ingress                      <none>                                      128m
+
+# PolicyEndpoints (VPC CNI enforcement objects)
+NAMESPACE    NAME                                            AGE
+argocd       allow-argocd-internal-hrgnd                     128m
+argocd       allow-argocd-repo-server-prhbb                  128m
+argocd       allow-argocd-server-mpvdp                       128m
+argocd       default-deny-ingress-mj96l                      128m
+keda         allow-apiserver-egress-h8r98                    128m
+keda         keda-admission-webhooks-8lcd4                   129m
+keda         keda-operator-hm44g                             129m
+keda         keda-operator-metrics-apiserver-7v8j7           129m
+kserve       allow-kserve-controller-kmcdg                   128m
+kserve       allow-kserve-internal-z4wzl                     128m
+mlops        allow-bench-egress-29s7x                        128m
+mlops        allow-inference-ingress-4ccbp                   128m
+mlops        allow-inference-internal-j5xlh                  128m
+mlops        allow-inference-metrics-from-monitoring-2bhbm   128m
+mlops        allow-weights-from-hub-gcjgg                    128m
+mlops        allow-weights-from-s3-2ccgb                     132m
+mlops        default-deny-egress-xlx62                       128m
+mlops        default-deny-ingress-ft8wx                      128m
+monitoring   allow-alertmanager-dsqg6                        128m
+monitoring   allow-grafana-ingress-5vhzc                     128m
+monitoring   allow-monitoring-egress-qg7q7                   128m
+monitoring   allow-monitoring-internal-wl6kr                 128m
+monitoring   allow-prometheus-operator-webhook-qrlq8         128m
+monitoring   allow-prometheus-scrape-dmnqq                   128m
+monitoring   default-deny-egress-b2ktp                       128m
+monitoring   default-deny-ingress-cp87f                      128m
+
+aws-eks-nodeagent: ["--enable-ipv6=false","--enable-network-policy=true","--enable-cloudwatch-logs=false","--enable-policy-event-logs=false","--log-file=/var/log/aws-routed-eni/network-policy-agent.log","--metrics-bind-addr=:8162","--health-probe-bind-addr=:8163","--conntrack-cache-cleanup-period=300","--conntrack-cache-table-size=524288","--log-level=debug"]

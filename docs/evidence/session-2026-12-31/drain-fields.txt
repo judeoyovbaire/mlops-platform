@@ -1,0 +1,11 @@
+2026-12-31T18:38:43Z
+# llm-qwen-bf16-predictor
+grace: 75
+kserve-container preStop: {"sleep":{"seconds":45}} image: vllm/vllm-openai:v0.32.0
+route-allowlist preStop: {"sleep":{"seconds":45}} image: quay.io/nginx/nginx-unprivileged:1.31.7-alpine@sha256:bc2c6cf6c2ec2ca26ee495cb23e4599adc8a5d0b90abbd5621c4605abc59ddd5
+strategy: Recreate
+# llm-qwen-awq-predictor
+grace: 75
+kserve-container preStop: {"sleep":{"seconds":45}} image: vllm/vllm-openai:v0.32.0
+route-allowlist preStop: {"sleep":{"seconds":45}} image: quay.io/nginx/nginx-unprivileged:1.31.7-alpine@sha256:bc2c6cf6c2ec2ca26ee495cb23e4599adc8a5d0b90abbd5621c4605abc59ddd5
+strategy: Recreate

@@ -1,0 +1,82 @@
+# Teardown, 2026-12-31. Three parts: the script's first run (network loss on the laptop during terraform destroy), the script's second run (stopped before its preflight), and terraform destroy run directly for the rest. Phase and error lines only; account id masked.
+
+## teardown-first.raw
+start 2026-12-31T20:51:47Z
+[!] This will delete ALL resources including:
+[!] BEFORE destroying: cancel in-flight CI dispatches (deploy-infra).
+[!] A deploy racing the teardown recreates resources
+[!] mid-destroy - a July run recreated an InferenceService whose
+[!] orphaned finalizer wedged its namespace for the whole destroy.
+[i] Cluster: mlops-platform-dev
+[i] Region: eu-west-1
+Preflight
+[i] Terraform state: 209 entries
+[✓] Cluster API reachable
+Phase 1: Kubernetes Resource Cleanup
+[i] Detaching ArgoCD platform-baseline (no cascade)...
+[i] Removing Kyverno webhooks...
+[i] Removing Kyverno policies...
+[i] Removing Kyverno namespace...
+[i] Removing KEDA ScaledObjects...
+[i] Removing KServe InferenceServices...
+[i] Removing Karpenter resources...
+[i] Waiting for resources to terminate...
+[✓] Kubernetes cleanup complete
+Phase 2: Terraform Destroy
+[i] Running terraform destroy...
+│ Warning: Helm uninstall returned an information message
+│ Warning: Helm uninstall returned an information message
+│ Error: waiting for EKS Cluster (mlops-platform-dev) delete: operation error EKS: DescribeCluster, https response error StatusCode: 0, RequestID: , request send failed, Get "https://eks.eu-west-1.amazonaws.com/clusters/
+│ Error: failed to upload state: operation error S3: PutObject, https response error StatusCode: 0, RequestID: , HostID: , request send failed, Put "https://mlops-platform-tfstate-<account>.s3.eu-west-1.amazonaws.com/mlo
+│ Error: Failed to save state
+│ Error saving state: failed to upload state: operation error S3: PutObject,
+│ Error: Failed to persist state to backend
+│     terraform state push errored.tfstate
+│ Error: Error releasing the state lock
+│ Error message: unable to retrieve file from S3 bucket
+│ In this scenario, please call the "force-unlock" command to unlock the
+[!] Terraform destroy encountered errors
+[!] First terraform destroy failed, running additional cleanup...
+Phase 3: AWS Orphaned Resource Cleanup
+[i] Cleaning up Karpenter instance profiles...
+[i] Cleaning up CloudWatch log groups...
+[✓]   Deleted: /aws/eks/mlops-platform-dev/cluster
+[i]   Already gone: /aws/vpc-flow-logs/mlops-platform-dev
+[i] Checking for orphaned EC2 instances...
+[i]   No orphaned instances found
+[i] Checking for dangling network interfaces...
+[i] Checking for orphaned EBS volumes...
+[i]   Deleting volume: vol-038c5e14814fe6e6e
+[i]   Deleting volume: vol-090f086a9b0441340
+[i]   Deleting volume: vol-01d163fc11bf55460
+[i]   Deleting volume: vol-<account>efbac
+[i] Checking for soft-deleted Secrets Manager entries...
+[✓] AWS cleanup complete
+[i] Retrying terraform destroy...
+Phase 2: Terraform Destroy
+[i] Running terraform destroy...
+│ Error: Error acquiring the state lock
+│ Error message: operation error S3: PutObject, https response error
+│ Lock Info:
+│   ID:        e44f4efa-003f-9e65-122f-063280462c2e
+│   Who:       <this laptop>
+│   Created:   2026-12-31 20:53:37.512567 +0000 UTC
+[!] Terraform destroy encountered errors
+[✗] terraform destroy failed twice; resources left in state: 40
+[✗] Fix the error above and re-run this script. The final orphan sweep
+[✗] and verification are skipped (a sweep already ran before the retry).
+exit 1 end 2026-12-31T21:18:58Z
+
+## teardown.raw
+start 2026-12-31T21:20:14Z
+[!] This will delete ALL resources including:
+[!] BEFORE destroying: cancel in-flight CI dispatches (deploy-infra).
+[!] A deploy racing the teardown recreates resources
+[!] mid-destroy - a July run recreated an InferenceService whose
+[!] orphaned finalizer wedged its namespace for the whole destroy.
+exit 1 end 2026-12-31T21:20:30Z
+
+## tfdestroy.raw
+start 2026-12-31T21:21:50Z
+Destroy complete! Resources: 21 destroyed.
+exit 0 end 2026-12-31T21:25:36Z

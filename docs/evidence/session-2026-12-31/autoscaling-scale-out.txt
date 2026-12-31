@@ -1,0 +1,15 @@
+2026-12-31T20:01:44Z
+Events:
+  Type    Reason             Age    From                       Message
+  ----    ------             ----   ----                       -------
+  Normal  SuccessfulRescale  8m17s  horizontal-pod-autoscaler  New size: 2; reason: external metric s0-prometheus(&LabelSelector{MatchLabels:map[string]string{scaledobject.keda.sh/name: llm-qwen-1p5b,},MatchExpressions:[]LabelSelectorRequirement{},}) above target
+
+NAME                  TYPE        CAPACITY   ZONE         NODE                                       READY   AGE     IMAGEID                 ID
+gpu-workloads-2bfrn   g5.xlarge   spot       eu-west-1a   ip-10-0-1-152.eu-west-1.compute.internal   True    85m     ami-085db8943e6af146d   aws:///eu-west-1a/i-0156427ef09351
+gpu-workloads-fsr4j   g5.xlarge   spot       eu-west-1b   ip-10-0-2-80.eu-west-1.compute.internal    True    8m19s   ami-085db8943e6af146d   aws:///eu-west-1b/i-078972575647ee
+
+llm-qwen-1p5b-predictor-d958dc589-2npjf node=ip-10-0-1-152.eu-west-1.compute.internal created=2026-12-31T19:24:44Z Ready=True at 2026-12-31T19:27:03Z
+llm-qwen-1p5b-predictor-d958dc589-pj4kl node=ip-10-0-2-80.eu-west-1.compute.internal created=2026-12-31T19:53:34Z Ready=True at 2026-12-31T20:01:30Z
+N                                          CREATED                TYPE        ZONE
+ip-10-0-1-152.eu-west-1.compute.internal   2026-12-31T18:37:18Z   g5.xlarge   eu-west-1a
+ip-10-0-2-80.eu-west-1.compute.internal    2026-12-31T19:54:00Z   g5.xlarge   eu-west-1b

@@ -1,0 +1,19 @@
+2026-12-31T18:37:45Z
+NAME                  TYPE        CAPACITY   ZONE         NODE                                       READY   AGE   IMAGEID                 ID                                      NODEPOOL        NODECLASS   DRIFTED
+gpu-workloads-2bfrn   g5.xlarge   spot       eu-west-1a   ip-10-0-1-152.eu-west-1.compute.internal   True    59s   ami-085db8943e6af146d   aws:///eu-west-1a/i-0156427ef09351336   gpu-workloads   gpu
+gpu-workloads-cxwdv   g5.xlarge   spot       eu-west-1a   ip-10-0-1-18.eu-west-1.compute.internal    True    59s   ami-085db8943e6af146d   aws:///eu-west-1a/i-059c2486c97b7e510   gpu-workloads   gpu
+
+NAME                                       STATUS   ROLES    AGE   VERSION               INSTANCE-TYPE   CAPACITY-TYPE   ZONE
+ip-10-0-1-152.eu-west-1.compute.internal   Ready    <none>   35s   v1.37.3-eks-609cc31   g5.xlarge       spot            eu-west-1a
+ip-10-0-1-18.eu-west-1.compute.internal    Ready    <none>   36s   v1.37.3-eks-609cc31   g5.xlarge       spot            eu-west-1a
+
+spot price history, g5.xlarge, Linux/UNIX, latest per zone:
+g5.2xlarge	eu-west-1a	0.887900	2026-12-31T13:00:00+00:00
+g5.2xlarge	eu-west-1b	0.835800	2026-12-31T15:00:00+00:00
+g5.2xlarge	eu-west-1c	0.693500	2026-12-31T17:00:00+00:00
+g5.4xlarge	eu-west-1a	0.918500	2026-12-31T15:00:00+00:00
+g5.4xlarge	eu-west-1b	0.963400	2026-12-31T17:00:00+00:00
+g5.4xlarge	eu-west-1c	1.004900	2026-12-31T12:00:00+00:00
+g5.xlarge	eu-west-1a	0.659600	2026-12-31T13:00:00+00:00
+g5.xlarge	eu-west-1b	0.626800	2026-12-31T18:00:00+00:00
+g5.xlarge	eu-west-1c	0.607900	2026-12-31T10:00:00+00:00

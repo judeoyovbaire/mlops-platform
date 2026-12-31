@@ -1,0 +1,18 @@
+2026-12-31T21:26:01Z
+instances (pending/running/stopping/stopped)               0
+NAT gateways                                               0
+elastic IPs                                                0
+load balancers (v2)                                        0
+load balancers (classic)                                   0
+EBS volumes                                                0
+network interfaces                                         0
+EKS clusters                                               0
+non-default VPCs                                           0
+Secrets Manager secrets                                    0
+EKS log groups                                             0
+VPC flow log groups                                        0
+Karpenter instance profiles                                0
+SSM parameters /mlops-platform-dev                         0
+S3 buckets                                                 mlops-platform-tfstate-<account>
+dev state entries                                          0
+KMS keys listed, any state                                 10

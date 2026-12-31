@@ -1,0 +1,19 @@
+2026-12-31T19:24:42Z
+configmap/vllm-route-allowlist unchanged
+inferenceservice.serving.kserve.io/llm-qwen-1p5b created
+2026-12-31T19:24:44Z
+inferenceservice.serving.kserve.io "llm-qwen-awq" deleted from mlops namespace
+19:24:46 llm-qwen-1p5b-predicto 0/2 Pending | llm-qwen-awq-predictor 2/2 Terminating | llm-qwen-bf16-predicto 2/2 Running |
+19:24:57 llm-qwen-1p5b-predicto 0/2 Pending | llm-qwen-awq-predictor 2/2 Terminating | llm-qwen-bf16-predicto 2/2 Running |
+19:25:09 llm-qwen-1p5b-predicto 0/2 Pending | llm-qwen-awq-predictor 2/2 Terminating | llm-qwen-bf16-predicto 2/2 Running |
+19:25:23 llm-qwen-1p5b-predicto 0/2 Pending | llm-qwen-awq-predictor 2/2 Terminating | llm-qwen-bf16-predicto 2/2 Running |
+19:25:34 llm-qwen-1p5b-predicto 1/2 Running | llm-qwen-bf16-predicto 2/2 Running |
+19:25:49 llm-qwen-1p5b-predicto 1/2 Running | llm-qwen-bf16-predicto 2/2 Running |
+19:26:00 llm-qwen-1p5b-predicto 1/2 Running | llm-qwen-bf16-predicto 2/2 Running |
+19:26:12 llm-qwen-1p5b-predicto 1/2 Running | llm-qwen-bf16-predicto 2/2 Running |
+19:26:23 llm-qwen-1p5b-predicto 1/2 Running | llm-qwen-bf16-predicto 2/2 Running |
+19:26:35 llm-qwen-1p5b-predicto 1/2 Running | llm-qwen-bf16-predicto 2/2 Running |
+19:26:52 llm-qwen-1p5b-predicto 1/2 Running | llm-qwen-bf16-predicto 2/2 Running |
+19:27:05 llm-qwen-1p5b-predicto 2/2 Running | llm-qwen-bf16-predicto 2/2 Running |
+gpu-workloads-2bfrn g5.xlarge eu-west-1a True 50m
+gpu-workloads-cxwdv g5.xlarge eu-west-1a True 50m

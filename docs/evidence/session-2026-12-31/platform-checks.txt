@@ -1,0 +1,45 @@
+2026-12-31T18:38:06Z
+# dcgm-exporter
+NAME            DESIRED   CURRENT   READY   UP-TO-DATE   AVAILABLE   NODE SELECTOR   AGE
+dcgm-exporter   2         2         2       2            2           node-type=gpu   4m18s
+NAME                  READY   STATUS    RESTARTS   AGE   IP           NODE                                       NOMINATED NODE   READINESS GATES
+dcgm-exporter-dtdsr   1/1     Running   0          40s   10.0.1.193   ip-10-0-1-152.eu-west-1.compute.internal   <none>           <none>
+dcgm-exporter-wgrxf   1/1     Running   0          40s   10.0.1.64    ip-10-0-1-18.eu-west-1.compute.internal    <none>           <none>
+    Image:       nvcr.io/nvidia/k8s/dcgm-exporter:4.10.0
+    Liveness:             http-get http://:health/healthz delay=0s timeout=1s period=5s successThreshold=1 failureThreshold=3
+    Readiness:            http-get http://:health/readyz delay=0s timeout=1s period=10s successThreshold=1 failureThreshold=3
+    Startup:              http-get http://:health/healthz delay=0s timeout=1s period=5s successThreshold=1 failureThreshold=60
+time=2026-12-31T18:37:36.062Z level=INFO msg="Starting dcgm-exporter" Version=4.10.0
+time=2026-12-31T18:37:36.693Z level=INFO msg="HTTP health listener bound" address=[::]:9401
+
+# keda
+NAME                                              READY   STATUS    RESTARTS        AGE
+keda-admission-webhooks-655f77855f-2xv4m          1/1     Running   0               4m31s
+keda-operator-5fbfd9cd7f-s6fmk                    1/1     Running   1 (4m23s ago)   4m31s
+keda-operator-metrics-apiserver-85ffbc578-9mb57   1/1     Running   1 (4m17s ago)   4m31s
+NAME                              SERVICE                                AVAILABLE   AGE
+v1beta1.external.metrics.k8s.io   keda/keda-operator-metrics-apiserver   True        4m34s
+
+# verify-image-signatures
+Warning: kyverno.io/v1 ClusterPolicy is deprecated and will be removed in a future release; migrate to ValidatingPolicy, MutatingPolicy, GeneratingPolicy or ImageValidatingPolicy (policies.kyverno.io), see https://kyverno.io/docs/guides/migration-to-cel/
+NAME                      ADMISSION   BACKGROUND   READY   AGE     MESSAGE
+verify-image-signatures   true        true         True    3m15s   Ready
+
+# helm releases
+NAME NAMESPACE APP VERSION VERSION
+alloy monitoring alloy-1.17.0 v1.23.0 deployed
+argocd argocd argo-cd-10.20.14 v3.6.7 deployed
+cert-manager cert-manager cert-manager-v1.22.0 v1.22.0 deployed
+dcgm-exporter monitoring dcgm-exporter-4.10.0 4.10.0 deployed
+external-secrets external-secrets external-secrets-2.15.0 v2.15.0 deployed
+karpenter karpenter karpenter-1.15.1 1.15.1 deployed
+keda keda keda-2.21.2 2.21.2 deployed
+kserve kserve kserve-crd-v0.21.0 v0.21.0 deployed
+kserve-controller kserve kserve-resources-v0.21.0 v0.21.0 deployed
+kyverno kyverno kyverno-3.9.2 v1.19.2 deployed
+loki monitoring loki-6.55.0 3.6.7 deployed
+nvidia-device-plugin kube-system nvidia-device-plugin-0.20.2 0.20.2 deployed
+opencost opencost opencost-2.5.37 1.122.0 deployed
+otel-collector monitoring opentelemetry-collector-0.185.0 0.167.0 deployed
+prometheus monitoring kube-prometheus-stack-92.22.0 v0.94.2 deployed
+tempo monitoring tempo-2.4.0 2.10.8 deployed

@@ -1,0 +1,19 @@
+# Deploy run 53014781586, both attempts, from the GitHub API on 2026-12-31T22:56:35Z.
+
+## attempt 1
+event=workflow_dispatch head_sha=3873ba4 branch=main created=2026-12-31T18:12:24Z run_started=2026-12-31T18:12:24Z updated=2026-12-31T18:28:30Z conclusion=failure
+Terraform Plan (AWS): success 2026-12-31T18:14:08Z -> 2026-12-31T18:14:53Z
+    Terraform Init: success 2026-12-31T18:14:35Z -> 2026-12-31T18:14:41Z
+Deploy Infrastructure (AWS): failure 2026-12-31T18:15:00Z -> 2026-12-31T18:28:29Z
+    Terraform Init: success 2026-12-31T18:15:41Z -> 2026-12-31T18:15:45Z
+    Terraform Apply - Stage 1 (EKS Infrastructure): success 2026-12-31T18:15:48Z -> 2026-12-31T18:28:00Z
+    Terraform Apply - Stage 2 (Kubernetes Resources): failure 2026-12-31T18:28:00Z -> 2026-12-31T18:28:26Z
+
+## attempt 2
+event=workflow_dispatch head_sha=3873ba4 branch=main created=2026-12-31T18:29:14Z run_started=2026-12-31T18:29:13Z updated=2026-12-31T18:35:31Z conclusion=success
+Deploy Infrastructure (AWS): success 2026-12-31T18:29:18Z -> 2026-12-31T18:35:30Z
+    Terraform Init: success 2026-12-31T18:30:04Z -> 2026-12-31T18:30:10Z
+    Terraform Apply - Stage 1 (EKS Infrastructure): success 2026-12-31T18:30:14Z -> 2026-12-31T18:30:29Z
+    Terraform Apply - Stage 2 (Kubernetes Resources): success 2026-12-31T18:30:29Z -> 2026-12-31T18:35:23Z
+Terraform Plan (AWS): success 2026-12-31T18:14:08Z -> 2026-12-31T18:14:53Z
+    Terraform Init: success 2026-12-31T18:14:35Z -> 2026-12-31T18:14:41Z

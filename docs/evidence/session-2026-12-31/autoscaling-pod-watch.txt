@@ -1,0 +1,12 @@
+2026-12-31T20:02:17.3NZ llm-qwen-1p5b-predictor-d958dc589-2npjf   2/2   Running   0     37m
+2026-12-31T20:02:17.3NZ llm-qwen-1p5b-predictor-d958dc589-pj4kl   2/2   Running   0     8m42s
+2026-12-31T20:20:23.3NZ llm-qwen-1p5b-predictor-d958dc589-pj4kl   2/2   Terminating   0     26m
+2026-12-31T20:20:23.3NZ llm-qwen-1p5b-predictor-d958dc589-pj4kl   2/2   Terminating   0     26m
+2026-12-31T20:21:09.3NZ llm-qwen-1p5b-predictor-d958dc589-pj4kl   0/2   Completed     0     27m
+2026-12-31T20:21:10.3NZ llm-qwen-1p5b-predictor-d958dc589-pj4kl   0/2   Completed     0     27m
+2026-12-31T20:21:10.3NZ llm-qwen-1p5b-predictor-d958dc589-pj4kl   0/2   Completed     0     27m
+2026-12-31T20:27:56.3NZ llm-qwen-1p5b-predictor-d958dc589-2npjf   2/2   Terminating   0     63m
+2026-12-31T20:27:57.3NZ llm-qwen-1p5b-predictor-d958dc589-2npjf   2/2   Terminating   0     63m
+2026-12-31T20:28:42.3NZ llm-qwen-1p5b-predictor-d958dc589-2npjf   0/2   Completed     0     63m
+2026-12-31T20:28:43.3NZ llm-qwen-1p5b-predictor-d958dc589-2npjf   0/2   Completed     0     63m
+2026-12-31T20:28:43.3NZ llm-qwen-1p5b-predictor-d958dc589-2npjf   0/2   Completed     0     63m

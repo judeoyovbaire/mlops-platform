@@ -1,0 +1,6 @@
+Spot placement score, 2 of [g5.xlarge g5.2xlarge g5.4xlarge], eu-west-1, 2026-12-31T18:09:41Z
+  region: 9 (1 = unlikely, 10 = very likely)
+  euw1-az1	1
+  euw1-az2	9
+  euw1-az3	8
+At or above the threshold of 5.
