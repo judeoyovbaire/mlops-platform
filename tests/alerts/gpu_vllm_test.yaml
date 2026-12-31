@@ -200,30 +200,46 @@ tests:
               summary: "Multiple restarts for llm-qwen-bf16-predictor-a"
               description: "Pod llm-qwen-bf16-predictor-a has restarted 5 times in the last hour"
 
-  # A cold scale-out took 6 min 18 s on 2026-12-23, longer than the five
-  # minutes here, so by the arithmetic this alert fires for about a minute
-  # on each one and clears when the new replica is Ready. No capture of that
-  # session shows it firing. The alert was seen firing for this Deployment
-  # on 2026-12-08, while no GPU node came
-  # (docs/evidence/session-2026-12-08/networkpolicy-on-after.txt).
-  - name: a Deployment short of its replicas alerts after five minutes, a cold scale-out included
+  # The two slowest starts on record must not alert: the second 1.5B replica
+  # took 6 min 18 s from the decision on 2026-12-23, and a 7B model 11 min
+  # 05 s from the node's launch on 2026-11-29. A replica that never comes
+  # does, after 15 minutes. The alert was seen firing on 2026-12-08 and
+  # 2026-12-22, when it still waited five minutes and no GPU node came
+  # (docs/evidence/session-2026-12-08/networkpolicy-on-after.txt,
+  # session-2026-12-22/prometheus-targets.txt); it has not run on a cluster
+  # with the 15.
+  - name: a replica that is starting does not alert; one that never comes does after 15 minutes
     interval: 1m
     input_series:
+      # Scale-out at minute 11, second replica available 7 minutes later.
       - series: 'kube_deployment_spec_replicas{job="kube-state-metrics",container="kube-state-metrics",namespace="mlops",deployment="llm-qwen-1p5b-predictor"}'
-        values: '1x10 2x30'
+        values: '1x10 2x40'
       - series: 'kube_deployment_status_replicas_available{job="kube-state-metrics",container="kube-state-metrics",namespace="mlops",deployment="llm-qwen-1p5b-predictor"}'
-        values: '1x17 2x23'
+        values: '1x17 2x33'
+      # A cold start of 12 minutes.
+      - series: 'kube_deployment_spec_replicas{job="kube-state-metrics",container="kube-state-metrics",namespace="mlops",deployment="llm-qwen-bf16-predictor"}'
+        values: '1x50'
+      - series: 'kube_deployment_status_replicas_available{job="kube-state-metrics",container="kube-state-metrics",namespace="mlops",deployment="llm-qwen-bf16-predictor"}'
+        values: '0x11 1x39'
+      # No GPU node: never available.
+      - series: 'kube_deployment_spec_replicas{job="kube-state-metrics",container="kube-state-metrics",namespace="mlops",deployment="llm-qwen-awq-predictor"}'
+        values: '1x50'
+      - series: 'kube_deployment_status_replicas_available{job="kube-state-metrics",container="kube-state-metrics",namespace="mlops",deployment="llm-qwen-awq-predictor"}'
+        values: '0x50'
+      # Another namespace is not this alert's business.
       - series: 'kube_deployment_spec_replicas{namespace="kserve",deployment="kserve-controller-manager"}'
-        values: '1x40'
+        values: '1x50'
       - series: 'kube_deployment_status_replicas_available{namespace="kserve",deployment="kserve-controller-manager"}'
-        values: '0x40'
+        values: '0x50'
     alert_rule_test:
-      - {eval_time: 15m, alertname: InferenceServiceNotReady, exp_alerts: []}
-      - eval_time: 16m
+      - {eval_time: 12m, alertname: InferenceServiceNotReady, exp_alerts: []}
+      - {eval_time: 14m, alertname: InferenceServiceNotReady, exp_alerts: []}
+      - eval_time: 15m
         alertname: InferenceServiceNotReady
-        exp_alerts:
-          - exp_labels: {severity: warning, job: kube-state-metrics, container: kube-state-metrics, namespace: mlops, deployment: llm-qwen-1p5b-predictor}
+        exp_alerts: &stuck
+          - exp_labels: {severity: warning, job: kube-state-metrics, container: kube-state-metrics, namespace: mlops, deployment: llm-qwen-awq-predictor}
             exp_annotations:
-              summary: "Inference service llm-qwen-1p5b-predictor not fully available"
-              description: "llm-qwen-1p5b-predictor has had 1 replicas available, fewer than its spec asks for, for 5 minutes"
-      - {eval_time: 19m, alertname: InferenceServiceNotReady, exp_alerts: []}
+              summary: "Inference service llm-qwen-awq-predictor not fully available"
+              description: "llm-qwen-awq-predictor has had 0 replicas available, fewer than its spec asks for, for 15 minutes"
+      - {eval_time: 18m, alertname: InferenceServiceNotReady, exp_alerts: *stuck}
+      - {eval_time: 40m, alertname: InferenceServiceNotReady, exp_alerts: *stuck}

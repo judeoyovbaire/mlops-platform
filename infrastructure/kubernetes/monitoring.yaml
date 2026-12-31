@@ -192,16 +192,24 @@ spec:
             summary: "{{ $labels.inference_service }} KV cache is above 95%"
             description: "The KV cache is nearly full; vLLM preempts and recomputes requests when it runs out."
 
-        # Inference service not ready
+        # Inference service not ready. A replica that is starting is short
+        # of its spec too, and a start is slow here: the second 1.5B replica
+        # served 6 min 18 s after the scale-out decision on 2026-12-23, and
+        # a 7B model 11 min 05 s after its node's launch on 2026-11-29. 15
+        # minutes is past the slowest start recorded from node launch. It is
+        # not past everything: a wait for a GPU node comes on top (13
+        # minutes that day), and the startup probe allows a container 15
+        # minutes after its image pull. So this can still fire on a replica
+        # that is slow or waiting for capacity, which is worth knowing.
         - alert: InferenceServiceNotReady
           expr: |
             kube_deployment_status_replicas_available{namespace="mlops"} < kube_deployment_spec_replicas{namespace="mlops"}
-          for: 5m
+          for: 15m
           labels:
             severity: warning
           annotations:
             summary: "Inference service {{ $labels.deployment }} not fully available"
-            description: "{{ $labels.deployment }} has had {{ $value }} replicas available, fewer than its spec asks for, for 5 minutes"
+            description: "{{ $labels.deployment }} has had {{ $value }} replicas available, fewer than its spec asks for, for 15 minutes"
 
         # TLSCertificateExpiringSoon was removed (JDH-417): the platform
         # issues no Certificate and nothing scrapes cert-manager, so it could
