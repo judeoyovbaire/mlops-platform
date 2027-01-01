@@ -337,6 +337,29 @@ jobs:
           pip install --quiet pyyaml
           ./scripts/test-policies.sh
 
+      # Not hermetic (ghcr.io and Sigstore), so it is its own step, and it
+      # runs only on a pull request that touches what it checks: the
+      # signature policy against the images the manifests pin. A change to
+      # the policy, or a pin moved to an image the cluster would refuse,
+      # fails here and not in a session. Other runs, a deploy dispatch among
+      # them, do not depend on those services.
+      - name: Pinned images pass the signature policy
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --quiet --no-tags --depth=1 origin "${BASE_REF}"
+          changed=$(git diff --name-only FETCH_HEAD HEAD -- \
+            infrastructure/kubernetes/governance/image-signature-policy.yaml \
+            scripts/test-image-admission.sh \
+            examples infrastructure/kubernetes \
+            .github/workflows/ci-cd.yaml .github/workflows/build-sign-publish.yaml)
+          if [ -z "${changed}" ]; then
+            echo "Nothing this check covers has changed."
+            exit 0
+          fi
+          ./scripts/test-image-admission.sh
+
   validate-helm:
     name: Validate Helm
     runs-on: ubuntu-latest

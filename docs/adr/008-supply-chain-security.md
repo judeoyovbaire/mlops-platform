@@ -92,3 +92,39 @@ admission policy also trusted any GitHub repository named `mlops-platform`.
 Corrected in JDH-404: the Kyverno keyless attestor is pinned to
 `https://github.com/judeoyovbaire/mlops-platform/.github/workflows/build-sign-publish.yaml@refs/heads/main` and `ghcr.io/judeoyovbaire/mlops-platform/*`; the build job verifies that same identity by
 digest and attaches a GitHub artifact attestation (SLSA v1 Build L2).
+
+## Amendment (2027-01-01)
+
+From 2026-12-07 (#229, the cosign installer's new major) to this change, the
+build signed images the cluster would not admit. cosign 3 stores the
+signature as a Sigstore bundle attached to the image and writes no `.sig`
+tag; the policy looked only for the tag. The build's `cosign verify` step
+passed throughout, and the gap was found when a session's Job was refused on
+2026-12-31 ([record](../evidence/session-2026-12-31/README.md), finding 1).
+
+Two changes. The policy entry is `type: SigstoreBundle`, so it accepts any
+Sigstore bundle attached to the image's digest and signed by the pinned
+workflow identity: today the cosign signature, the build provenance or the
+SBOM attestation. The two older images tried have only the provenance
+bundle. And the verifier that decides is now the one that is tested: the
+build runs the policy with the Kyverno CLI against the digest it has just
+signed, before it attests provenance (first shown by the first build after
+this change), and a pull request that touches the policy or the manifests
+runs it against the images they pin (`scripts/test-image-admission.sh`, with
+a copy of the policy that trusts another workflow as the case that must
+fail). Tried on Kyverno 1.19.2 in a local cluster
+([record](../evidence/kind-2027-01-01/README.md)); not yet on EKS.
+
+What the bundle path does differently in Kyverno 1.19.2, read from its
+source (`pkg/image/verifiers/cpol/cosign/sigstore.go`) and not tested one by
+one: the issuer and subject are matched exactly and the bundle is bound to
+the image digest, as before; a transparency-log entry is required; the trust
+root comes from Sigstore's TUF repository, so the `rekor.url` in the policy
+is not used; the certificate's signed certificate timestamp is not checked,
+which the old path did by default; an image with only a `.sig` tag and no
+bundle is refused; and a digest with more than 50 attached artifacts is
+refused.
+
+Still true and still a limit: signing, provenance and the policy all rest on
+one workflow identity. Kyverno's `ClusterPolicy` is deprecated in favour of
+`ImageValidatingPolicy`; that migration is JDH-414 and is not part of this.

@@ -1,0 +1,39 @@
+# kind v0.33.0, Kubernetes v1.37.0, reg.kyverno.io/kyverno/kyverno:v1.19.2, chart kyverno-3.9.2
+# Each case: the verify-image-signatures policy applied with useCache off, then server-side dry-run Pods in namespace mlops.
+
+## case 1-before (the policy on main at a095935) 2027-01-01T21:08:06Z
+clusterpolicy.kyverno.io/verify-image-signatures configured
+llm-bench:bd714ef -> DENIED verify-image-signatures:   verify-cosign-signature: 'failed to verify image ghcr.io/judeoyovbaire/mlops-platform/llm-bench:bd714ef: .attestors[0].entries[0].keyless: Get "https://ghcr.io/v2/": dial tcp: lookup ghcr.io: i/o timeout'
+llm-bench:f7be71f -> DENIED verify-image-signatures:   verify-cosign-signature: 'failed to verify image ghcr.io/judeoyovbaire/mlops-platform/llm-bench:f7be71f: .attestors[0].entries[0].keyless: no signatures found'
+llm-bench:d60bff8 -> DENIED verify-image-signatures:   verify-cosign-signature: 'failed to verify image ghcr.io/judeoyovbaire/mlops-platform/llm-bench:d60bff8: .attestors[0].entries[0].keyless: no signatures found'
+weights-fetch:730ba66 -> ghcr.io/judeoyovbaire/mlops-platform/weights-fetch:730ba66@sha256:abf290efb78c960f1a67f3df3ace4baee5a03c02993c0ac0366d0a2fb42e11a3
+weights-fetch:d60bff8 -> DENIED verify-image-signatures:   verify-cosign-signature: 'failed to verify image ghcr.io/judeoyovbaire/mlops-platform/weights-fetch:d60bff8: .attestors[0].entries[0].keyless: no signatures found'
+
+## case 2-after (the policy in this change) 2027-01-01T21:08:35Z
+clusterpolicy.kyverno.io/verify-image-signatures configured
+llm-bench:bd714ef -> ghcr.io/judeoyovbaire/mlops-platform/llm-bench:bd714ef@sha256:eb45c3f91212dbc804e0d102d745576c09891847295f67feca70bc88bf3f0951
+llm-bench:f7be71f -> ghcr.io/judeoyovbaire/mlops-platform/llm-bench:f7be71f@sha256:4d95113ab51fa3863daf512921861e6943f77e8979f837a3816b33691f7c446b
+llm-bench:d60bff8 -> ghcr.io/judeoyovbaire/mlops-platform/llm-bench:d60bff8@sha256:8d1cd0c0425ddeec21b9c782939d3a604c30e1baaa55d5627f836cbdc83ca1ae
+weights-fetch:730ba66 -> ghcr.io/judeoyovbaire/mlops-platform/weights-fetch:730ba66@sha256:abf290efb78c960f1a67f3df3ace4baee5a03c02993c0ac0366d0a2fb42e11a3
+weights-fetch:d60bff8 -> ghcr.io/judeoyovbaire/mlops-platform/weights-fetch:d60bff8@sha256:c5119927f388e3cff6735c6bd303421ddcbe59d490c1abea491b27948949b004
+
+## case 3-other-workflow (this change, trusting ci-cd.yaml instead) 2027-01-01T21:09:31Z
+clusterpolicy.kyverno.io/verify-image-signatures configured
+llm-bench:bd714ef -> DENIED verify-image-signatures:   verify-cosign-signature: 'failed to verify image ghcr.io/judeoyovbaire/mlops-platform/llm-bench:bd714ef: .attestors[0].entries[0].keyless: sigstore bundle verification failed: no matching signatures found'
+llm-bench:f7be71f -> DENIED verify-image-signatures:   verify-cosign-signature: 'failed to verify image ghcr.io/judeoyovbaire/mlops-platform/llm-bench:f7be71f: .attestors[0].entries[0].keyless: sigstore bundle verification failed: no matching signatures found'
+llm-bench:d60bff8 -> DENIED verify-image-signatures:   verify-cosign-signature: 'failed to verify image ghcr.io/judeoyovbaire/mlops-platform/llm-bench:d60bff8: .attestors[0].entries[0].keyless: sigstore bundle verification failed: no matching signatures found'
+weights-fetch:730ba66 -> DENIED verify-image-signatures:   verify-cosign-signature: 'failed to verify image ghcr.io/judeoyovbaire/mlops-platform/weights-fetch:730ba66: .attestors[0].entries[0].keyless: sigstore bundle verification failed: no matching signatures found'
+weights-fetch:d60bff8 -> DENIED verify-image-signatures:   verify-cosign-signature: 'failed to verify image ghcr.io/judeoyovbaire/mlops-platform/weights-fetch:d60bff8: .attestors[0].entries[0].keyless: sigstore bundle verification failed: no matching signatures found'
+
+## case 4-other-issuer (this change, trusting another OIDC issuer) 2027-01-01T21:10:08Z
+clusterpolicy.kyverno.io/verify-image-signatures configured
+llm-bench:bd714ef -> DENIED verify-image-signatures:   verify-cosign-signature: 'failed to verify image ghcr.io/judeoyovbaire/mlops-platform/llm-bench:bd714ef: .attestors[0].entries[0].keyless: sigstore bundle verification failed: no matching signatures found'
+llm-bench:f7be71f -> DENIED verify-image-signatures:   verify-cosign-signature: 'failed to verify image ghcr.io/judeoyovbaire/mlops-platform/llm-bench:f7be71f: .attestors[0].entries[0].keyless: sigstore bundle verification failed: no matching signatures found'
+llm-bench:d60bff8 -> DENIED verify-image-signatures:   verify-cosign-signature: 'failed to verify image ghcr.io/judeoyovbaire/mlops-platform/llm-bench:d60bff8: .attestors[0].entries[0].keyless: sigstore bundle verification failed: no matching signatures found'
+weights-fetch:730ba66 -> DENIED verify-image-signatures:   verify-cosign-signature: 'failed to verify image ghcr.io/judeoyovbaire/mlops-platform/weights-fetch:730ba66: .attestors[0].entries[0].keyless: sigstore bundle verification failed: no matching signatures found'
+weights-fetch:d60bff8 -> DENIED verify-image-signatures:   verify-cosign-signature: 'failed to verify image ghcr.io/judeoyovbaire/mlops-platform/weights-fetch:d60bff8: .attestors[0].entries[0].keyless: sigstore bundle verification failed: no matching signatures found'
+
+## case 1-before again, for the one line above that ended in a DNS timeout 2027-01-01T21:10:58Z
+clusterpolicy.kyverno.io/verify-image-signatures configured
+llm-bench:bd714ef -> ghcr.io/judeoyovbaire/mlops-platform/llm-bench:bd714ef@sha256:eb45c3f91212dbc804e0d102d745576c09891847295f67feca70bc88bf3f0951
+llm-bench:f7be71f -> DENIED verify-image-signatures:   verify-cosign-signature: 'failed to verify image ghcr.io/judeoyovbaire/mlops-platform/llm-bench:f7be71f: .attestors[0].entries[0].keyless: no signatures found'

@@ -1,0 +1,40 @@
+# What is attached to each image in ghcr.io, read anonymously on 2027-01-01T21:26:46Z
+# For each tag: its digest, whether the old sha256-<digest>.sig tag exists, and the artifacts in the
+# sha256-<digest> referrers index with their type and predicate.
+
+## llm-bench:bd714ef
+digest sha256:eb45c3f91212dbc804e0d102d745576c09891847295f67feca70bc88bf3f0951
+.sig tag: present
+  application/vnd.dev.sigstore.bundle.v0.3+json  predicate=https://slsa.dev/provenance/v1  created=2026-11-29T08:12:49.719Z
+
+## llm-bench:f7be71f
+digest sha256:4d95113ab51fa3863daf512921861e6943f77e8979f837a3816b33691f7c446b
+.sig tag: absent (HTTP 404)
+  application/vnd.dev.sigstore.bundle.v0.3+json  predicate=https://sigstore.dev/cosign/sign/v1  created=2026-12-28T20:50:32Z
+  application/vnd.dev.sigstore.bundle.v0.3+json  predicate=https://sigstore.dev/cosign/sign/v1  created=2026-12-28T20:50:36Z
+  application/vnd.dev.sigstore.bundle.v0.3+json  predicate=https://slsa.dev/provenance/v1  created=2026-12-28T20:50:49.419Z
+  application/vnd.dev.sigstore.bundle.v0.3+json  predicate=https://sigstore.dev/cosign/sign/v1  created=2026-12-28T20:50:40Z
+  application/vnd.dev.sigstore.bundle.v0.3+json  predicate=https://spdx.dev/Document  created=2026-12-28T20:51:02Z
+
+## llm-bench:d60bff8
+digest sha256:8d1cd0c0425ddeec21b9c782939d3a604c30e1baaa55d5627f836cbdc83ca1ae
+.sig tag: absent (HTTP 404)
+  application/vnd.dev.sigstore.bundle.v0.3+json  predicate=https://sigstore.dev/cosign/sign/v1  created=2026-12-31T22:59:52Z
+  application/vnd.dev.sigstore.bundle.v0.3+json  predicate=https://spdx.dev/Document  created=2026-12-31T23:00:19Z
+  application/vnd.dev.sigstore.bundle.v0.3+json  predicate=https://slsa.dev/provenance/v1  created=2026-12-31T23:00:04.358Z
+  application/vnd.dev.sigstore.bundle.v0.3+json  predicate=https://sigstore.dev/cosign/sign/v1  created=2026-12-31T22:59:48Z
+  application/vnd.dev.sigstore.bundle.v0.3+json  predicate=https://sigstore.dev/cosign/sign/v1  created=2026-12-31T22:59:55Z
+
+## weights-fetch:730ba66
+digest sha256:abf290efb78c960f1a67f3df3ace4baee5a03c02993c0ac0366d0a2fb42e11a3
+.sig tag: present
+  application/vnd.dev.sigstore.bundle.v0.3+json  predicate=https://slsa.dev/provenance/v1  created=2026-11-29T12:21:29.000Z
+
+## weights-fetch:d60bff8
+digest sha256:c5119927f388e3cff6735c6bd303421ddcbe59d490c1abea491b27948949b004
+.sig tag: absent (HTTP 404)
+  application/vnd.dev.sigstore.bundle.v0.3+json  predicate=https://sigstore.dev/cosign/sign/v1  created=2026-12-31T22:59:55Z
+  application/vnd.dev.sigstore.bundle.v0.3+json  predicate=https://sigstore.dev/cosign/sign/v1  created=2026-12-31T23:00:06Z
+  application/vnd.dev.sigstore.bundle.v0.3+json  predicate=https://sigstore.dev/cosign/sign/v1  created=2026-12-31T22:59:59Z
+  application/vnd.dev.sigstore.bundle.v0.3+json  predicate=https://slsa.dev/provenance/v1  created=2026-12-31T23:00:15.948Z
+  application/vnd.dev.sigstore.bundle.v0.3+json  predicate=https://spdx.dev/Document  created=2026-12-31T23:00:27Z

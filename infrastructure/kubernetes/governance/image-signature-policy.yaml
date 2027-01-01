@@ -41,6 +41,24 @@ spec:
         # tests/unit/test_supply_chain_policy.py keeps these pinned.
         - imageReferences:
             - "ghcr.io/judeoyovbaire/mlops-platform/*"
+          # cosign 3 stores a signature as a Sigstore bundle attached to the
+          # image as an OCI referrer, and no longer writes the
+          # sha256-<digest>.sig tag. Without this line Kyverno looks only for
+          # that tag: on 2026-12-31 the cluster refused llm-bench:f7be71f
+          # ("no signatures found", docs/evidence/session-2026-12-31,
+          # finding 1), and a local cluster refuses all three images tried
+          # that were built since (docs/evidence/kind-2027-01-01). With it,
+          # an image is admitted when any Sigstore bundle attached to its
+          # digest is signed by the identity below: today the cosign
+          # signature, the build provenance or the SBOM attestation, all
+          # made by the same workflow. The two older images tried have the
+          # provenance bundle. A .sig tag alone is no longer read, and the
+          # rekor url below is not used on this path (the trust root comes
+          # from Sigstore's TUF repository; a transparency-log entry is
+          # still required). Tried on Kyverno 1.19.2 in a local cluster,
+          # not yet on EKS. scripts/test-image-admission.sh runs this
+          # policy against real images in CI.
+          type: SigstoreBundle
           attestors:
             - entries:
                 - keyless:
