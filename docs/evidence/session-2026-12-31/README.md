@@ -304,3 +304,10 @@ the figure and the usage-type breakdown here, as `cost-by-usage-type.txt`.
 GPU time, from each launch to the deletion of its NodeClaim, which is later
 than the instance's end: 1 h 16 min, 1 h 58 min and 34 min, 3 h 48 min in
 all, so 2.51 USD at most at 0.6596 USD per hour.
+
+## Correction, 2027-01-01
+
+Item 4 says output tokens per second are lower "at every AWQ point, by 4 to
+21 %". The range is 2 to 21 %: one point, 2048:256 at 16 clients, is 2.2 %
+lower (363.2 against 355.3), and the next smallest drop is 6.8 %. Nothing
+else in this record was changed.

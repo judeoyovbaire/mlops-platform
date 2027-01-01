@@ -44,7 +44,7 @@ session produced, loaded into Grafana by hand and rendered through a public view
 
 With 15 minutes, read in this order: the
 [one-page findings](examples/llm-inference/results/FINDINGS.md), the
-[record of the 2026-12-23 session](docs/evidence/session-2026-12-23/README.md),
+[record of the 2026-12-31 session](docs/evidence/session-2026-12-31/README.md),
 and the list of [what has run on a cluster and what has not](docs/architecture.md)
 at the top of the architecture document.
 
@@ -59,6 +59,13 @@ at the top of the architecture document.
   from a verified copy in S3 with the Hub unreachable.
 - **Signed images, 2026-12-23** (same notes): both signed images were
   verified at admission.
+- **Benchmark again and the scale-in drain, 2026-12-31**
+  ([session notes](docs/evidence/session-2026-12-31/README.md)): both 7B
+  models under a steady arrival rate up to where they stop keeping up, and
+  the run across the scale-in without a failed request. In that session the
+  cluster also refused the harness image: the policy could not read the
+  signature format the build has used since #229. The policy was changed
+  the next day and tried in a local cluster only.
 
 Each session has a directory under [`docs/evidence/`](docs/evidence/) with its
 captures and a README that says what they show.
@@ -110,8 +117,8 @@ Known gaps, tracked openly:
 
 - NetworkPolicies are written but not enforced by default: the VPC CNI network
   policy agent is behind a flag (`enable_network_policy`). The platform has
-  run with it on twice, on 2026-12-08 and, with GPU pods serving, on
-  2026-12-23; the default is still off.
+  run with it on three times, on 2026-12-08 and, with GPU pods serving, on
+  2026-12-23 and 2026-12-31; the default is still off.
 - The three benchmark services still download their weights from the Hugging
   Face Hub at pod start, pinned to a commit. The verified copy in S3 (staging
   script, a `weights-fetch` image that checks every file against a manifest
@@ -129,7 +136,12 @@ Known gaps, tracked openly:
   give the figure at what both nodes cost.
 - 7 of 4,000 requests failed in the run across the scale-in on 2026-12-23,
   most likely streams open on the removed pod. The predictors now wait 45 s
-  before stopping; that has not run on a cluster.
+  before stopping, and on 2026-12-31 the same run finished 4,000 of 4,000.
+  One run each way.
+- The open-loop figures of 2026-12-31 were taken from a laptop through a
+  port-forward with a round trip of about half a second, and three levels
+  for the bf16 model are spoiled by stalls on that path. The same sweeps
+  from inside the cluster have not run.
 - The `GPUXidError` alert has never been seen to fire: its series only exists
   after a GPU error.
 
@@ -170,13 +182,16 @@ docs/                      ADRs, retro, evidence, runbooks
 1. Done 2026-11-29: GPU observability (DCGM on the Karpenter pool, vLLM metrics
    scraped, one Grafana board) and the benchmark results in the table above.
    Evidence: [`docs/evidence/session-2026-11-29/`](docs/evidence/session-2026-11-29/).
-2. Next on the benchmark: output quality of AWQ against bf16, and an open-loop
-   (steady arrival rate) run next to the burst numbers.
+2. Done 2026-12-31: an open-loop (steady arrival rate) run next to the burst
+   numbers, from a laptop. Evidence:
+   [`docs/evidence/session-2026-12-31/`](docs/evidence/session-2026-12-31/).
+   Next on the benchmark: the same sweeps from inside the cluster, and
+   output quality of AWQ against bf16.
 3. Done 2026-12-23: autoscaling on inference load (requests in flight per
    replica), with the scale-out, the scale-in and the failure path on record.
    Evidence: [`docs/evidence/session-2026-12-23/`](docs/evidence/session-2026-12-23/).
-   Open: the requests that failed at scale-in (a wait before the pod stops
-   is in the manifests and has not been measured).
+   The requests that failed at scale-in did not fail on 2026-12-31, with a
+   wait before the pod stops. Open: the cold scale-out, 6 to 8 minutes.
 4. Done 2026-12-23: weight supply chain. The 1.5B model was served from a
    copy in S3 that is hashed and pinned, with egress to the Hub blocked by
    NetworkPolicy (same evidence). Open: enforcement on by default, and the

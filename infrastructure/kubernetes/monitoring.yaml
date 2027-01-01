@@ -194,8 +194,9 @@ spec:
 
         # Inference service not ready. A replica that is starting is short
         # of its spec too, and a start is slow here: the second 1.5B replica
-        # served 6 min 18 s after the scale-out decision on 2026-12-23, and
-        # a 7B model 11 min 05 s after its node's launch on 2026-11-29. 15
+        # served 6 min 18 s after the scale-out decision on 2026-12-23 and
+        # was Ready 8 min 03 s after it on 2026-12-31, and a 7B model took
+        # 11 min 05 s from its node's launch on 2026-11-29. 15
         # minutes is past the slowest start recorded from node launch. It is
         # not past everything: a wait for a GPU node comes on top (13
         # minutes that day), and the startup probe allows a container 15

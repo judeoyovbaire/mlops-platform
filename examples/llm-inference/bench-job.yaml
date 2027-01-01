@@ -44,8 +44,11 @@
 # runs ran on 2026-12-23 (docs/evidence/session-2026-12-23), from the image
 # at bd714ef, with one g5.xlarge price for every run, which understates the
 # cost of runs 2 to 4: two nodes served, and the second was a g5.2xlarge.
-# The two open-loop sweeps have not run on a cluster, and nothing has run
-# from the image at f7be71f.
+# They ran again on 2026-12-31 (docs/evidence/session-2026-12-31), still
+# from bd714ef: admission refused the image at f7be71f, which the signature
+# policy of that day could not verify. The policy has been changed since.
+# The two open-loop sweeps have not run as Jobs; the same sweeps ran from a
+# laptop that day (results/2026-12-31/).
 ---
 # Run 1: 16 clients, under the autoscaling target of 24 per replica. Stays at
 # one replica. About 5 minutes at the measured 5.7 requests per second.
@@ -229,7 +232,8 @@ spec:
             sizeLimit: 16Mi
 ---
 # Run 3: the same 48 clients once both replicas are Ready. About 5 minutes
-# if two replicas manage around 15 requests per second (not measured).
+# at the 14.9 and 15.0 requests per second two replicas did on 2026-12-23
+# and 2026-12-31.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -416,10 +420,11 @@ spec:
 # did at 16 clients. 16 clients was the highest level run that day, not a
 # ceiling, and most of its requests missed the target on TTFT, which a
 # burst of simultaneous starts inflates (results/README.md); steady arrivals
-# may keep up past it. Where saturation is has not been measured: if the
+# may keep up past it. From a laptop on 2026-12-31 these rates went past
+# saturation (about 2.3 replies per second; results/2026-12-31/). If a
 # last level still keeps up, delete the Job and run it again with higher
 # rates. Needs llm-qwen-bf16 Ready, at one replica, with nothing else
-# calling it. Not run yet.
+# calling it. Not run as a Job yet.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -510,7 +515,8 @@ spec:
 # Open-loop sweep, AWQ 7B: the same as above against llm-qwen-awq. Closed
 # loop on 2026-11-29 at 512:256 (results/awq.json) it did 1.21 requests per
 # second at 4 clients, inside the target, and 3.23 at 16, mostly outside;
-# the rates go to 8. Not run yet.
+# the rates go to 8. From a laptop on 2026-12-31 it replied at about 4.3
+# per second. Not run as a Job yet.
 apiVersion: batch/v1
 kind: Job
 metadata:
