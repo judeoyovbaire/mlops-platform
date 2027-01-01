@@ -11,6 +11,7 @@ built as a signed image), the dashboard generator, and operational checks.
 | `destroy-aws.sh` | Tear down AWS infrastructure |
 | `check-gpu-capacity.sh` | Spot placement score for the GPU pool; non-zero exit when a GPU session should not be dispatched |
 | `test-policies.sh` | Run the Kyverno policy tests in `tests/policies/` |
+| `test-image-admission.sh` | Run the signature policy against real images with the Kyverno CLI: the ones the manifests pin, or the ones given. Needs the network |
 | `validate-manifests.sh` | kubeconform over the manifests ArgoCD syncs; caches schemas and retries a failed schema download. CI and the pre-commit hook both call it |
 | `release/release_notes.py` | The changes since the previous tag, grouped by commit type; the release workflow runs it |
 | `benchmark/llm_bench.py` | LLM serving benchmark against an OpenAI-compatible endpoint |

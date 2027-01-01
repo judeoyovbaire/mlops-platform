@@ -40,6 +40,7 @@ patch release in `.github/workflows/ci-cd.yaml`).
 uv sync                                   # dev dependencies
 uv run pytest tests/unit                  # unit tests, a few seconds, no network
 uv run scripts/test-policies.sh           # Kyverno policy tests (needs the kyverno CLI)
+scripts/test-image-admission.sh           # the signature policy against the pinned images (kyverno CLI, network)
 uv run scripts/test-alert-rules.sh        # alert rule tests (promtool, or docker or podman)
 uv run ruff check scripts/ tests/
 uv run ruff format --check scripts/ tests/
@@ -86,7 +87,7 @@ Three files are generated, and a unit test fails if they drift: edit
 | `examples/llm-inference` | The vLLM InferenceServices, autoscaling, benchmark Jobs, and the results |
 | `scripts` | Benchmark harness, weight staging and verification, capacity check, deploy and teardown |
 | `tests/unit`, `tests/policies`, `tests/alerts` | pytest, Kyverno CLI tests, promtool tests |
-| `docs/evidence` | One directory per session: what was captured, and a README that says what it shows. Two loose files are from the July 2026 rollback demonstration |
+| `docs/evidence` | One directory per session: what was captured, and a README that says what it shows. `kind-2027-01-01` is a local check, not a session. Two loose files are from the July 2026 rollback demonstration |
 
 ## Rules for changes
 

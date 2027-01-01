@@ -109,6 +109,30 @@ jobs:
             --certificate-oidc-issuer="https://token.actions.githubusercontent.com" \
             ${{ env.REGISTRY }}/${{ github.repository }}/${{ matrix.image_name }}@${DIGEST} > /dev/null
 
+      # cosign verifying its own signature says nothing about the cluster:
+      # Kyverno is a different verifier: from #229 until the policy was
+      # changed on 2027-01-01 it refused what the step above accepted
+      # (docs/evidence/session-2026-12-31, finding 1). This runs the policy
+      # the cluster enforces, with the cluster's Kyverno version, against
+      # the digest just signed. The attestation steps follow it, so on a
+      # first run the cosign signature alone has to be enough. If it fails,
+      # the image is already pushed and signed but gets no provenance or
+      # SBOM attestation; a rerun builds a new digest.
+      - name: Install Kyverno CLI
+        uses: kyverno/action-install-cli@fcee92fca5c883169ef9927acf543e0b5fc58289 # v0.2.0
+        with:
+          # The same pin as the policy tests in ci-cd.yaml; a unit test keeps
+          # the two equal.
+          # renovate: datasource=github-releases depName=kyverno/kyverno
+          release: v1.19.2
+
+      - name: Check the cluster's policy admits the image
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          ./scripts/test-image-admission.sh \
+            "${{ env.REGISTRY }}/${{ github.repository }}/${{ matrix.image_name }}@${DIGEST}"
+
       # GitHub artifact attestation (SLSA v1 provenance, Build L2) on the real
       # digest. Replaces the hand-written predicate in the deleted
       # slsa-provenance.yaml, which release.yaml invoked with sha256:latest.

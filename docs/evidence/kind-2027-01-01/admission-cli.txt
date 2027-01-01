@@ -1,0 +1,39 @@
+# scripts/test-image-admission.sh with the Kyverno CLI Version: 1.19.2, on a laptop, /bin/bash 3.2.57(1)-release.
+
+## the policy in this change, the images the manifests pin 2027-01-01T21:31:01Z
+admitted ghcr.io/judeoyovbaire/mlops-platform/llm-bench:f7be71f (and refused under another signer)
+admitted ghcr.io/judeoyovbaire/mlops-platform/weights-fetch:730ba66@sha256:abf290efb78c960f1a67f3df3ace4baee5a03c02993c0ac0366d0a2fb42e11a3 (and refused under another signer)
+exit 0
+
+## the policy in this change: the newest build of each image by digest, and the harness image of 2026-12-23 2027-01-01T21:31:49Z
+admitted ghcr.io/judeoyovbaire/mlops-platform/llm-bench@sha256:8d1cd0c0425ddeec21b9c782939d3a604c30e1baaa55d5627f836cbdc83ca1ae (and refused under another signer)
+admitted ghcr.io/judeoyovbaire/mlops-platform/weights-fetch@sha256:c5119927f388e3cff6735c6bd303421ddcbe59d490c1abea491b27948949b004 (and refused under another signer)
+admitted ghcr.io/judeoyovbaire/mlops-platform/llm-bench:bd714ef (and refused under another signer)
+exit 0
+
+## the policy on main at a095935 (POLICY=<workdir>/policy-main.yaml, ATTEMPTS=1), the images the manifests pin 2027-01-01T21:33:46Z
+REFUSED  ghcr.io/judeoyovbaire/mlops-platform/llm-bench:f7be71f
+    Warning: <workdir>/policy-main.yaml: kyverno.io/v1 ClusterPolicy is deprecated and will be removed in a future release; migrate to ValidatingPolicy, MutatingPolicy, GeneratingPolicy or ImageValidatingPolicy (policies.kyverno.io), see https://kyverno.io/docs/guides/migration-to-cel/
+    Warning: <workdir>/policy-main.yaml: kyverno.io/v1 ClusterPolicy is deprecated and will be removed in a future release; migrate to ValidatingPolicy, MutatingPolicy, GeneratingPolicy or ImageValidatingPolicy (policies.kyverno.io), see https://kyverno.io/docs/guides/migration-to-cel/
+
+    Applying 6 policy rule(s) to 1 resource(s)...
+    policy verify-image-signatures -> resource mlops/Pod/admission-probe-1 failed:
+    1 - verify-cosign-signature failed to verify image ghcr.io/judeoyovbaire/mlops-platform/llm-bench:f7be71f: .attestors[0].entries[0].keyless: no signatures found
+    policy verify-image-signatures -> resource mlops/Pod/admission-probe-1 failed:
+    1 - verify-cosign-signature unverified image ghcr.io/judeoyovbaire/mlops-platform/llm-bench@sha256:4d95113ab51fa3863daf512921861e6943f77e8979f837a3816b33691f7c446b: failed to verify image ghcr.io/judeoyovbaire/mlops-platform/llm-bench@sha256:4d95113ab51fa3863daf512921861e6943f77e8979f837a3816b33691f7c446b: .attestors[0].entries[0].keyless: no signatures found
+
+    pass: 1, fail: 2, warn: 0, error: 0, skip: 0
+admitted ghcr.io/judeoyovbaire/mlops-platform/weights-fetch:730ba66@sha256:abf290efb78c960f1a67f3df3ace4baee5a03c02993c0ac0366d0a2fb42e11a3 (and refused under another signer)
+exit 1
+
+## the policy in this change with no route to the registry (HTTPS_PROXY to a closed port, ATTEMPTS=1) 2027-01-01T21:34:13Z
+REFUSED  ghcr.io/judeoyovbaire/mlops-platform/llm-bench:f7be71f
+    Warning: /Users/judeoyovbaire/Developer/develop/mlops-platform/infrastructure/kubernetes/governance/image-signature-policy.yaml: kyverno.io/v1 ClusterPolicy is deprecated and will be removed in a future release; migrate to ValidatingPolicy, MutatingPolicy, GeneratingPolicy or ImageValidatingPolicy (policies.kyverno.io), see https://kyverno.io/docs/guides/migration-to-cel/
+    Warning: /Users/judeoyovbaire/Developer/develop/mlops-platform/infrastructure/kubernetes/governance/image-signature-policy.yaml: kyverno.io/v1 ClusterPolicy is deprecated and will be removed in a future release; migrate to ValidatingPolicy, MutatingPolicy, GeneratingPolicy or ImageValidatingPolicy (policies.kyverno.io), see https://kyverno.io/docs/guides/migration-to-cel/
+
+    Applying 6 policy rule(s) to 1 resource(s)...
+    policy verify-image-signatures -> resource mlops/Pod/admission-probe-1 failed:
+    1 - verify-cosign-signature missing digest for ghcr.io/judeoyovbaire/mlops-platform/llm-bench:f7be71f
+
+    pass: 1, fail: 1, warn: 0, error: 2, skip: 0
+exit 1
