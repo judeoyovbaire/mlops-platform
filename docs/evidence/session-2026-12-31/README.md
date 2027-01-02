@@ -311,3 +311,58 @@ Item 4 says output tokens per second are lower "at every AWQ point, by 4 to
 21 %". The range is 2 to 21 %: one point, 2048:256 at 16 clients, is 2.2 %
 lower (363.2 against 355.3), and the next smallest drop is 6.8 %. Nothing
 else in this record was changed.
+
+## Addition, 2027-01-02: cost
+
+The Cost section above says "not known yet". Cost Explorer for 2026-12-31
+(unblended, read on 2027-01-02, final): **6.85 USD**
+(`cost-by-usage-type.txt`).
+
+| Line | USD | Usage |
+|---|---|---|
+| NAT gateway, data processed | 2.75 | 57.3 GB |
+| GPU nodes (spot g5.xlarge) | 2.32 | 3.55 h |
+| t3.large (general nodes) | 0.74 | 8.1 h |
+| Regional data transfer (between zones) | 0.34 | 33.8 GB |
+| EKS control plane | 0.28 | 2.79 h |
+| NAT gateway, hours | 0.19 | 4 h |
+| VPC endpoint, hours | 0.10 | 9 h |
+| EBS gp3 | 0.09 | |
+| KMS | 0.02 | |
+| Public IPv4 | 0.01 | |
+
+Lines under a cent are left out, so the rows come to 6.84 USD. The GPU line
+is inside the 2.51 USD upper bound above, at 0.655 USD per hour billed.
+
+The GPUs were 34 % of the day and NAT gateway data 40 %. It is the largest
+line in each GPU session that has a breakdown: 3.28 USD on 2026-11-29 and
+2.44 USD on 2026-12-23 (those sessions' records).
+
+When the data came in is now measured, which the 2026-11-29 record asked
+for; what it was is read from the timing, and no capture lists what was
+fetched. `nat-gateway-bytes.txt` is the NAT gateway's byte count from
+CloudWatch in 5-minute steps: 61.40 GB came in (57.18 GiB; the bill, which
+counts in GiB, has 57.26) and 0.14 GB went out. All but 0.02 GB of what
+came in is in four stretches:
+
+| UTC | In | What was starting (from the timeline above) |
+|---|---|---|
+| 18:30 to 18:35 | 3.24 GB | the end of the deploy, before any GPU node |
+| 18:35 to 18:50 | 42.06 GB | two new GPU nodes and the two 7B predictors, from 18:36:55; the first two minutes are still the deploy |
+| 19:25 to 19:30 | 3.20 GB | the 1.5B predictor on a node that already had the image |
+| 19:50 to 20:05 | 12.88 GB | the scale-out: a third node and a second 1.5B replica |
+
+What follows is inference from those times. The third stretch is very
+probably the 1.5B weights from the Hub: the pod was created at 19:24:44 on
+the node that had run the AWQ predictor, with the same vLLM image, and the
+model staged on 2026-12-23 was 3.10 GB. Taking that from the fourth stretch
+leaves 9.68 GB, 9.01 GiB, for what the third node pulled before it could
+serve, most of it the vLLM image. At the billed 0.048 USD per GiB that is
+about 0.43 USD in NAT gateway charges for that node, two thirds of an hour
+of the GPU itself. If the first two nodes pulled the same, about 22.7 GB of
+the second stretch is left for the two 7B models and the deploy's last two
+minutes; no capture gives the models' sizes. Neither a registry cache
+inside the VPC nor the S3 weights path was used in this session. Whether
+they would keep this traffic off the NAT gateway has not been run.
+
+Nothing else in this record was changed.
