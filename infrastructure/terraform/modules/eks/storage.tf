@@ -190,3 +190,39 @@ resource "aws_s3_bucket_lifecycle_configuration" "model_weights" {
     }
   }
 }
+
+# ECR repository for a session copy of the vLLM image (ADR-023)
+#
+# Off by default, and not yet run. Every new GPU node pulls the vLLM image
+# from Docker Hub through the NAT gateway, which bills each GiB. ECR keeps
+# image layers in S3, so a pull from a repository in this region should bring
+# them through the S3 gateway endpoint (endpoints.tf) instead: that follows
+# from the route table and is not measured. The Karpenter node
+# role can already read ECR (karpenter.tf).
+#
+# The repository lives and dies with the cluster, like the buckets above: the
+# deploy copies the image into it, by digest, at the start of a session.
+# Nothing fills it yet; the copy step is a separate change. No lifecycle
+# policy: it exists for hours. Tags are immutable, so what a tag names cannot
+# be replaced during the session.
+resource "aws_ecr_repository" "vllm" {
+  #checkov:skip=CKV_AWS_136:A byte-for-byte copy of a public image, deleted the same day; a customer key adds a grant and a failure mode and protects nothing.
+  count = var.enable_session_image_repository ? 1 : 0
+
+  name                 = "${var.cluster_name}/vllm/vllm-openai"
+  image_tag_mutability = "IMMUTABLE"
+
+  # Non-prod teardown deletes the repository with its images, as it empties
+  # the buckets above.
+  force_delete = var.environment != "prod"
+
+  image_scanning_configuration {
+    scan_on_push = true
+  }
+
+  encryption_configuration {
+    encryption_type = "AES256"
+  }
+
+  tags = var.tags
+}

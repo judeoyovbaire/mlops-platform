@@ -254,6 +254,32 @@ resource "kubectl_manifest" "kyverno_require_labels" {
   depends_on = [helm_release.kyverno]
 }
 
+# The session copy of the vLLM image (modules/eks storage.tf, ADR-023).
+#
+# Two entries for one exact repository, not a registry wildcard: the full
+# repository URL (account, region and path) followed by ":" for a tag, and
+# by "@sha256:" for a digest. Both start with a literal and the only "*" is
+# the last character, so they match that repository by tag, by digest, or by
+# tag and digest. They do not match another repository of the same registry,
+# one whose name only begins with this one (the next character would have to
+# be ":" or "@"), the same path in another account or region, or a registry
+# whose path contains the URL. A pattern match is not a parse: the "*" also
+# takes "/" and ":", which a tag cannot contain, so such a string is not an
+# image the entry could be made to pull from elsewhere.
+# tests/policies/session-registry holds these cases.
+#
+# The three image lists of restrict-image-registries below end with this
+# local. It is empty unless the repository exists (off by default, not yet
+# run), and then the policy Terraform applies is what it was before this
+# local, character for character: the comments inside that heredoc and its
+# message are left as they were for that reason, and still say that no
+# workload pulls from ECR and name no ECR repository. With the repository on,
+# that stops being the whole truth; this comment is where it is said.
+locals {
+  # Empty unless the session repository exists (modules/eks, off by default).
+  session_registry_entry = try(var.eks.session_image_repository_url, null) == null ? "" : " | ${var.eks.session_image_repository_url}:* | ${var.eks.session_image_repository_url}@sha256:*"
+}
+
 # Policy: Restrict image registries to trusted sources
 resource "kubectl_manifest" "kyverno_restrict_registries" {
   yaml_body = <<-YAML
@@ -303,11 +329,11 @@ resource "kubectl_manifest" "kyverno_restrict_registries" {
                 # denied at deploy until the list follows; Renovate does not
                 # automerge the KServe chart for that reason.
                 =(ephemeralContainers):
-                  - image: "ghcr.io/judeoyovbaire/mlops-platform/* | quay.io/nginx/* | quay.io/brancz/* | docker.io/kserve/* | kserve/* | docker.io/vllm/* | vllm/*"
+                  - image: "ghcr.io/judeoyovbaire/mlops-platform/* | quay.io/nginx/* | quay.io/brancz/* | docker.io/kserve/* | kserve/* | docker.io/vllm/* | vllm/*${local.session_registry_entry}"
                 =(initContainers):
-                  - image: "ghcr.io/judeoyovbaire/mlops-platform/* | quay.io/nginx/* | quay.io/brancz/* | docker.io/kserve/* | kserve/* | docker.io/vllm/* | vllm/*"
+                  - image: "ghcr.io/judeoyovbaire/mlops-platform/* | quay.io/nginx/* | quay.io/brancz/* | docker.io/kserve/* | kserve/* | docker.io/vllm/* | vllm/*${local.session_registry_entry}"
                 containers:
-                  - image: "ghcr.io/judeoyovbaire/mlops-platform/* | quay.io/nginx/* | quay.io/brancz/* | docker.io/kserve/* | kserve/* | docker.io/vllm/* | vllm/*"
+                  - image: "ghcr.io/judeoyovbaire/mlops-platform/* | quay.io/nginx/* | quay.io/brancz/* | docker.io/kserve/* | kserve/* | docker.io/vllm/* | vllm/*${local.session_registry_entry}"
   YAML
 
   depends_on = [helm_release.kyverno]

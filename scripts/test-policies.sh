@@ -9,6 +9,11 @@ set -euo pipefail
 #   cosign/Rekor verification - not hermetic).
 # - the ClusterPolicies that Terraform applies (modules/aws-platform/kyverno.tf)
 #   are extracted from their heredocs, so the pod rules are tested as written.
+#   They are rendered twice, because the registry list ends with one Terraform
+#   expression, local.session_registry_entry: once with it empty (pod-rules,
+#   the default), and once with the two entries it adds for the fixture
+#   repository in tests/policies/session-registry/repository-url
+#   (session-registry).
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
@@ -20,7 +25,8 @@ command -v kyverno >/dev/null || {
 }
 
 # Extract the audit policy from the shared file.
-mkdir -p "${POLICY_TESTS}/image-audit/rendered" "${POLICY_TESTS}/pod-rules/rendered"
+mkdir -p "${POLICY_TESTS}/image-audit/rendered" "${POLICY_TESTS}/pod-rules/rendered" \
+    "${POLICY_TESTS}/session-registry/rendered"
 PYTHON_BIN="${PYTHON_BIN:-python3}"
 "$PYTHON_BIN" - "$PROJECT_ROOT" <<'EOF'
 import sys
@@ -52,10 +58,38 @@ assert len(bodies) == manifests, (
     f"{manifests} kubectl_manifest resources in {src} but {len(bodies)} `<<-YAML` heredocs: "
     "a policy written another way would go untested"
 )
-assert all("${" not in body and "%{" not in body for body in bodies), (
-    "Terraform interpolation in a policy heredoc"
+
+# One Terraform expression is allowed in the heredocs, and only at the end of
+# the three registry lists: the session repository entry, empty by default.
+# Anything else would be tested here as text Terraform never applies.
+TOKEN = "${local.session_registry_entry}"
+assert all("${" not in body.replace(TOKEN, "") and "%{" not in body for body in bodies), (
+    f"Terraform interpolation in a policy heredoc other than {TOKEN}"
 )
-policies = [yaml.safe_load(textwrap.dedent(body)) for body in bodies]
+with_token = [body for body in bodies if TOKEN in body]
+assert len(with_token) == 1 and "name: restrict-image-registries" in with_token[0], (
+    f"{TOKEN} belongs to restrict-image-registries only"
+)
+assert with_token[0].count(TOKEN) == 3 and with_token[0].count(TOKEN + '"\n') + with_token[
+    0
+].endswith(TOKEN + '"') == 3, f"{TOKEN} must end each of the three registry lists"
+
+# What the local renders to must be what is substituted below: read its two
+# entries from kyverno.tf and put the fixture URL where the output goes.
+URL_EXPRESSION = "${var.eks.session_image_repository_url}"
+local = re.search(r'session_registry_entry = .*? \? "" : "([^"\n]*)"\n', terraform)
+assert local, f"local.session_registry_entry not found in {src}"
+assert local.group(1).replace(URL_EXPRESSION, "").find("${") == -1, local.group(1)
+with open(f"{root}/tests/policies/session-registry/repository-url") as f:
+    fixture_url = f.read().strip()
+session_entry = local.group(1).replace(URL_EXPRESSION, fixture_url)
+
+
+def render(entry):
+    return [yaml.safe_load(textwrap.dedent(body.replace(TOKEN, entry))) for body in bodies]
+
+
+policies = render("")
 names = {policy["metadata"]["name"] for policy in policies}
 expected = {
     "require-resource-limits",
@@ -67,6 +101,8 @@ expected = {
 assert names == expected, f"policies in {src} changed: {sorted(names ^ expected)}"
 with open(dst, "w") as f:
     yaml.safe_dump_all(policies, f, sort_keys=False)
+with open(f"{root}/tests/policies/session-registry/rendered/policies.yaml", "w") as f:
+    yaml.safe_dump_all(render(session_entry), f, sort_keys=False)
 
 # The CLI drops a result row whose resource does not exist and still exits 0,
 # so a renamed fixture would remove coverage silently. Every name a test file
@@ -91,5 +127,6 @@ kyverno test "${POLICY_TESTS}/image-audit"
 kyverno test "${POLICY_TESTS}/image-tags"
 kyverno test "${POLICY_TESTS}/pod-rules"
 kyverno test "${POLICY_TESTS}/service-type"
+kyverno test "${POLICY_TESTS}/session-registry"
 
 echo "All policy tests passed"

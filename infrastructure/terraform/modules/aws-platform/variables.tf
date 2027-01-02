@@ -24,7 +24,8 @@ variable "eks" {
     karpenter_irsa_role_arn, karpenter_node_role_name,
     karpenter_interruption_queue_name, loki/tempo IRSA role ARNs,
     loki/tempo S3 bucket ids, model_weights_irsa_role_arn, s3_cidr_blocks,
-    sts_endpoint_ips.
+    sts_endpoint_ips, session_image_repository_url (null unless the session
+    ECR repository is on).
   EOT
   type        = any
 }

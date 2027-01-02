@@ -25,6 +25,11 @@ output "model_weights_s3_bucket" {
   value       = module.eks.model_weights_s3_bucket
 }
 
+output "vllm_image_repository" {
+  description = "Session ECR repository for a copy of the vLLM image (ADR-023); null unless enable_session_image_repository is set"
+  value       = module.eks.session_image_repository_url
+}
+
 output "karpenter_irsa_role_arn" {
   description = "IAM role ARN for Karpenter controller"
   value       = module.eks.karpenter_irsa_role_arn
