@@ -46,6 +46,19 @@ more than the changes of that day:
 - That a deploy needs none of the removed permissions is read from the
   Terraform on `main`, not from a deploy.
 
+## Addition, the same day: the first job to use the role
+
+`plan-job-after-apply.txt`: the plan job of the pull request that added this
+record. It ran on a `pull_request` event, so it assumed the role through
+that subject of the new trust policy, and its login to `public.ecr.aws`
+answered "Login Succeeded", where the same step on pull request 301 had
+been refused before the apply. Its plan then ran to the end.
+
+That covers two of the things listed above as not shown: the
+`pull_request` subject and the registry login, in the plan job. The `dev`
+environment subject, the deploy job's login, and everything a deploy does
+with the role are still not shown.
+
 ## How the captures were made
 
 The plan was written to a file and that file was applied. The captures keep
