@@ -118,7 +118,7 @@ def all_predictors() -> dict[str, dict]:
         for d in yaml.safe_load_all((EXAMPLE_DIR / name).read_text()):
             if d and d["kind"] == "InferenceService":
                 found[d["metadata"]["name"]] = d["spec"]["predictor"]
-    assert len(found) >= 4, sorted(found)
+    assert len(found) == 6, sorted(found)
     return found
 
 

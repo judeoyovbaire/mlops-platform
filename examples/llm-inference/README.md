@@ -23,9 +23,11 @@ pool allows two nodes at once, so a session applies the shared ConfigMap and
 two models by label (`mlops.io/bench-config`: `shared`, `bf16`, `awq`,
 `1p5b`); a third pod would stay Pending until a node frees up.
 
-`kserve-vllm-s3.yaml` is a fourth, `llm-qwen-1p5b-s3`: the 1.5B service
-loading weights that were staged in S3 and verified before start
-([below](#serving-from-staged-weights)). It ran on 2026-12-23.
+`kserve-vllm-s3.yaml` holds a copy of each, with `-s3` on its name, loading
+weights that were staged in S3 and verified before start
+([below](#serving-from-staged-weights)). `llm-qwen-1p5b-s3` ran on
+2026-12-23. `llm-qwen-bf16-s3` and `llm-qwen-awq-s3` are written and have
+not run.
 
 Each pod runs vLLM on `127.0.0.1:8000` behind an nginx sidecar on `:8080`.
 The sidecar forwards `/v1/` (vLLM checks the API key there), `GET /health`
@@ -370,13 +372,28 @@ The four runs again on 2026-12-31, with the drain
 
 ## Serving from staged weights
 
-`kserve-vllm-s3.yaml` is the 1.5B service with one change: the weights come
-from the platform's S3 bucket and are verified before vLLM starts, and vLLM
-never asks the Hub for anything. It ran on a GPU on 2026-12-23
+`kserve-vllm-s3.yaml` holds three services, each one of the services above
+with one change: the weights come from the platform's S3 bucket and are
+verified before vLLM starts, and vLLM never asks the Hub for anything.
+
+| InferenceService | Copy of | Staged as | Size | Status |
+|---|---|---|---|---|
+| `llm-qwen-1p5b-s3` | `llm-qwen-1p5b` | `models/qwen25-1.5b/<revision>` | 3.10 GB | ran on 2026-12-23 |
+| `llm-qwen-bf16-s3` | `llm-qwen-bf16` | `models/qwen25-7b/<revision>` | 15.24 GB | written, not run |
+| `llm-qwen-awq-s3` | `llm-qwen-awq` | `models/qwen25-7b-awq/<revision>` | 5.58 GB | written, not run |
+
+The 1.5B one ran on a GPU on 2026-12-23
 ([evidence](../../docs/evidence/session-2026-12-23/README.md)): the init
 container verified nine files (3.1 GB) in 40 seconds, vLLM served the model
 offline, and the wrong-digest case below stopped the pod. On a cold node
 fetch plus load took 2 min 38 s, against 2 min 08 s on the Hub path.
+
+The two 7B ones were added on 2027-01-02 to take the 7B weights off the NAT
+gateway ([findings, section 6](results/FINDINGS.md#6-what-a-session-costs-beyond-the-gpu)).
+Their digests were computed from the Hub that day; their sizes are the
+Hub's for the pinned revisions, read the same day and not saved. Neither
+has been staged or served, so nothing below about them is a result. See
+[the two 7B models from S3](#the-two-7b-models-from-s3).
 
 How the check works:
 
@@ -404,19 +421,23 @@ uv run --with huggingface_hub python scripts/weights/stage_weights.py --manifest
   --revision 989aa7980e4cf806f80c7fef2b1adb7bc71aa306 --name qwen25-1.5b
 ```
 
-The digest in the file was computed this way on 2026-12-07. A manifest in the
-bucket that does not match it makes the pod fail closed.
+The 1.5B digest in the file was computed this way on 2026-12-07, and the two
+7B digests on 2027-01-02 (the same command with each model's `--repo`,
+`--revision` and `--name`). A manifest in the bucket that does not match
+makes the pod fail closed.
 
 Staging can also run from a GitHub-hosted runner
 (`.github/workflows/stage-weights.yaml`,
 [ADR-022](../../docs/adr/022-stage-weights-from-a-ci-runner.md)): its
-`verify-pins` action recomputes the digest the same way and needs no AWS
+`verify-pins` action recomputes each digest the same way and needs no AWS
 access, and `stage` uploads one large file at a time and refuses a revision
-whose digest is not the pin. It has not run against a bucket yet; step 1
-below is the laptop path, which has.
+whose digest is not the pin. It stages all three models, one job each. It
+has not run against a bucket yet; step 1 below is the laptop path for one
+model, which has.
 
 In a session (cluster up, Secret `vllm-api-key` and the shared ConfigMap
-applied as above), from `examples/llm-inference`:
+applied as above), from `examples/llm-inference`. The file holds three
+services and the GPU pool allows two GPUs, so every apply of it takes `-l`:
 
 ```bash
 # 1. Stage the revision (about 3.1 GB; needs the Hub and the mlops AWS profile).
@@ -436,8 +457,9 @@ uv run --with huggingface_hub --with boto3 python ../../scripts/weights/stage_we
 # kserve-vllm-s3.yaml (annotation and --manifest-sha256). If it differs,
 # stop: the Hub revision or the manifest format has changed.
 
-# 2. Apply, with the account id filled in.
-sed "s/ACCOUNT_ID/$ACCOUNT_ID/" kserve-vllm-s3.yaml | kubectl apply -f -
+# 2. Apply the 1.5B service, with the account id filled in.
+sed "s/ACCOUNT_ID/$ACCOUNT_ID/" kserve-vllm-s3.yaml \
+  | kubectl apply -f - -l mlops.io/bench-config=1p5b-s3
 # The apply creates only the InferenceService. If Kyverno refuses the
 # weights-fetch signature, it refuses the Deployment KServe makes from it:
 # the apply succeeds and no pod appears. Look here:
@@ -466,7 +488,7 @@ The negative case, which is the point of the exercise:
 # the real digest.
 OLD=$POD
 sed -e "s/ACCOUNT_ID/$ACCOUNT_ID/" -e 's/manifest-sha256=[0-9a-f]\{64\}/manifest-sha256='"$(printf '1%.0s' $(seq 64))"'/' \
-  kserve-vllm-s3.yaml | kubectl apply -f -
+  kserve-vllm-s3.yaml | kubectl apply -f - -l mlops.io/bench-config=1p5b-s3
 kubectl get pods -n mlops -l serving.kserve.io/inferenceservice=llm-qwen-1p5b-s3   # Init:Error, then Init:CrashLoopBackOff
 kubectl wait --for=delete "$OLD" -n mlops --timeout=120s    # Recreate: the old pod goes first
 POD=$(kubectl get pod -n mlops -l serving.kserve.io/inferenceservice=llm-qwen-1p5b-s3 -o name | head -1)
@@ -476,6 +498,82 @@ kubectl logs -n mlops "$POD" -c weights-fetch   # "weights verification failed: 
 Benchmark it like the Hub-path service (same served model name,
 `qwen25-1.5b`): point `BASE_URL` at `llm-qwen-1p5b-s3-predictor`. It takes
 one of the two GPU slots.
+
+### The two 7B models from S3
+
+Written on 2027-01-02 and not run: no bucket has held these two revisions,
+and neither service has started. The steps are the 1.5B ones with other
+names.
+
+```bash
+# 1. Stage all three models from a runner, when stage 1 of the deploy is
+#    green (the bucket exists from then on). One job per model.
+gh workflow run stage-weights.yaml --ref main -f environment=dev -f action=stage
+# It returns at once. Wait for all three stage jobs to be green before
+# step 2: the manifest is uploaded last, so a pod that starts earlier finds
+# none, its init container fails (closed), and it backs off for up to five
+# minutes a time on a GPU node that is already billing. What the init
+# container logs in that case has not been seen; with the role's list
+# permission limited to a prefix it may read as access denied, not as a
+# missing object.
+gh run watch "$(gh run list --workflow=stage-weights.yaml -L1 --json databaseId --jq '.[0].databaseId')"
+# The laptop path in step 1 above still works for one model at a time, with
+# that model's --repo, --revision and --name; at the one rate measured there
+# the 7B pair would take about two hours to upload (ADR-022, by arithmetic).
+
+# 2. The shared ConfigMap, then the two 7B services from S3 and nothing
+#    else from that file.
+ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+: "${ACCOUNT_ID:?no account id - sign in again (aws sso login --profile mlops)}"
+kubectl apply -f kserve-vllm.yaml -l mlops.io/bench-config=shared
+sed "s/ACCOUNT_ID/$ACCOUNT_ID/" kserve-vllm-s3.yaml \
+  | kubectl apply -f - -l 'mlops.io/bench-config in (bf16-s3, awq-s3)'
+kubectl wait --for=condition=Ready inferenceservice/llm-qwen-bf16-s3 \
+  inferenceservice/llm-qwen-awq-s3 -n mlops --timeout=900s
+```
+
+Do not apply `llm-qwen-bf16` or `llm-qwen-awq` beside them. The GPU pool's
+limit is two GPUs (`nvidia.com/gpu: "2"` on the NodePool,
+`modules/aws-platform/karpenter.tf`), so a third and fourth pod would stay
+Pending, and the Hub-path pods would put the weights back on the NAT
+gateway. A session runs one pair or the other: delete one before applying
+the other.
+
+How long the init container takes is an estimate. On 2026-12-23 it fetched
+and hashed 3.10 GB in 39.9 s
+([capture](../../docs/evidence/session-2026-12-23/weights-gpu-pod.txt)). At
+the same rate 15.24 GB is about 3 min 16 s and 5.58 GB about 1 min 12 s.
+That is arithmetic from one run of a smaller model, not a measurement; a
+fetch of the same model on a CPU pod on 2026-12-22 took 48.2 s
+([record](../../docs/evidence/session-2026-12-22/README.md)), and at that
+rate bf16 is about 3 min 57 s. The vLLM image is pulled only after the init
+container ends, so on a new node the fetch and the pull (4 min 52 s on
+2026-12-31) come one after the other. Expect `ProgressDeadlineExceeded` on
+the InferenceService while a healthy bf16 pod is still starting: KServe
+v0.21 gives the Deployment 600 seconds (read from its source), and the
+Hub-path bf16 pod already took 10 min 48 s to Ready on 2026-12-31 and
+became Ready all the same
+([capture](../../docs/evidence/session-2026-12-31/predictors-ready.txt)).
+The startup probe's 15 minutes begin when the init container has finished. The
+`kubectl wait` above gives node start, both image pulls, the fetch and the
+load 15 minutes in all; whether that is enough for the bf16 model has not
+been run.
+
+To benchmark them, the closed-loop sweep needs only the other Service in
+the port-forward (`llm-qwen-bf16-s3` in the `-l` that finds `SVC`); the
+model names are the same, `qwen25-7b` and `qwen25-7b-awq`. The open-loop
+Jobs in `bench-job.yaml` name the Hub-path Services. In a local copy,
+change one line in each of the two Jobs and leave `MODEL` as it is:
+
+| Job | `BASE_URL`, as committed | For the S3 service |
+|---|---|---|
+| `llm-bench-open-bf16` | `http://llm-qwen-bf16-predictor.mlops.svc.cluster.local` | `http://llm-qwen-bf16-s3-predictor.mlops.svc.cluster.local` |
+| `llm-bench-open-awq` | `http://llm-qwen-awq-predictor.mlops.svc.cluster.local` | `http://llm-qwen-awq-s3-predictor.mlops.svc.cluster.local` |
+
+`allow-bench-egress` already lists both new Services. Save the results
+under names that say which path served them, and record the evidence the
+runbook lists ("JDH-376, benchmark version 2", step 1) before claiming the
+path works.
 
 Traffic to the Hub is refused twice: by the client library's offline
 switches, and, once NetworkPolicy is enforced, by the network. The pod's label

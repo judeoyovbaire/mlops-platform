@@ -124,9 +124,12 @@ Known gaps, tracked openly:
   Face Hub at pod start, pinned to a commit. The verified copy in S3 (staging
   script, a `weights-fetch` image that checks every file against a manifest
   whose digest is pinned in git, a read-only role, and an InferenceService
-  that uses them) served the 1.5B model on a GPU on 2026-12-23. The bucket is
-  destroyed with the cluster, so every session stages the model again, and
-  there is no node-local cache.
+  that uses them) served the 1.5B model on a GPU on 2026-12-23. For the two
+  7B models the two InferenceServices, their pinned digests and a workflow
+  that stages from a CI runner are written (2027-01-02) and have not run;
+  nothing of theirs has been in a bucket. The bucket is
+  destroyed with the cluster, so every session stages again, and there is
+  no node-local cache.
 - The signed-image path has two subjects, the benchmark harness image
   (`llm-bench`) and `weights-fetch`. Kyverno verified both at admission on
   2026-12-23 (a benchmark Job and the init container of the S3 service).
@@ -159,7 +162,8 @@ Helm, and a spot quota for G-family instances (see
 # Each session: build, use, tear down
 make deploy-aws                # EKS, controllers, ArgoCD baseline
 make port-forward-grafana      # http://localhost:3000
-kubectl apply -f examples/llm-inference/kserve-vllm.yaml
+kubectl apply -f examples/llm-inference/kserve-vllm.yaml \
+  -l 'mlops.io/bench-config in (shared, bf16, awq)'   # two GPUs; the example README has the steps
 make destroy-aws               # same day
 ```
 
@@ -196,7 +200,8 @@ docs/                      ADRs, retro, evidence, runbooks
 4. Done 2026-12-23: weight supply chain. The 1.5B model was served from a
    copy in S3 that is hashed and pinned, with egress to the Hub blocked by
    NetworkPolicy (same evidence). Enforcement is the default since
-   January 2027. Open: the two 7B models.
+   January 2027. Open: the two 7B models. Their S3 services, pins and a
+   staging workflow are written and have not run.
 5. Inference-aware routing with the Gateway API Inference Extension.
 6. Training side: Kueue and a LoRA job with checkpointing.
 

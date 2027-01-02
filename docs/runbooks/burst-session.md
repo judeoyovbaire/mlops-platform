@@ -348,6 +348,10 @@ client must be off for the staging step (the Hub). Record each result in
    gh workflow run stage-weights.yaml --ref main -f environment=dev -f action=stage
    ```
 
+   Wait for its stage jobs to be green before applying a service that reads
+   what they stage: the manifest is uploaded last, and a pod that starts
+   before it fails in its init container and backs off.
+
    It has its own concurrency group, so it does not wait behind the deploy.
    The fallback is the laptop, from a fast link or CloudShell. On 2026-12-08
    the 3 GB upload timed out at about 0.2 MB/s. A run that stopped is
@@ -356,9 +360,11 @@ client must be off for the staging step (the Hub). Record each result in
    uploaded starts again from its first byte, so on a slow link only
    `--upload-concurrency 1` or a better link helps.
    Running it with `--manifest-only` prints the same digest, and both equal
-   the one pinned in `kserve-vllm-s3.yaml` (pinned on 2026-12-07). A
+   the one pinned in `kserve-vllm-s3.yaml` (the 1.5B model's pinned on
+   2026-12-07; the two 7B models' on 2027-01-02, never staged). A
    difference means the Hub revision or the manifest format changed: stop and
-   find out which before applying.
+   find out which before applying. That file holds three services: apply it
+   with `-l`, as the README does, never whole.
 3. Admission: a pod appears, so Kyverno accepted the `weights-fetch`
    signature on the Deployment KServe made (a refusal shows in the
    InferenceService's events, not at `kubectl apply`). The Deployment's
@@ -562,6 +568,35 @@ run one, delete its services, then the other.
    `GPU_HOURLY_USD` on the two open-loop Jobs in a local copy of
    `bench-job.yaml` before applying them (a Job cannot be edited once
    created), and pass it to the closed-loop sweep as `--gpu-hourly-usd`.
+
+   The alternative, written on 2027-01-02 and not run: serve the same two
+   models from S3 with `llm-qwen-bf16-s3` and `llm-qwen-awq-s3`, in place of
+   the two above and never beside them (the pool's limit is two GPUs). The
+   commands, and the one line to change in each open-loop Job, are in
+   `examples/llm-inference/README.md`, "The two 7B models from S3"; stage
+   first (JDH-401 step 2 above). A session can say this path worked only
+   with all of these kept:
+
+   - the staging run: each model's job duration, and its "Disk before" and
+     "Disk after" readings;
+   - from each 7B pod, the init container's last log line (files, bytes
+     verified, seconds), the container timestamps (`weights-fetch`
+     startedAt and finishedAt, then `kserve-container` startedAt) and the
+     time to Ready, as in JDH-401 step 6;
+   - `AWS_ROLE_ARN` not set in `kserve-container` (JDH-401 step 4);
+   - the Hub unreachable from one of the two pods (NetworkPolicy checks,
+     step 4);
+   - the NAT gateway's `BytesInFromDestination`, Sum per 5 minutes, over
+     the stretch where the two GPU nodes start, as in
+     `docs/evidence/session-2026-12-31/nat-gateway-bytes.txt`.
+
+   Do not expect that last figure near zero. On 2026-12-31 the stretch was
+   42.06 GB with both models from the Hub. Each new node still pulls the
+   vLLM image through the gateway: that record infers about 9.7 GB for what
+   one node pulled, most of it the image, from timing and not from a list
+   of what was fetched. The two models are 20.8 GB by the Hub's sizes, so
+   about half of the stretch would remain if the inference holds. That is
+   an expectation to test, not a result.
 2. Record the NVIDIA driver version (580.178.04 on 2026-11-29, 580.196.11
    on 2026-12-31):
    `kubectl -n mlops exec <pod> -c kserve-container -- nvidia-smi --query-gpu=driver_version,name --format=csv`
