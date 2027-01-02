@@ -756,6 +756,10 @@ jobs:
       - name: Log in to public ECR (Karpenter chart)
         if: steps.aws-creds.outcome == 'success'
         run: |
+          # The default shell here is `bash -e`, without pipefail: set it, so
+          # a failed token call is a failed login whatever helm does with
+          # empty input.
+          set -o pipefail
           aws ecr-public get-login-password --region us-east-1 \
             | helm registry login --username AWS --password-stdin public.ecr.aws \
             || echo "::warning::Login to public.ecr.aws failed; the chart pull will be anonymous."
@@ -919,6 +923,10 @@ jobs:
       # is created, so a deploy role without the two actions fails here.
       - name: Log in to public ECR (Karpenter chart)
         run: |
+          # The default shell here is `bash -e`, without pipefail: set it, so
+          # a failed token call is a failed login whatever helm does with
+          # empty input.
+          set -o pipefail
           aws ecr-public get-login-password --region us-east-1 \
             | helm registry login --username AWS --password-stdin public.ecr.aws \
             || {

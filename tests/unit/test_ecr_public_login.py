@@ -38,6 +38,8 @@ def test_the_deploy_job_logs_in_before_terraform() -> None:
     run = step["run"]
     # ECR Public issues tokens in us-east-1 only, whatever region the stack is in.
     assert "aws ecr-public get-login-password --region us-east-1" in run
+    # `run` steps get `bash -e` with no pipefail unless a shell is named.
+    assert run.index("set -o pipefail") < run.index("aws ecr-public")
     assert "helm registry login --username AWS --password-stdin public.ecr.aws" in run
     assert "exit 1" in run
 
@@ -90,6 +92,7 @@ def test_the_plan_job_logs_in_when_it_can_and_never_fails_on_it() -> None:
     run = steps[login]["run"]
     assert "helm registry login --username AWS --password-stdin public.ecr.aws" in run
     assert "exit 1" not in run and "::warning::" in run
+    assert run.index("set -o pipefail") < run.index("aws ecr-public")
     assert steps[login]["if"] == "steps.aws-creds.outcome == 'success'"
 
 
