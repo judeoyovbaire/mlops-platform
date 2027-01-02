@@ -11,7 +11,7 @@ helm_argocd_version = "10.20.14"
 # renovate: datasource=docker depName=ghcr.io/kserve/charts/kserve-resources
 helm_kserve_version = "v0.21.0"
 # renovate: datasource=helm depName=kube-prometheus-stack registryUrl=https://prometheus-community.github.io/helm-charts
-helm_prometheus_stack_version = "92.22.0"
+helm_prometheus_stack_version = "96.14.0"
 # Capped below chart 3.10 in renovate.json: Kyverno 1.20 rejects create/update
 # of ClusterPolicy (removed in 1.21), so the cap stays until the policies move
 # to CEL ValidatingPolicy.
