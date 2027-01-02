@@ -873,6 +873,51 @@ class TestOpenLoop:
         run = json.loads((results / f"{name}.json").read_text())
         assert to_markdown(run) == (results / f"{name}.md").read_text()
 
+    @pytest.mark.parametrize("name", ["bf16", "awq", "bf16-open", "awq-open"])
+    def test_the_second_session_reports_render_and_match_the_captures(self, name):
+        """results/2026-12-31/ holds copies of the session's captures: each
+        report is what the harness draws from its JSON, and both files are
+        the ones under docs/evidence (closed-*, open-*)."""
+        root = Path(__file__).resolve().parents[2]
+        results = root / "examples/llm-inference/results/2026-12-31"
+        run = json.loads((results / f"{name}.json").read_text())
+        assert to_markdown(run) == (results / f"{name}.md").read_text()
+        model, _, kind = name.partition("-")
+        capture = root / "docs/evidence/session-2026-12-31" / f"{kind or 'closed'}-{model}"
+        for suffix in (".json", ".md"):
+            assert (results / f"{name}{suffix}").read_text() == capture.with_name(
+                capture.name + suffix
+            ).read_text()
+
+    def test_the_second_session_copies_of_other_captures_have_not_drifted(self):
+        """The cross-check outputs are the captured files, and each
+        autoscaling document is the JSON its Job printed."""
+        root = Path(__file__).resolve().parents[2]
+        results = root / "examples/llm-inference/results/2026-12-31"
+        evidence = root / "docs/evidence/session-2026-12-31"
+        for model in ("bf16", "awq"):
+            assert (results / f"{model}-vllm-bench-crosscheck.txt").read_text() == (
+                evidence / f"vllm-bench-serve-{model}.txt"
+            ).read_text()
+        for run in ("below-target", "scale-out", "two-replicas", "scale-in"):
+            log = (evidence / f"llm-bench-{run}.txt").read_text().splitlines()
+            lines = [line.partition(" ")[2] for line in log]  # drop the timestamps
+            printed = json.loads("\n".join(lines[lines.index("--- run.json ---") + 1 :]))
+            assert json.loads((results / f"autoscaling-{run}.json").read_text()) == printed
+        assert sorted(p.name for p in results.iterdir()) == sorted(
+            [
+                f"autoscaling-{r}.json"
+                for r in ("below-target", "scale-out", "two-replicas", "scale-in")
+            ]
+            + [
+                f"{m}{k}{ext}"
+                for m in ("bf16", "awq")
+                for k in ("", "-open")
+                for ext in (".json", ".md")
+            ]
+            + [f"{m}-vllm-bench-crosscheck.txt" for m in ("bf16", "awq")]
+        ), "a file here that no test compares with a capture"
+
     @pytest.mark.parametrize(
         "argv, message",
         [

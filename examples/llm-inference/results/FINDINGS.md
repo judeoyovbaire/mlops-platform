@@ -1,10 +1,11 @@
 # Findings: three Qwen2.5 configurations on one A10G
 
-One page on what the first benchmark session showed. Measured on 2026-11-29
-with vLLM v0.32.0, each model alone on a spot g5.xlarge (NVIDIA A10G 24 GB,
-0.72 USD/hour). The full tables, the method and its limits are in
+One page on what the benchmark sessions showed. Sections 1 to 3 were
+measured on 2026-11-29 with vLLM v0.32.0, each model alone on a spot
+g5.xlarge (NVIDIA A10G 24 GB, 0.72 USD/hour); section 4 on 2026-12-23 and
+section 5 on 2026-12-31. The full tables, the method and its limits are in
 [README.md](README.md); every number here comes from the JSON files next to
-it.
+it or in [2026-12-31/](2026-12-31/).
 
 ![Output tokens per second against concurrency for the three models, 512 input and 256 output tokens](throughput-512-256.svg)
 
@@ -123,18 +124,51 @@ reported, which follows a decision by up to 40 seconds.
   run 2's mixed one: 85 % of requests inside the latency target across the
   scale-out, 99.9 % once both served.
 
+## 5. Under a steady arrival rate
+
+Measured on 2026-12-31, a second session on the same instance type
+([tables and caveats](README.md#second-session-2026-12-31)). Requests
+arrived at Poisson times at a set rate, 512 input and 256 output tokens,
+180 seconds per rate.
+
+- **AWQ served about 4.3 requests per second and bf16 about 2.3**, which is
+  1,092 and about 594 output tokens per second, with vLLM's limit on
+  concurrent requests (`--max-num-seqs`) at 32, the only value tried. Past
+  that vLLM runs 32 at once and queues the rest: at 6 requests per second
+  AWQ's TTFT p50 was 29 s.
+- **Well under its ceiling, median TTFT hardly moves with the rate.** AWQ's
+  TTFT p50 stayed between 0.60 and 0.64 s from 0.5 to 3 requests per second,
+  and about 0.46 s of that was the client's link that evening; p95 rose
+  from 0.67 to 0.92 s over the same range and was 2.09 s at 4. bf16 is only
+  shown to 0.75. The burst figure at the same throughput as AWQ at 3 (16
+  clients starting together) is 1.53 s. The
+  burst numbers in sections 1 and 2 are a worst case for latency, as they
+  say; they are not what evenly spread traffic sees.
+- **The closed loop's throughput at 16 clients was not the ceiling.** AWQ did
+  766 output tokens per second at 16 clients that evening and 1,092 under
+  steady arrivals.
+- **What it cost at those rates:** 0.20 USD per million output tokens for AWQ
+  at 4 requests per second and 0.88 at 1, at 0.6596 USD per hour. A GPU that
+  is not busy costs the same per hour.
+- **Limits.** The sweeps ran from a laptop through a port-forward with a
+  0.45 to 0.5 s round trip, and three bf16 levels (1, 1.5 and 2 per second)
+  were spoiled by stalls on that path. For bf16 nothing is measured between
+  0.75 requests per second, served cleanly, and its ceiling.
+
 ## What is not known yet
 
 - Output quality of AWQ against bf16.
-- Behaviour under a steady arrival rate. These runs are closed loop with
-  requests arriving in bursts, 24 to 48 requests per point, so the TTFT
-  figures are the burst worst case.
-- One point (bf16, 512:256, concurrency 8) stalled for one round and was not
-  rerun; it is the hollow marker on the chart.
+- Where bf16 stops keeping up under a steady arrival rate, between 0.75
+  and about 2.3 requests per second (section 5).
+- The same open-loop sweeps from inside the cluster, without a laptop and a
+  port-forward in the path.
+- Variance: every point is one run of 24 to 48 requests, or one 180-second
+  level.
 - Scaling from one replica to two under load was run on 2026-12-23
   ([autoscaling](../README.md#autoscaling),
   [evidence](../../../docs/evidence/session-2026-12-23/README.md)): the second
-  replica served 6 min 18 s after the decision. Not known yet: the same with
-  a pre-pulled image, and what scale-in costs with a wait before the pod
-  stops (7 of 4,000 requests failed in the run across it; a 45 s wait is in
-  the manifests since 2026-12-31 and has not been measured).
+  replica served 6 min 18 s after the decision, and about 8 minutes after
+  it on 2026-12-31. Not known yet: why the second was slower, and the same
+  with a pre-pulled image. Scale-in is measured: 7 of 4,000 requests failed
+  in the run across it on 2026-12-23, and none of 4,000 on 2026-12-31 with
+  a 45 s wait before the pod stops. One run each way.

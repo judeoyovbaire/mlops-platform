@@ -70,8 +70,9 @@ spec:
     # already streaming can finish through the sidecar. 45 s is about twice
     # the slowest p95 measured (20.3 s: bf16, 2048:256, 16 clients,
     # results/bf16.json); a longer request is still cut off. The grace period
-    # leaves vLLM 30 s to exit after the wait. Not run on a cluster: on
-    # 2026-12-23, without it, scale-in cut off 7 of 4,000 requests.
+    # leaves vLLM 30 s to exit after the wait. On 2026-12-23, without it,
+    # scale-in cut off 7 of 4,000 requests; on 2026-12-31, with it, none
+    # of 4,000 (one run each, on llm-qwen-1p5b).
     terminationGracePeriodSeconds: 75
     # Pod label the vllm-inference ScrapeConfig keys on
     # (infrastructure/kubernetes/monitoring.yaml): /metrics on the API port.

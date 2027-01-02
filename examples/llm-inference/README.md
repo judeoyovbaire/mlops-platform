@@ -118,9 +118,9 @@ or (with `ignore_eos`) is not exactly the output length.
 The sweep above is closed loop: the latencies are those of bursts of N
 requests. `--arrival-rate` sends requests at Poisson arrival times at a set
 rate instead, whether or not earlier ones have returned, which is how
-independent users arrive. It has not been run against a GPU. It was tried
-against a local stand-in endpoint while it was written, and no capture of
-that was saved.
+independent users arrive. It ran against both 7B models on 2026-12-31, from
+a laptop through a port-forward
+([results](results/README.md#second-session-2026-12-31)).
 
 ```bash
 python ../../scripts/benchmark/llm_bench.py \
@@ -160,7 +160,11 @@ gave R requests per second says where saturation is likely to be.
 
 `bench-job.yaml` has the sweep as a Job for each 7B model, from the signed
 image, so that neither the laptop nor a port-forward is in the path. Neither
-has run on a cluster:
+has run on a cluster: on 2026-12-31 admission refused the image, because
+the signature policy did not read the format the build now signs in
+([session record](../../docs/evidence/session-2026-12-31/README.md), finding
+1). The policy has been changed since and the image passes it in a local
+cluster; the Jobs are the first thing to run in the next session:
 
 ```bash
 # llm-qwen-bf16 Ready, one replica, nothing else calling it.
@@ -175,10 +179,11 @@ Each sends at eight rates for three minutes of arrivals, at 512:256 only,
 about 25 to 30 minutes in all. The rates start under what the model did
 inside the latency target on 2026-11-29 and end at more than twice what it
 did at 16 clients ([results/](results/README.md)): 0.25 to 4 requests per
-second for BF16, 0.5 to 8 for AWQ. 16 clients was the highest level run that
-day, not a ceiling, so where saturation is has not been measured. If the last
-level still keeps up, the sweep has not reached it: delete the Job, raise
-`ARRIVAL_RATES` and run it again. Set
+second for BF16, 0.5 to 8 for AWQ. Run from the laptop on 2026-12-31, those
+rates went past saturation for both models: AWQ replied at about 4.3
+requests per second and BF16 at about 2.3. If a last level still keeps
+up, the sweep has not reached it: delete the Job, raise `ARRIVAL_RATES` and
+run it again. Set
 `GPU_HOURLY_USD` to the day's spot price first, as for the autoscaling runs.
 
 ### Cross-check one point against vLLM's own benchmark
@@ -336,9 +341,32 @@ both containers wait 45 s in `preStop` before their stop signal, so late
 arrivals are still served and a stream that is already open can finish
 through the sidecar; the pod has 75 s in all. 45 s is about twice the slowest
 p95 in [results/](results/README.md) (20.3 s). The price is that a removed
-replica's GPU node stays about 45 s longer, and so does a rollout. It has not
-run on a cluster: run 4 again is the test, and its failure count is the
-result.
+replica's GPU node stays about 45 s longer, and so does a rollout.
+
+The four runs again on 2026-12-31, with the drain
+([evidence](../../docs/evidence/session-2026-12-31/README.md), documents in
+`results/2026-12-31/`), both nodes g5.xlarge:
+
+| Run | Clients | Replicas | ok / failed | TTFT p50 | TTFT p95 | req/s |
+|---|---|---|---|---|---|---|
+| 1, below target | 16 | 1 | 1760 / 0 | 0.246 s | 0.368 s | 5.9 |
+| 2, across the scale-out | 48 | 1 then 2 | 12000 / 0 | 0.102 s | 3.204 s | 12.2 |
+| 3, two replicas | 48 | 2 | 4512 / 0 | 0.073 s | 0.220 s | 15.0 |
+| 4, across the scale-in | 16 | 2 then 1 | 4000 / 0 | 0.058 s | 0.102 s | 6.3 |
+
+- Scale-in: no request failed in run 4, against 7 on 2026-12-23. The removed
+  pod stayed Terminating with both containers running for 46 seconds. One
+  run each way: it fits the drain, and does not prove seven would have
+  failed again without it.
+- Scale-out: the decision came about 5 seconds after the load started and
+  the node registered 26 seconds after the pod was created, but the second
+  replica was Ready 8 min 03 s after the decision, where it served after
+  6 min 18 s on 2026-12-23.
+  Why it was slower was not looked into.
+- The Jobs ran from the image at `bd714ef`, as on 2026-12-23, not the one
+  the file pins: see the note on the open-loop Jobs above.
+- The failure path was not repeated. The timeline above is still that of
+  2026-12-23.
 
 ## Serving from staged weights
 

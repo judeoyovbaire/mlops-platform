@@ -75,7 +75,8 @@ These are the limits. They are repeated wherever the numbers are quoted.
   quantized model should be served, only what it costs.
 - **The 2026-11-29 numbers include a laptop and a port-forward**: about
   100 ms of the time to first token is client path. One point (bf16, 512:256,
-  concurrency 8) stalled for one round, probably there, and was not rerun.
+  concurrency 8) stalled for one round, probably there; rerun on 2026-12-31
+  it did not stall.
 - **The sweep stops at concurrency 16**, where the 1.5B model was not
   saturated.
 - **Synthetic prompts say nothing about a real workload's cache hit rate.**
@@ -91,20 +92,28 @@ These are the limits. They are repeated wherever the numbers are quoted.
 
 ## What version 2 changes
 
-Not run yet. The first two are what the 2026-12-23 session record lists as
-open under JDH-376; the last two follow from the limits above and are
-proposed here.
+The first two ran on 2026-12-31
+([results](../../examples/llm-inference/results/README.md#second-session-2026-12-31),
+[session record](../evidence/session-2026-12-31/README.md)); the third did
+not, and the fourth is not built. The first two are what the 2026-12-23
+session record lists as open under JDH-376; the last two follow from the
+limits above and are proposed here.
 
 - An open-loop mode: arrivals at a set rate, swept until the service
   saturates, next to the burst numbers. The mode is in the harness
-  (`--arrival-rate`, Poisson arrivals) and its unit tests; it has not been
-  run against a GPU.
-- The stalled point rerun, and the two 7B models run again.
+  (`--arrival-rate`, Poisson arrivals) and its unit tests. Run on
+  2026-12-31 against both 7B models, past saturation, from a laptop; three
+  bf16 levels were spoiled by stalls between the harness and vLLM, which is
+  the limit the next item is there to remove.
+- The stalled point rerun, and the two 7B models run again. Done on
+  2026-12-31: the point did not stall, and TPOT matched 2026-11-29 within
+  0.5 ms at 23 of 24 points.
 - The harness as a Job inside the cluster for the sweep, which takes the
   laptop and the port-forward out of the path. The signed `llm-bench` image
   and `bench-job.yaml` already did this for the autoscaling runs on
   2026-12-23. The file now has an open-loop sweep Job for each 7B model;
-  neither has run.
+  neither has run: the cluster refused the image on 2026-12-31 (a signature
+  format the policy did not read, changed since).
 - A price that follows the nodes that served.
 
 A comparison of output quality is on the roadmap in the top-level README. It

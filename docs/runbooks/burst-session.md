@@ -188,8 +188,10 @@ JDH-421 (vLLM v0.32 starts on g5, auth on every route).
 `examples/llm-inference/results/README.md`. **Run again on 2026-12-23**
 with dcgm-exporter 4.10, autoscaling, staged weights and NetworkPolicy
 enforcement: `docs/evidence/session-2026-12-23/README.md`, which also lists
-the checks below that were skipped. The checklists below stay as the
-procedure for the next GPU session.
+the checks below that were skipped. **And on 2026-12-31**, with the two 7B
+models, the open loop and the drain:
+`docs/evidence/session-2026-12-31/README.md`. The checklists below stay as
+the procedure for the next GPU session.
 
 **JDH-399 checks on that session.** With `examples/llm-inference/kserve-vllm.yaml`
 applied and `llm_bench.py` running:
@@ -251,7 +253,9 @@ when the DCGM connection is lost. On top of the JDH-399 checks:
 
 **JDH-400 checks on a GPU session** (autoscaling; first run on 2026-12-23,
 where steps 4, 7 and 8 were left incomplete: no board readings or screenshot,
-no `kubectl describe hpa`, no check for leftovers after the teardown. KEDA 2.21 lists Kubernetes 1.34 to 1.36 as tested
+no `kubectl describe hpa`, no check for leftovers after the teardown. Run
+again on 2026-12-31 without step 6, with the screenshots and the
+`describe`. KEDA 2.21 lists Kubernetes 1.34 to 1.36 as tested
 and the cluster runs 1.37). Deploy only the 1.5B model, then
 `examples/llm-inference/autoscaling.yaml`. Record each result in
 `examples/llm-inference/results/`:
@@ -292,7 +296,8 @@ and the cluster runs 1.37). Deploy only the 1.5B model, then
    stays listed for about five more), and run 4's failure count shows what
    was cut off on the removed pod: 7 of 4,000 on 2026-12-23, before the
    predictors had a wait before stopping. With the 45 s `preStop` wait the
-   expected count is 0, and the removed pod should show Terminating for
+   expected count is 0 (it was 0 of 4,000 on 2026-12-31, and the pod was
+   Terminating for 46 s), and the removed pod should show Terminating for
    about 45 s with both containers still running
    (`kubectl get pod -n mlops -w`, saved with timestamps). A count above 0
    is a finding: save the harness's `first_error` and the removed pod's
@@ -506,7 +511,11 @@ Record each result in `examples/llm-inference/results/`:
 at a time; one `vllm bench serve` cross-check; results and the summary table
 committed on a branch before teardown. That is what ran on 2026-11-29.
 
-**JDH-376, benchmark version 2** (not run; the reasons for each step are in
+**JDH-376, benchmark version 2** (run on 2026-12-31 with three departures:
+step 4 ran from the laptop because the Jobs were refused at admission, the
+sweeps overlapped with each other and with the start of the autoscaling
+checks, and the results were not committed before teardown; the reasons for
+each step are in
 [ADR-021](../adr/021-benchmark-method-and-its-limits.md)). It needs the two
 7B models and nothing else on the GPU pool, so it does not share its GPU
 time with the autoscaling checks, which need the 1.5B model on both nodes:
@@ -518,11 +527,9 @@ run one, delete its services, then the other.
    `GPU_HOURLY_USD` on the two open-loop Jobs in a local copy of
    `bench-job.yaml` before applying them (a Job cannot be edited once
    created), and pass it to the closed-loop sweep as `--gpu-hourly-usd`.
-2. Record the NVIDIA driver version (580.178.04 on 2026-11-29; not saved
-   for the AMI of 2026-12-23):
+2. Record the NVIDIA driver version (580.178.04 on 2026-11-29, 580.196.11
+   on 2026-12-31):
    `kubectl -n mlops exec <pod> -c kserve-container -- nvidia-smi --query-gpu=driver_version,name --format=csv`
-   (not tried; if the image has no `nvidia-smi`, read it from the
-   dcgm-exporter log).
 3. The closed-loop sweep again for both models, as in the README, so the
    numbers can be set beside those of 2026-11-29. It still goes through a
    port-forward: there is no Job for it. Watch bf16 at 512:256 and
@@ -540,7 +547,12 @@ run one, delete its services, then the other.
    ```
    Each takes 25 to 30 minutes. The two aim at different predictors, on
    different nodes, from separate client pods, so they can run at the same
-   time (reasoned, not tried); nothing else may call either model meanwhile.
+   time (reasoned, not tried as Jobs); nothing else may call either model
+   meanwhile. Do not fall back to a laptop and a port-forward for these: on
+   2026-12-31 three levels were spoiled on that path. vLLM sat idle and was
+   then handed 20 to 32 requests at once, and one level ran 38 s past its
+   arrivals (session record, finding 3; where the requests were held was
+   not established).
    Take the board screenshot while they run. Save both documents from each
    log before deleting the Job:
    ```bash
@@ -573,9 +585,13 @@ Lessons from the 2026-11-29 session:
   nodes consolidate away about a minute later (measured before the
   predictors' 45 s wait before stopping).
 - Take the board screenshot while the load is running; the panels are 5-minute
-  rates. Take it from a browser signed in to Grafana by hand
-  (`make port-forward-grafana`): on 2026-12-23 a headless capture stopped at
-  the sign-in page and no screenshot was saved.
+  rates. A headless capture stopped at the sign-in page on 2026-12-23. On
+  2026-12-31 it worked with headless Chrome through a port-forward to the
+  Grafana Service and a Basic `Authorization` header built from the
+  `prometheus-grafana` Secret in the environment, never printed (how it was
+  done is not in a capture). Before the
+  teardown, also save the series behind the panels from the Prometheus API
+  and any pod log still wanted from Loki: both go with the cluster.
 - Sign in again (`aws sso login --profile mlops`) before the teardown even if
   the AWS CLI still answers: it runs on cached role credentials after the SSO
   token has expired, and Terraform does not.
@@ -583,6 +599,27 @@ Lessons from the 2026-11-29 session:
   (68 GB) and regional transfer were 4.04 USD; the breakdown is in
   `docs/evidence/session-2026-11-29/README.md`. Read the NAT gateway's
   CloudWatch metrics during the next session to see which pulls cause it.
+
+Lessons from the 2026-12-31 session:
+
+- Set `KUBECONFIG` (and `AWS_PROFILE`) in every command and in every script
+  of the session, not once in a shell. A script started without them uses
+  the laptop's default context, which may be another cluster.
+- Sweeps and the teardown run longer than a terminal tool's time limit:
+  start them detached with their output in a file, and do not edit a shell
+  script while it is running.
+- Check the image a Job pins against the signature policy before the session
+  (`scripts/test-image-admission.sh`), not with `kubectl apply` on the
+  cluster.
+- Keep the network steady for the teardown, or run it from CloudShell. If
+  the link drops during `terraform destroy`, Terraform writes
+  `errored.tfstate` in the environment directory and leaves its lock:
+  check that no Terraform process is running, `terraform force-unlock` the
+  lock this machine holds, `terraform state push errored.tfstate`, then
+  `terraform destroy -auto-approve` there and the sweep below by hand.
+  `destroy-aws.sh` cannot pick up a half-finished destroy.
+- A first deploy can fail on a rate limit from `public.ecr.aws` (429 on the
+  Karpenter chart); rerun the failed job.
 
 ## Evidence
 

@@ -32,7 +32,8 @@ SERIES = [
     ("bf16.json", "Qwen2.5-7B, bf16", "#00b894"),
 ]
 
-# The one point the results README flags: a round stalled and it was not rerun.
+# The one point the results README flags: a round stalled on 2026-11-29.
+# (Rerun on 2026-12-31 it did not; that run is not on this chart.)
 # This, the vLLM version and the sample sizes in the captions describe the
 # 2026-11-29 run; a new set of results needs them looked at again.
 STALLED = ("bf16.json", 8)
@@ -174,7 +175,7 @@ def render() -> str:
         text(
             note_x,
             note_y - 18,
-            "one round stalled, not rerun",
+            "one round stalled that day",
             size=11,
             fill=MUTED,
             text_anchor="middle",
