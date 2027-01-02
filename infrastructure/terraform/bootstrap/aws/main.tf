@@ -234,20 +234,31 @@ resource "aws_iam_role" "github_actions" {
         }
         Action = "sts:AssumeRoleWithWebIdentity"
         Condition = {
-          StringEquals = {
-            "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
-          }
           # Constrain the trust: a bare "repo:org/repo:*" would let ANY ref
           # assume the infrastructure role. Allowed subjects:
           #   - main-branch runs (push / schedule / workflow_dispatch)
           #   - pull_request plan jobs (fork PRs cannot mint OIDC tokens on
           #     pull_request events, so this admits same-repo branches only)
-          #   - environment-gated deploy jobs
-          StringLike = {
+          #   - jobs that name the dev environment, the only one a workflow
+          #     here offers. It is named, not "environment:*": GitHub creates
+          #     an environment the first time a job names a new one, with no
+          #     rules, so the wildcard let a branch's copy of a workflow
+          #     choose its own. dev is restricted to the main branch in the
+          #     repository's settings (since 2027-01-02). That is a setting,
+          #     not part of this stack, and an admin can change it.
+          # What this does not close: a pull_request job from a branch of
+          # this repository can still assume the role, and the role may
+          # change roles named after the project, itself included.
+          # One StringEquals block for both keys: a second block of the same
+          # name in this object would replace the first, and the audience
+          # check with it. Exact matches: no subject has a wildcard, and
+          # none should get one.
+          StringEquals = {
+            "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
             "token.actions.githubusercontent.com:sub" = [
               "repo:${var.github_org}/${var.github_repo}:ref:refs/heads/main",
               "repo:${var.github_org}/${var.github_repo}:pull_request",
-              "repo:${var.github_org}/${var.github_repo}:environment:*",
+              "repo:${var.github_org}/${var.github_repo}:environment:dev",
             ]
           }
         }
@@ -484,6 +495,32 @@ resource "aws_iam_policy" "terraform_storage" {
         Sid      = "S3ListBuckets"
         Effect   = "Allow"
         Action   = ["s3:ListAllMyBuckets", "s3:GetBucketLocation"]
+        Resource = "*"
+      },
+      # The session copy of the vLLM image (modules/eks storage.tf,
+      # ADR-023): Terraform creates and deletes the repository, and the
+      # deploy job copies one image into it. One repository path per
+      # cluster, nothing else in the registry. No lifecycle, repository
+      # policy or image-deletion actions: the repository is deleted whole.
+      # Not yet run: the first deploy with the repository on shows whether
+      # the provider asks for an action that is not here.
+      {
+        Sid    = "ECRSessionRepository"
+        Effect = "Allow"
+        Action = [
+          "ecr:CreateRepository", "ecr:DeleteRepository", "ecr:DescribeRepositories",
+          "ecr:TagResource", "ecr:UntagResource", "ecr:ListTagsForResource",
+          "ecr:BatchCheckLayerAvailability", "ecr:InitiateLayerUpload", "ecr:UploadLayerPart",
+          "ecr:CompleteLayerUpload", "ecr:PutImage", "ecr:BatchGetImage", "ecr:DescribeImages"
+        ]
+        Resource = "arn:aws:ecr:${var.aws_region}:${data.aws_caller_identity.current.account_id}:repository/${var.project_name}-*/vllm/vllm-openai"
+      },
+      # The registry login that a push needs. It takes no resource, and the
+      # token it returns can do only what the statement above allows.
+      {
+        Sid      = "ECRLogin"
+        Effect   = "Allow"
+        Action   = "ecr:GetAuthorizationToken"
         Resource = "*"
       },
       # stage-weights.yaml: a multipart upload that fails must be able to

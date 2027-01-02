@@ -3,8 +3,10 @@
 ## Status
 
 Proposed (2027-01-02). Written and not run. This change adds the repository,
-off by default, and the admission entry for it. The step that copies the
-image and the deploy-role permissions are separate changes, not yet made.
+off by default, and the admission entry for it. The deploy-role permissions
+are in the bootstrap stack, which is applied by hand and has not been
+applied with them. The step that copies the image is a separate change, not
+yet made.
 See "Not shown".
 
 ## Context
@@ -106,17 +108,17 @@ about the image.
 - The image that runs differs from the committed manifest in its registry.
   The runbook has to say so, and the evidence of a session has to record
   which reference ran.
-- The deploy role needs `ecr:` actions it does not have today, a wider role
-  for a saving of cents per node.
+- The deploy role gets `ecr:` actions (one repository path per cluster and
+  the registry login), a wider role for a saving of cents per node.
 - The pattern `<url>:*` is a text match. Its `*` also takes `/` and `:`, so
   it admits strings such as `<url>:5000/other:v1`. That is not a valid image
   reference and names no other registry, and the policy test records it.
 
 ### Neutral
 
-- The copy step in the deploy workflow, the deploy-role permissions in the
-  bootstrap stack (applied by hand), the runbook and the access matrix are
-  separate changes.
+- The copy step in the deploy workflow and the runbook are separate
+  changes. The deploy-role permissions are in the bootstrap stack and the
+  access matrix; the stack is applied by hand.
 - `scripts/test-policies.sh` renders the Terraform policies twice, with the
   entry empty and with it filled for a fixture repository.
 - Only `linux/amd64` is copied; the GPU pool has no other architecture.

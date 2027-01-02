@@ -87,8 +87,10 @@ them back on it.
   repository can assume the role as well. So someone with write access can
   still reach the role with a workflow changed on a branch. That was true
   before this change; what is new is that the role can write the weights
-  bucket and use its key. Naming the two environments in the trust policy
-  would close the first route; it is not done.
+  bucket and use its key. The trust policy has since been changed to name
+  the one environment the workflows use, `dev`, which closes the first
+  route once the bootstrap stack is applied; the pull request route
+  remains.
 - `--stream` has two differences from a full staging, stated in the
   script: files staged before a refusal stay in the bucket without a
   manifest, and a resumed run does not hash a large object that is already
