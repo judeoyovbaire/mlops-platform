@@ -18,7 +18,7 @@
 # own policies.
 #
 # Note: NetworkPolicies are enforced only with enable_network_policy on
-# (modules/eks, off by default). With it on, a namespace created after this
+# (modules/eks, the default). With it on, a namespace created after this
 # policy exists gets default-deny ingress: a workload there with an admission
 # webhook needs its own allow rule for the control plane (see
 # network-policies.yaml).

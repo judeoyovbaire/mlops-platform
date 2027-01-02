@@ -15,7 +15,7 @@ resource "aws_vpc_endpoint" "s3" {
   tags = merge(var.tags, { Name = "${var.cluster_name}-s3" })
 }
 
-# STS interface endpoint, only with NetworkPolicy enforcement. A pod that may
+# STS interface endpoint, only with NetworkPolicy enforcement (the default). A pod that may
 # reach S3 and nothing else still has to exchange its IRSA token at the
 # regional STS endpoint, and STS publishes no address ranges to allow. With
 # private DNS the regional name resolves to these interfaces for the whole

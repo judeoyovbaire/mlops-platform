@@ -148,7 +148,7 @@ spec:
                 key: api-key
           # The Hub client must not be asked for anything: with these set it
           # raises instead of making a request. Blocking the egress itself is
-          # a NetworkPolicy matter and needs enforcement turned on (JDH-401).
+          # a NetworkPolicy matter and needs enforcement, the default (JDH-401).
           - name: HF_HUB_OFFLINE
             value: "1"
           - name: TRANSFORMERS_OFFLINE

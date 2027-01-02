@@ -115,10 +115,11 @@ What is enforced:
 
 Known gaps, tracked openly:
 
-- NetworkPolicies are written but not enforced by default: the VPC CNI network
-  policy agent is behind a flag (`enable_network_policy`). The platform has
-  run with it on three times, on 2026-12-08 and, with GPU pods serving, on
-  2026-12-23 and 2026-12-31; the default is still off.
+- NetworkPolicies are enforced by default only since January 2027
+  (`enable_network_policy`, the VPC CNI network policy agent). The platform
+  has run with them enforced three times, on 2026-12-08 and, with GPU pods
+  serving, on 2026-12-23 and 2026-12-31. The agent runs in standard mode, so
+  a new pod is open until its policies are attached.
 - The three benchmark services still download their weights from the Hugging
   Face Hub at pod start, pinned to a commit. The verified copy in S3 (staging
   script, a `weights-fetch` image that checks every file against a manifest
@@ -194,8 +195,8 @@ docs/                      ADRs, retro, evidence, runbooks
    wait before the pod stops. Open: the cold scale-out, 6 to 8 minutes.
 4. Done 2026-12-23: weight supply chain. The 1.5B model was served from a
    copy in S3 that is hashed and pinned, with egress to the Hub blocked by
-   NetworkPolicy (same evidence). Open: enforcement on by default, and the
-   two 7B models.
+   NetworkPolicy (same evidence). Enforcement is the default since
+   January 2027. Open: the two 7B models.
 5. Inference-aware routing with the Gateway API Inference Extension.
 6. Training side: Kueue and a LoRA job with checkpointing.
 

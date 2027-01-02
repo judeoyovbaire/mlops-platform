@@ -86,13 +86,16 @@ under 4 hours, and treat the teardown as the real stop.
 
 Deploys run in GitHub Actions with the OIDC deploy role, which is the IAM that
 the session tests. (`make deploy-aws` in the README runs the same Terraform
-locally with your SSO credentials, so it skips testing that role.)
+locally with your SSO credentials, so it skips testing that role. It does so
+in one plan and apply, not in the two stages below, and also enforces
+NetworkPolicy by default; that path has not been run with enforcement on.)
 
 ```bash
 gh workflow run ci-cd.yaml --ref main \
   -f cloud=aws -f environment=dev -f action=deploy-infra
 # GPU session: add -f gpu_capacity_check=true to stop before Terraform on a
 # low spot placement score (needs the bootstrap stack applied, step 6 above).
+# NetworkPolicy is enforced unless the dispatch says -f network_policy=false.
 gh run list --workflow=ci-cd.yaml --event workflow_dispatch -L1   # note the run id
 gh run watch <run-id>
 ```
@@ -102,7 +105,7 @@ What the run does, after the validation jobs it waits on:
 | Step | What happens | First dry run |
 |---|---|---|
 | Terraform Plan (AWS) | Plans only `module.eks` while no cluster exists | about 1 min |
-| Stage 1 (EKS) | VPC, NAT, EKS 1.37, the managed node group, S3, KMS, IRSA, access entries | VPC and EKS 12 min; RDS, since removed, 8 min more (the first attempt stopped at RDS) |
+| Stage 1 (EKS) | VPC, NAT, EKS 1.37, the managed node group, S3, KMS, IRSA, access entries, and with NetworkPolicy enforcement (the default) the STS interface endpoint: three interfaces, about 0.033 USD per hour together | VPC and EKS 12 min; RDS, since removed, 8 min more (the first attempt stopped at RDS) |
 | Stage 2 (Kubernetes) | Controllers via Helm, then the ArgoCD `platform-baseline` Application and its gate (Synced and Healthy, capped at about 21 minutes) | 17 min, about 11 of them the gate waiting on an OOMKilled ArgoCD controller; expect 6 to 8 min with #122 |
 
 The clean cycle took 33 minutes from dispatch: about 13 for queueing and the
@@ -399,29 +402,39 @@ Not covered by this: a node-local cache. Blocking Hub egress at the network
 is the next list.
 
 **NetworkPolicy checks (JDH-401 part 2), after everything above has passed.**
-Enforcement is off by default. It ran on 2026-12-08 for 38 minutes
+Enforcement is on by default since January 2027; no deploy has run since then,
+and in the three sessions below the dispatch asked for it. On 2026-12-31 it
+was on from the first deploy of the session, which is what the default now
+does (the input was read from the dispatch command and is not in a capture;
+the first attempt failed in stage 2 on a chart pull and the job was rerun,
+so a deploy from empty state that goes through in one pass with it on has
+not been shown). It ran on 2026-12-08 for 38 minutes
 with no GPU pod (`docs/evidence/session-2026-12-08/README.md`): steps 1 to 5
 and 7 to 9 were run, without step 1's request through the S3 service (no
 predictor ran), and with 4 and 5 on CPU probe pods in place of the vLLM
 services; the step 4 pod waited 30 s in an init container so that its policy
 was attached. It ran again on 2026-12-23 with both vLLM services on GPU
 nodes, step 6 included
-(`docs/evidence/session-2026-12-23/README.md`). Turning it on enforces every
+(`docs/evidence/session-2026-12-23/README.md`). It enforces every
 policy in `infrastructure/kubernetes/network-policies.yaml`, the KEDA chart's
-own, and `allow-weights-from-s3` at once. Do it on a healthy platform, so that
-what breaks is the policies' doing:
+own, and `allow-weights-from-s3` at once. To tell what the policies break
+from what was broken already, deploy once with `-f network_policy=false`,
+check that the platform is healthy, and dispatch again without it; the steps
+below are written for that order. With enforcement on from the first deploy,
+steps 1 and 2 fall away:
 
 1. Before: note `kubectl get pods -A | grep -v Running` (should be empty apart
    from completed Jobs), Prometheus targets up
    (`count by (job) (up == 0)` returns nothing), and one request through the
    S3 service.
-2. Turn it on: dispatch the deploy again with `network_policy` ticked (it sets
-   `enable_network_policy`). Terraform updates the VPC CNI add-on, creates the
-   STS interface endpoint and adds the STS rule to `allow-weights-from-s3`.
-   Every later dispatch needs the tick too: one without it turns enforcement
-   off and removes the endpoint.
+2. Turn it on: dispatch the deploy again without `network_policy=false` (the
+   input sets `enable_network_policy`). Terraform updates the VPC CNI add-on,
+   creates the STS interface endpoint and adds the STS rule to
+   `allow-weights-from-s3`. A later dispatch with `network_policy=false`
+   is meant to turn enforcement off and remove the endpoint; that has not
+   been run on a cluster.
    The deploy role created the endpoint with private DNS on 2026-12-08
-   without any Route 53 permission. That first flag-on deploy failed all the
+   without any Route 53 permission. That first deploy with it on failed all the
    same, on `eks:DescribeUpdate` while waiting for the add-on update; the
    action is now in the bootstrap stack's policy, which is applied by hand.
    If it fails there again, the role was not updated: dispatch again (the
@@ -471,7 +484,9 @@ what breaks is the policies' doing:
 9. Step 1's pod listing again, and `kubectl get applications -n argocd`:
    Synced and Healthy.
 10. If something is broken and not quickly explained, turn it off (dispatch
-    without the tick), record what failed, and fix it in a PR. Denied flows:
+    with `-f network_policy=false`; not yet run on a cluster, and the
+    NetworkPolicy objects stay, since ArgoCD syncs them), record what failed,
+    and fix it in a PR. Denied flows:
     add `nodeAgent.enablePolicyEventLogs` to the add-on configuration for a
     run (it takes about one vCPU per node, so not by default) and read
     `/var/log/aws-routed-eni/network-policy-agent.log` on the node.
@@ -499,11 +514,16 @@ Record each result in `examples/llm-inference/results/`:
    against `http://<predictor-svc>.mlops.svc.cluster.local`:
    `POST /invocations`, `POST /pause` and `POST /tokenize` return 404;
    `POST /v1/chat/completions` returns 401 without the token and 200 with it;
-   `GET /health` and `GET /metrics` return 200. (NetworkPolicy is not
-   enforced, so the request reaches the pod: the 404 is the sidecar's.)
+   `GET /health` and `GET /metrics` return 200.
    Then against the pod IP (`kubectl -n mlops get pod -o wide`):
    `curl -m 3 http://<pod-ip>:8000/health` is refused (vLLM is on loopback
    only) and `POST http://<pod-ip>:8080/pause` returns 404.
+   All of step 4 needs a deploy with `network_policy=false`: only then do
+   the requests reach the pod, so that a 404 is the sidecar's and a refusal
+   is vLLM's. Under enforcement, the default, a pod in `default` reaches
+   nothing in `mlops` and every request here times out, which proves
+   neither. This step has not been run as written; on 2026-12-23 the route
+   requests were sent from inside the pod to the sidecar's port instead.
 5. `scrapeConfig/monitoring/vllm-inference` is still UP through the sidecar.
 
 **JDH-376 run** (after the checks above): the sweep in
@@ -692,6 +712,7 @@ aws elbv2 describe-load-balancers --query 'length(LoadBalancers)'
 aws elb describe-load-balancers --query 'length(LoadBalancerDescriptions)'
 aws ec2 describe-volumes --query 'length(Volumes)'
 aws ec2 describe-network-interfaces --query 'length(NetworkInterfaces)'
+aws ec2 describe-vpc-endpoints --query 'length(VpcEndpoints)'
 aws eks list-clusters --query 'length(clusters)'
 aws ec2 describe-vpcs --filters Name=is-default,Values=false --query 'length(Vpcs)'
 aws secretsmanager list-secrets --query 'length(SecretList)'

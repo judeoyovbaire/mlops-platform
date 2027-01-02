@@ -29,7 +29,7 @@ resource "kubernetes_service_account_v1" "vllm_weights" {
 # network-policies.yaml), which no longer allows 443 to everywhere.
 #
 # In Terraform, not in the baseline, because the addresses are only known
-# here. Inert until var.enable_network_policy is on in modules/eks; the STS
+# here. Inert when var.enable_network_policy is off in modules/eks; the STS
 # rule exists only then, because an egress rule with an empty "to" would
 # allow every destination.
 locals {

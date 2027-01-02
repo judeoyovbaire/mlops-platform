@@ -123,3 +123,10 @@ change what a GPU loads.
 - [Session record, 2026-12-23](../evidence/session-2026-12-23/README.md):
   items 3, 4, 5 and 10
 - `scripts/weights/stage_weights.py`, `scripts/weights/fetch_weights.py`
+
+## Amendment (2027-01-02)
+
+The last line under "Consequences" says enforcement of the egress rule is
+behind a flag that is off by default. Since January 2027 it
+is on by default (`enable_network_policy`), after three sessions with it on.
+The decision here does not change.

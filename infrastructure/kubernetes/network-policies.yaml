@@ -2,10 +2,11 @@
 # Namespace isolation and controlled traffic flow.
 #
 # Enforced only when the VPC CNI network policy agent is on:
-# enable_network_policy in modules/eks, off by default (the deploy workflow's
-# network_policy input sets it). ArgoCD syncs these objects either way. None
-# of them has been enforced on a cluster yet; the first session with the flag
-# on is the test (docs/runbooks/burst-session.md, "NetworkPolicy checks").
+# enable_network_policy in modules/eks, on by default since January 2027 (the
+# deploy workflow's network_policy input sets it). ArgoCD syncs these objects
+# either way. They were enforced in the sessions of 2026-12-08, 2026-12-23
+# and 2026-12-31 (docs/evidence); the checks are in
+# docs/runbooks/burst-session.md, "NetworkPolicy checks".
 #
 # 10.0.0.0/16 below is the VPC (vpc_cidr in modules/eks; a unit test keeps the
 # two equal). It stands for what a pod selector cannot name: the EKS control
@@ -167,9 +168,10 @@ spec:
         # on. The Jobs call a Service, egress is checked before the ClusterIP
         # is translated, and the VPC CNI policy controller adds a ClusterIP to
         # a rule only when the peer selector matches the Service's selector
-        # (read from its source, not tested: check this when enforcement is
-        # turned on). One peer per example service, the S3 one included: the
-        # README benchmarks it the same way. A test keeps the list complete.
+        # (read from its source; under enforcement, bench Jobs reached a
+        # predictor's Service on 2026-12-23 and 2026-12-31). One peer per
+        # example service, the S3 one included: the README benchmarks it the
+        # same way. A test keeps the list complete.
         - podSelector:
             matchLabels:
               app: isvc.llm-qwen-bf16-predictor
@@ -189,8 +191,8 @@ spec:
 ---
 # Allow Prometheus to scrape inference pods: vLLM /metrics through the pod's
 # route-allowlist sidecar on 8080 (ScrapeConfig vllm-inference, JDH-399). The
-# scrape works today only because the VPC CNI does not enforce NetworkPolicy;
-# this admits it for the day enforcement turns on.
+# scrape depends on this rule whenever NetworkPolicy is enforced, which is
+# the default.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

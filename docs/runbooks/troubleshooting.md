@@ -2,7 +2,7 @@
 
 Common issues and their solutions for the MLOps platform.
 
-> **NetworkPolicies are synced but enforced only with the flag on.** The VPC CNI network policy agent is behind `enable_network_policy` (`modules/eks`; the deploy workflow's `network_policy` input), off by default. Check `kubectl get ds aws-node -n kube-system -o yaml | grep -i network-policy` before chasing "network policy blocking" symptoms; the steps below apply only when it is on. With it on, a debug pod in `default` cannot reach the predictors in `mlops` (only `mlops`, `monitoring` and `kube-system` may), and a pod in `mlops` without a `mlops.io/weights-source` label gets DNS and nothing else.
+> **NetworkPolicies are enforced unless the deploy turned that off.** The VPC CNI network policy agent is set by `enable_network_policy` (`modules/eks`; the deploy workflow's `network_policy` input), on by default since January 2027. Check `kubectl get ds aws-node -n kube-system -o yaml | grep -i network-policy` before chasing "network policy blocking" symptoms; the steps below apply only when it is on. With it on, a debug pod in `default` cannot reach the predictors in `mlops` (only `mlops`, `monitoring` and `kube-system` may), and a pod in `mlops` without a `mlops.io/weights-source` label gets DNS and nothing else.
 >
 > **Ad-hoc test pods:** in `mlops` and `kserve`, Kyverno enforces resource limits and rejects `:latest` tags and images outside the publisher allow-list (`restrict-image-registries`). Run throwaway debug pods in `default` (no Kyverno scope) with a pinned tag, as below.
 
@@ -190,7 +190,7 @@ kubectl run test-net -n default --rm -it --image=busybox:1.36 -- wget -O- https:
 
 **Solutions**:
 
-1. **Network policy blocking egress** (only once enforcement is enabled)
+1. **Network policy blocking egress** (not in a deploy with enforcement turned off)
    ```bash
    kubectl get networkpolicy -n <namespace>
    # Check egress rules

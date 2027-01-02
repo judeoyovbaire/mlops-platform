@@ -101,3 +101,9 @@ on one workload is out of proportion.
   [`route-allowlist-checks.txt`](../evidence/session-2026-11-29/route-allowlist-checks.txt)
 - [Session record, 2026-12-23](../evidence/session-2026-12-23/README.md),
   item 3 and "Not done"
+
+## Amendment (2027-01-02)
+
+The Context says NetworkPolicy enforcement is off by default. Since January 2027 it
+is on by default (`enable_network_policy`), after three sessions with it on.
+The decision here does not change.
