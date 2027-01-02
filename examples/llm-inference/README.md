@@ -547,8 +547,8 @@ That is arithmetic from one run of a smaller model, not a measurement; a
 fetch of the same model on a CPU pod on 2026-12-22 took 48.2 s
 ([record](../../docs/evidence/session-2026-12-22/README.md)), and at that
 rate bf16 is about 3 min 57 s. The vLLM image is pulled only after the init
-container ends, so on a new node the fetch and the pull (4 min 52 s on
-2026-12-31) come one after the other. Expect `ProgressDeadlineExceeded` on
+container ends, so on a new node the fetch and the pull (4 min 46 s and 4 min 48 s
+for the two pods of 2026-12-31) come one after the other. Expect `ProgressDeadlineExceeded` on
 the InferenceService while a healthy bf16 pod is still starting: KServe
 v0.21 gives the Deployment 600 seconds (read from its source), and the
 Hub-path bf16 pod already took 10 min 48 s to Ready on 2026-12-31 and
@@ -582,6 +582,33 @@ switches, and, once NetworkPolicy is enforced, by the network. The pod's label
 January 2027 (runbook, "NetworkPolicy checks"). With it on, on 2026-12-23, this
 pod got "Network is unreachable" for `huggingface.co` and reached S3 and
 STS.
+
+## The vLLM image from the session repository
+
+Written on 2027-01-02 and not run: no image has been copied to ECR and no
+pod has started from it
+([ADR-023](../../docs/adr/023-session-ecr-copy-of-the-vllm-image.md)).
+
+A deploy dispatched with `-f session_image=true` creates a private ECR
+repository for the session and copies the vLLM image into it by digest
+(`scripts/copy-session-image.sh`). A new GPU node should then get the
+image's layers through the VPC's S3 endpoint and not through the NAT
+gateway, which bills each GiB; that follows from the route table and has
+not been measured.
+
+The manifests here are unchanged. They keep `image: vllm/vllm-openai:<tag>`
+for two reasons: Renovate tracks the Docker Hub reference, and the copy
+script reads its tag from these lines; and Docker Hub stays the fallback
+when the repository is off or the copy failed. The reference is rewritten
+with `sed` when the services are applied. The commands, what to check
+first and what a session must keep to say it worked are in the
+[runbook](../../docs/runbooks/burst-session.md), "JDH-376, benchmark
+version 2", step 1.
+
+vLLM's image is not signature-verified, from Docker Hub or from ECR:
+`verify-image-signatures` covers this repository's own images only. The
+integrity claim for the copy is that its digest in ECR equals the
+`linux/amd64` digest on Docker Hub, which the copy step prints.
 
 ## Session economics
 

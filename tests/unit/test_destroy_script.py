@@ -18,6 +18,8 @@ that nothing else was asked for.
 from __future__ import annotations
 
 import os
+import re
+import shutil
 import stat
 import subprocess
 from pathlib import Path
@@ -189,3 +191,94 @@ def test_every_exit_goes_through_the_handler():
             assert "FINISHED=1" in line or code[i - 1] == "FINISHED=1", line
     main_body = code[code.index("main() {") :]
     assert main_body[: main_body.index("}")][-1] == "FINISHED=1"
+
+
+# The verification phase on its own: the script without its last line, which
+# is the call to main, sourced beside a copy of common.sh. Nothing before
+# that line runs anything but definitions. `aws` answers "gone" to every
+# check but the ECR one, which answers what the test says.
+STUB_AWS_VERIFY = """#!/bin/bash
+echo "aws $*" >> "${STUB_LOG}"
+case "$1 $2" in
+  "eks describe-cluster") exit 254 ;;
+  "ecr describe-repositories")
+    [[ -n "${STUB_ECR_FAIL:-}" ]] && { echo "AccessDeniedException" >&2; exit 254; }
+    printf '%s\\n' "${STUB_ECR_ANSWER:-}" ;;
+esac
+exit 0
+"""
+
+
+def _verify(
+    tmp_path: Path, shell: str, **env: str
+) -> tuple[subprocess.CompletedProcess[str], list[str]]:
+    body = SCRIPT.read_text().rstrip("\n").splitlines()
+    assert body[-1] == 'main "$@"', "the script no longer ends with the call to main"
+    scripts = tmp_path / "scripts"
+    (scripts / "common").mkdir(parents=True)
+    (scripts / "common/common.sh").write_text((SCRIPT.parent / "common/common.sh").read_text())
+    (scripts / "destroy-aws.sh").write_text("\n".join(body[:-1]) + "\n")
+    bindir = tmp_path / "verify-bin"
+    bindir.mkdir()
+    aws = bindir / "aws"
+    aws.write_text(STUB_AWS_VERIFY)
+    aws.chmod(aws.stat().st_mode | stat.S_IEXEC)
+    log = tmp_path / "verify.log"
+    log.touch()
+    result = subprocess.run(
+        [
+            shutil.which(shell) or shell,
+            "-c",
+            'source "$1"; CLUSTER_NAME=stub-cluster; AWS_REGION=eu-north-1; '
+            "verify_cleanup; FINISHED=1",
+            "verify",
+            str(scripts / "destroy-aws.sh"),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        # The shell by its full path: with this PATH a bare "bash" is /bin/bash.
+        env={"PATH": f"{bindir}:/usr/bin:/bin", "STUB_LOG": str(log), **env},
+    )
+    return result, log.read_text().splitlines()
+
+
+@pytest.mark.parametrize("shell", SHELLS)
+def test_verification_passes_when_no_session_repository_is_left(tmp_path, shell):
+    """Written and not run on an account: this shows the check against a stub."""
+    result, calls = _verify(tmp_path, shell)
+    out = result.stdout + result.stderr
+    assert result.returncode == 0, out
+    assert "No session ECR repository remains" in out
+    assert "All resources cleaned up successfully" in out
+    (ecr,) = [c for c in calls if c.startswith("aws ecr")]
+    assert ecr.startswith("aws ecr describe-repositories --region eu-north-1 ")
+    assert "repositoryName=='stub-cluster/vllm/vllm-openai'" in ecr
+    # Read-only, all of it: the phase looks and reports.
+    verbs = {c.split()[2].split("-")[0] for c in calls}
+    assert verbs <= {"describe", "list", "get"}, verbs
+
+
+def test_verification_reports_a_session_repository_that_is_left(tmp_path):
+    result, calls = _verify(tmp_path, SHELLS[0], STUB_ECR_ANSWER="stub-cluster/vllm/vllm-openai")
+    out = result.stdout + result.stderr
+    assert result.returncode == 1, out
+    assert "Remaining ECR repository: stub-cluster/vllm/vllm-openai" in out
+    assert "1 issue(s) found" in out
+    assert not [c for c in calls if "delete" in c]
+
+
+def test_verification_does_not_take_a_failed_listing_for_gone(tmp_path):
+    result, _ = _verify(tmp_path, SHELLS[0], STUB_ECR_FAIL="1")
+    out = result.stdout + result.stderr
+    assert result.returncode == 1, out
+    assert "Could not list ECR repositories" in out
+    assert "No session ECR repository remains" not in out
+
+
+def test_the_script_never_deletes_a_repository_and_says_what_goes():
+    text = SCRIPT.read_text()
+    assert re.findall(r"aws ecr ([a-z-]+)", text) == ["describe-repositories"]
+    assert "The session ECR repository and its images" in text
+    teardown = (REPO_ROOT / "docs/runbooks/teardown.md").read_text()
+    assert "the session ECR" in teardown and "force_delete" in teardown

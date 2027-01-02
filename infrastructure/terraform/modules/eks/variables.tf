@@ -94,9 +94,10 @@ variable "enable_session_image_repository" {
     copy of the vLLM image that lasts as long as the cluster (ADR-023). GPU
     nodes that pull from it should get the layers through the S3 gateway
     endpoint and not the NAT gateway (not measured). Off by default. The deploy role needs the ecr:
-    actions from the bootstrap stack before this is turned on, and nothing
-    fills the repository yet. Not yet run: the repository has never been
-    created.
+    actions from the bootstrap stack before this is turned on. The deploy
+    workflow sets it from its session_image input and then fills the
+    repository (scripts/copy-session-image.sh). Not yet run: the repository
+    has never been created.
   EOT
   type        = bool
   default     = false

@@ -43,6 +43,11 @@ on:
         required: false
         default: false
         type: boolean
+      session_image:
+        description: "Create the session ECR repository and copy the vLLM image into it by digest (ADR-023; written, not yet run). Needs the deploy role's ecr: actions from the bootstrap stack."
+        required: false
+        default: false
+        type: boolean
 
 env:
   PYTHON_VERSION: "3.12"
@@ -693,6 +698,10 @@ jobs:
       # on a push or a PR. An unticked input arrives as the string 'false',
       # which is not empty, so it is kept.
       TF_VAR_enable_network_policy: ${{ github.event.inputs.network_policy || 'true' }}
+      # The same again for the session ECR repository: 'false', the
+      # variable's default, on a push or a PR, where there are no inputs. An
+      # unticked input also arrives as the string 'false'.
+      TF_VAR_enable_session_image_repository: ${{ github.event.inputs.session_image || 'false' }}
     permissions:
       contents: read
       id-token: write
@@ -879,6 +888,13 @@ jobs:
       # (-f network_policy=false). Off on a cluster that had it on means an
       # add-on update and the endpoint's removal; that has not been run.
       TF_VAR_enable_network_policy: ${{ github.event.inputs.network_policy || 'true' }}
+      # enable_session_image_repository: the session ECR repository for the
+      # vLLM image and its entry in the registry allow-list (ADR-023). Off
+      # unless the dispatch ticks it (-f session_image=true); an unticked
+      # input arrives as the string 'false'. Not yet run. Off on a cluster
+      # that had it on means the repository and its images are deleted while
+      # pods may still name them: keep the input the same for a session.
+      TF_VAR_enable_session_image_repository: ${{ github.event.inputs.session_image || 'false' }}
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -941,6 +957,53 @@ jobs:
         if: github.event.inputs.gpu_capacity_check == 'true'
         run: ./scripts/check-gpu-capacity.sh
 
+      # Before anything is created, as above: with session_image on, stage 1
+      # creates an ECR repository and a later step pushes to it. Written, not
+      # yet run. Two calls, for the two statements the deploy role needs: the
+      # token (not scoped to a repository), and a describe of the repository
+      # by name, which the repository-scoped statement allows. Before the
+      # first deploy there is no repository, so "not found" is the answer
+      # that passes: ECR is expected to refuse a role without the permission
+      # before it looks for the repository (AWS's usual order; not tried
+      # here). What this cannot show is that the role may create the
+      # repository or push to it: those run first in stage 1 and in the copy
+      # step, when the cluster is already billing.
+      - name: Session image preflight (ECR token and repository access)
+        if: github.event.inputs.session_image == 'true'
+        run: |
+          guidance="Check two things: that the bootstrap stack (infrastructure/terraform/bootstrap/aws) has been applied since the ecr: actions were added to the deploy role, and that session_image=true was meant."
+          # The token goes nowhere, and neither does the error text, which
+          # names the role by ARN. No pipe in this step: the default shell
+          # is `bash -e` without pipefail.
+          aws ecr get-login-password --region "${{ env.AWS_REGION }}" > /dev/null 2>&1 || {
+            echo "::error::The deploy role cannot get an ECR authorisation token. ${guidance}"
+            exit 1
+          }
+          repository="mlops-platform-${{ github.event.inputs.environment }}/vllm/vllm-openai"
+          if out=$(aws ecr describe-repositories --region "${{ env.AWS_REGION }}" \
+              --repository-names "${repository}" \
+              --query 'repositories[0].repositoryName' --output text 2>&1); then
+            echo "The repository ${repository} exists and the deploy role may describe it."
+            exit 0
+          fi
+          case "${out}" in
+            *RepositoryNotFoundException*)
+              echo "No repository ${repository} yet, and the deploy role may ask for it."
+              ;;
+            *AccessDenied*)
+              # The message names the role by ARN; it is not printed.
+              echo "::error::The deploy role may not describe the ECR repository ${repository}. ${guidance}"
+              exit 1
+              ;;
+            *)
+              echo "::error::Could not ask ECR for the repository ${repository}; the answer follows, account id taken out."
+              # sed is last, so its status is the pipe's; the step fails on
+              # the next line whatever it was.
+              printf '%s\n' "${out}" | sed -E 's/[0-9]{12}/<account>/g'
+              exit 1
+              ;;
+          esac
+
       - name: Terraform Init
         working-directory: infrastructure/terraform/environments/aws/${{ github.event.inputs.environment }}
         run: |
@@ -969,6 +1032,59 @@ jobs:
         run: |
           echo "Stage 1: Deploying EKS cluster and infrastructure..."
           terraform apply -auto-approve -target=module.eks
+
+      # Between the stages: the repository exists from stage 1, and the
+      # runner is outside the VPC, so the copy does not cross the NAT
+      # gateway. Written, not yet run. The URL is the one Terraform builds
+      # (modules/eks/outputs.tf): account, region, then
+      # <cluster name>/vllm/vllm-openai.
+      #
+      # It may fail without failing the deploy. The likely cause is Docker
+      # Hub's anonymous rate limit, which counts by source address and is
+      # shared with whoever else uses the runner's address; no Docker Hub
+      # credential is kept to avoid it. The repository is then empty, or
+      # lacks the tag, and the session applies the manifests unmodified, from
+      # Docker Hub, as every session so far has. A failure shows as a failed
+      # step in a green job, with a warning on the run unless the step hit
+      # its own time limit: read the step before rewriting any image
+      # reference (runbook, "Deploy").
+      #
+      # `timeout` ends a stuck copy as an ordinary failure, which
+      # continue-on-error covers; timeout-minutes is the backstop behind it.
+      # skopeo and jq come with the runner image (the script stops with exit
+      # 2 and a message if one is missing).
+      #
+      # The account id. GitHub prints a step's script with its expressions
+      # filled in, and its `env:` block, so the id is not taken from the
+      # aws-account step's output and not put in `env:`: the step asks for
+      # it again, masks it, and builds the URL in the shell, where the
+      # printed script shows only the variable. The script takes the id out
+      # of what skopeo and aws write to stderr. None of that covers the rest
+      # of the job: the Terraform steps print the account id in backend
+      # arguments and ARNs, and "Get Outputs" below writes every output to
+      # the run summary, which with this input on includes the repository
+      # URL beside the ARNs already there. Whether the mask set here also
+      # covers the summary has not been checked.
+      - name: Copy the vLLM image to the session repository
+        if: github.event.inputs.session_image == 'true'
+        continue-on-error: true
+        timeout-minutes: 20
+        run: |
+          not_copied="::warning::The vLLM image was not copied to the session repository, or the copy was not verified. Apply the manifests unmodified (from Docker Hub) in this session."
+          # Handled, so the warning is given on this path too: under
+          # `bash -e` a failed assignment would end the step without it.
+          account_id=$(aws sts get-caller-identity --query Account --output text 2>/dev/null) || account_id=""
+          if [ -z "${account_id}" ]; then
+            echo "${not_copied}"
+            exit 1
+          fi
+          echo "::add-mask::${account_id}"
+          repository="${account_id}.dkr.ecr.${AWS_REGION}.amazonaws.com/mlops-platform-${{ github.event.inputs.environment }}/vllm/vllm-openai"
+          timeout -k 30s 15m ./scripts/copy-session-image.sh "${repository}" \
+            || {
+              echo "${not_copied}"
+              exit 1
+            }
 
       - name: Terraform Apply - Stage 2 (Kubernetes Resources)
         working-directory: infrastructure/terraform/environments/aws/${{ github.event.inputs.environment }}

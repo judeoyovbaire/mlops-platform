@@ -54,7 +54,7 @@ variable "enable_network_policy" {
 }
 
 variable "enable_session_image_repository" {
-  description = "Create the session ECR repository for a copy of the vLLM image (see modules/eks, ADR-023). Off by default. The deploy role needs the ecr: actions from the bootstrap stack first. Not yet run."
+  description = "Create the session ECR repository for a copy of the vLLM image (see modules/eks, ADR-023). Off by default; the deploy workflow sets it from its session_image input. The deploy role needs the ecr: actions from the bootstrap stack first. Not yet run."
   type        = bool
   default     = false
 }

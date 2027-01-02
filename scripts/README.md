@@ -10,6 +10,7 @@ built as a signed image), the dashboard generator, and operational checks.
 | `deploy-aws.sh` | Deploy MLOps platform to AWS EKS (`deploy`, `status`, `secrets`, `destroy`) |
 | `destroy-aws.sh` | Tear down AWS infrastructure |
 | `check-gpu-capacity.sh` | Spot placement score for the GPU pool; non-zero exit when a GPU session should not be dispatched |
+| `copy-session-image.sh` | Copy the vLLM image the examples pin from Docker Hub to the session ECR repository, by digest, and compare the digests (ADR-023; the deploy workflow runs it with `session_image=true`). Needs `skopeo`, `jq` and `aws`. Written, not yet run against a registry |
 | `test-policies.sh` | Run the Kyverno policy tests in `tests/policies/` |
 | `test-image-admission.sh` | Run the signature policy against real images with the Kyverno CLI: the ones the manifests pin, or the ones given. Needs the network |
 | `validate-manifests.sh` | kubeconform over the manifests ArgoCD syncs; caches schemas and retries a failed schema download. CI and the pre-commit hook both call it |
