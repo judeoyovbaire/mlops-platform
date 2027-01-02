@@ -1,0 +1,19 @@
+# terraform plan, infrastructure/terraform/bootstrap/aws, main at 8d807a7, 2027-01-02. Resource headers and the summary line; account id masked.
+  # aws_iam_policy.secretsmanager_rds_managed will be destroyed
+  # (because aws_iam_policy.secretsmanager_rds_managed is not in configuration)
+  # aws_iam_policy.terraform_iam will be updated in-place
+  # aws_iam_policy.terraform_services will be updated in-place
+  # aws_iam_policy.terraform_storage will be updated in-place
+  # aws_iam_role.github_actions will be updated in-place
+  # aws_iam_role_policy_attachment.secretsmanager_rds_managed will be destroyed
+  # (because aws_iam_role_policy_attachment.secretsmanager_rds_managed is not in configuration)
+Plan: 0 to add, 4 to change, 2 to destroy.
+
+# terraform apply of that saved plan. Completion lines; account id masked.
+aws_iam_role_policy_attachment.secretsmanager_rds_managed: Destruction complete after 4s
+aws_iam_policy.terraform_iam: Modifications complete after 4s [id=arn:aws:iam::<account>:policy/mlops-platform-gha-terraform-iam]
+aws_iam_policy.terraform_services: Modifications complete after 4s [id=arn:aws:iam::<account>:policy/mlops-platform-gha-terraform-services]
+aws_iam_policy.terraform_storage: Modifications complete after 4s [id=arn:aws:iam::<account>:policy/mlops-platform-gha-terraform-storage]
+aws_iam_policy.secretsmanager_rds_managed: Destruction complete after 1s
+aws_iam_role.github_actions: Modifications complete after 3s [id=mlops-platform-github-actions]
+Apply complete! Resources: 0 added, 4 changed, 2 destroyed.

@@ -5,8 +5,9 @@
 Proposed (2027-01-02). Written and not run. The repository (off by
 default), the admission entry for it, the deploy workflow's `session_image`
 input and the step that copies the image are in the repository. The
-deploy-role permissions are in the bootstrap stack, which is applied by hand
-and has not been applied with them.
+deploy-role permissions are in the bootstrap stack, which was applied by hand
+on 2027-01-02 ([record](../evidence/bootstrap-2027-01-02/README.md)); no
+deploy has used them.
 See "Not shown".
 
 ## Context
@@ -145,8 +146,9 @@ Nothing here has run.
 - The copy script has run against stub commands only. skopeo has not been
   run by it, so that ECR keeps the manifest's digest, and that the copy
   fits in its 15 minutes, are not shown.
-- The bootstrap stack has not been applied with the role's `ecr:` actions.
-  Until it is, a deploy with the input ticked stops at its preflight.
+- The role has its `ecr:` actions since the bootstrap stack was applied on
+  2027-01-02, by IAM's policy simulation. No deploy has run with the input
+  ticked, so the preflight, the create and the push have not met them.
 
 ## Alternatives Considered
 

@@ -1,0 +1,6 @@
+# The Terraform Plan (AWS) job of pull request 309, run 53304682408, job 165078603677: the first job to assume the role after the apply.
+# Triggered by pull_request. Lines from its log, timestamps kept, account id masked; the rest of the log was not kept.
+2027-01-02T13:37:16.0735046Z Assuming role with OIDC
+2027-01-02T13:37:16.4700416Z Authenticated as assumedRoleId <role id>:GitHubActions
+2027-01-02T13:37:56.8196262Z Login Succeeded
+2027-01-02T13:38:11.0812416Z Plan: 124 to add, 0 to change, 0 to destroy.

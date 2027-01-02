@@ -87,7 +87,7 @@ Three files are generated, and a unit test fails if they drift: edit
 | `examples/llm-inference` | The vLLM InferenceServices, autoscaling, benchmark Jobs, and the results |
 | `scripts` | Benchmark harness, weight staging and verification, capacity check, deploy and teardown |
 | `tests/unit`, `tests/policies`, `tests/alerts` | pytest, Kyverno CLI tests, promtool tests |
-| `docs/evidence` | One directory per session: what was captured, and a README that says what it shows. `kind-2027-01-01` is a local check, not a session. Two loose files are from the July 2026 rollback demonstration |
+| `docs/evidence` | One directory per session: what was captured, and a README that says what it shows. `kind-2027-01-01` is a local check and `bootstrap-2027-01-02` the apply of the bootstrap stack; neither is a session. Two loose files are from the July 2026 rollback demonstration |
 
 ## Rules for changes
 
