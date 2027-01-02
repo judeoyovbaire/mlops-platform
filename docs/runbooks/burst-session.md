@@ -82,6 +82,8 @@ under 4 hours, and treat the teardown as the real stop.
    created, if the deploy role lacks `ecr-public:GetAuthorizationToken` and
    `sts:GetServiceBearerToken`. Apply
    `infrastructure/terraform/bootstrap/aws` by hand after any change to it.
+   Staging weights from a runner (`stage-weights.yaml`) needs the same
+   stack for its key and upload statements.
 8. **No merges during the session.** The dispatch shares the `main`
    concurrency group with push runs. It waits behind an in-progress push run
    (about 10 minutes after a merge), and a further merge while it waits
@@ -339,7 +341,15 @@ client must be off for the staging step (the Hub). Record each result in
 2. Staging: `stage_weights.py` finishes and prints the manifest digest. The
    bucket is created by the deploy and destroyed by the teardown, so staging
    cannot be done ahead of the session: start it as soon as Stage 1 (EKS) of the
-   deploy has finished, from a fast link or CloudShell. On 2026-12-08
+   deploy has finished. From a runner (not yet run in a session; keep its
+   run summary and the two disk readings with the evidence):
+
+   ```bash
+   gh workflow run stage-weights.yaml --ref main -f environment=dev -f action=stage
+   ```
+
+   It has its own concurrency group, so it does not wait behind the deploy.
+   The fallback is the laptop, from a fast link or CloudShell. On 2026-12-08
    the 3 GB upload timed out at about 0.2 MB/s. A run that stopped is
    continued with the same `--workdir` and `--resume`, which saves the
    download and the files already in the bucket; the file that was being

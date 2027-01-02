@@ -1,0 +1,184 @@
+# Stage pinned model revisions in the session's weights bucket, from a runner.
+#
+# The bucket is created by the deploy (stage 1) and destroyed by the teardown,
+# so this runs once per session, when stage 1 is green. From a runner the
+# bytes go Hub -> runner -> S3 and never cross the cluster's NAT gateway. From
+# a laptop on a phone hotspot the upload of 3.1 GB took 18 min 23 s on
+# 2026-12-23 (ADR-019, ADR-022). How long a runner takes is not measured.
+#
+# verify-pins needs no AWS access: it recomputes each manifest digest from the
+# Hub and compares it with the pin in examples/llm-inference/. Dispatch it on
+# a pull request's branch to check a new pin. stage does the upload, with the
+# deploy role, and refuses a model whose digest is not the pin.
+#
+# Its own concurrency groups, one per action: the deploy workflow's group is
+# shared with push runs on main, and a staging run must not wait behind one
+# or cancel one; nor should a pin check displace a staging run.
+
+name: Stage Weights
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target environment"
+        required: true
+        default: "dev"
+        type: choice
+        options:
+          - dev
+      action:
+        description: "verify-pins checks the digests against the Hub (no AWS). stage also uploads to the session's weights bucket."
+        required: true
+        default: "verify-pins"
+        type: choice
+        options:
+          - verify-pins
+          - stage
+
+concurrency:
+  group: stage-weights-${{ github.event.inputs.environment }}-${{ github.event.inputs.action }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  AWS_REGION: eu-west-1
+  PYTHON_VERSION: "3.12"
+  # renovate: datasource=github-releases depName=astral-sh/uv
+  UV_VERSION: "0.14.0"
+  HF_HUB_DISABLE_TELEMETRY: "1"
+  # A precaution, not a measurement: --stream is meant to keep one large
+  # file on disk, and whether the Hub client's Xet chunk cache would add to
+  # that was not established. Off, downloads are plain HTTP; their speed
+  # from a runner is not measured either.
+  HF_HUB_DISABLE_XET: "1"
+
+jobs:
+  verify-pins:
+    name: Verify pin (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # One row per staged model. name, repo, revision and manifest_sha256
+        # equal the --prefix and --manifest-sha256 of the InferenceService in
+        # examples/llm-inference/kserve-vllm-s3.yaml; a unit test keeps them so.
+        include:
+          - name: qwen25-1.5b
+            repo: Qwen/Qwen2.5-1.5B-Instruct
+            revision: 989aa7980e4cf806f80c7fef2b1adb7bc71aa306  # pragma: allowlist secret
+            manifest_sha256: 6a3394dc35284077ba17cf427681b41c51c427195e29f4396221117403142d84  # pragma: allowlist secret
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+
+      - name: Install the staging dependencies (hashed lock)
+        run: |
+          uv venv --python "${PYTHON_VERSION}" .venv-stage
+          uv pip install --python .venv-stage/bin/python --require-hashes \
+            -r scripts/weights/requirements-stage.txt
+
+      - name: Recompute the manifest digest from the Hub
+        run: |
+          .venv-stage/bin/python scripts/weights/stage_weights.py --manifest-only \
+            --repo "${{ matrix.repo }}" --revision "${{ matrix.revision }}" \
+            --name "${{ matrix.name }}" --workdir "${RUNNER_TEMP}/pins" \
+            --expect-manifest-sha256 "${{ matrix.manifest_sha256 }}"
+
+  stage:
+    name: Stage (${{ matrix.name }})
+    if: github.event.inputs.action == 'stage'
+    needs: verify-pins
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: ${{ github.event.inputs.environment }}
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: qwen25-1.5b
+            repo: Qwen/Qwen2.5-1.5B-Instruct
+            revision: 989aa7980e4cf806f80c7fef2b1adb7bc71aa306  # pragma: allowlist secret
+            manifest_sha256: 6a3394dc35284077ba17cf427681b41c51c427195e29f4396221117403142d84  # pragma: allowlist secret
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+
+      - name: Install the staging dependencies (hashed lock)
+        run: |
+          uv venv --python "${PYTHON_VERSION}" .venv-stage
+          uv pip install --python .venv-stage/bin/python --require-hashes \
+            -r scripts/weights/requirements-stage.txt
+
+      # After the install, so no package's install code runs with the role.
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+
+      # The name Terraform gives the bucket (modules/eks/storage.tf). It
+      # exists once stage 1 of the deploy has finished.
+      - name: Find the weights bucket
+        id: bucket
+        run: |
+          set -o pipefail
+          account_id=$(aws sts get-caller-identity --query Account --output text)
+          echo "::add-mask::${account_id}"
+          bucket="mlops-platform-${{ github.event.inputs.environment }}-model-weights-${account_id}"
+          if ! aws s3api head-bucket --bucket "${bucket}" 2>/dev/null; then
+            echo "::error::The weights bucket does not exist or cannot be read. It is created by stage 1 of the deploy: dispatch this when that step is green."
+            exit 1
+          fi
+          echo "name=${bucket}" >> "$GITHUB_OUTPUT"
+
+      - name: Disk before
+        run: df -h "${RUNNER_TEMP}"
+
+      # --stream: the large files go one at a time, so the disk holds one of
+      # them. --resume: a rerun of a failed job skips what is in the bucket.
+      - name: Stage the revision
+        run: |
+          mkdir -p "${RUNNER_TEMP}/weights"
+          .venv-stage/bin/python scripts/weights/stage_weights.py --stream --resume \
+            --repo "${{ matrix.repo }}" --revision "${{ matrix.revision }}" \
+            --name "${{ matrix.name }}" --workdir "${RUNNER_TEMP}/weights" \
+            --bucket "${{ steps.bucket.outputs.name }}" \
+            --expect-manifest-sha256 "${{ matrix.manifest_sha256 }}"
+
+      - name: Disk after, and what was left in the work directory
+        if: always()
+        run: |
+          df -h "${RUNNER_TEMP}"
+          du -sh "${RUNNER_TEMP}/weights" "${HOME}/.cache/huggingface" 2>/dev/null || true
+
+      - name: Summary
+        run: |
+          set -o pipefail
+          prefix="models/${{ matrix.name }}/${{ matrix.revision }}"
+          {
+            echo "### ${{ matrix.name }}"
+            echo ""
+            echo "Prefix \`${prefix}\`, manifest digest \`${{ matrix.manifest_sha256 }}\`."
+            echo ""
+            echo '```'
+            aws s3 ls "s3://${{ steps.bucket.outputs.name }}/${prefix}/" --recursive --summarize | tail -3
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

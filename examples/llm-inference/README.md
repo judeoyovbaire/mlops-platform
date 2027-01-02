@@ -407,6 +407,14 @@ uv run --with huggingface_hub python scripts/weights/stage_weights.py --manifest
 The digest in the file was computed this way on 2026-12-07. A manifest in the
 bucket that does not match it makes the pod fail closed.
 
+Staging can also run from a GitHub-hosted runner
+(`.github/workflows/stage-weights.yaml`,
+[ADR-022](../../docs/adr/022-stage-weights-from-a-ci-runner.md)): its
+`verify-pins` action recomputes the digest the same way and needs no AWS
+access, and `stage` uploads one large file at a time and refuses a revision
+whose digest is not the pin. It has not run against a bucket yet; step 1
+below is the laptop path, which has.
+
 In a session (cluster up, Secret `vllm-api-key` and the shared ConfigMap
 applied as above), from `examples/llm-inference`:
 

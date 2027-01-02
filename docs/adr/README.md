@@ -21,6 +21,7 @@ the record.
 | [019](019-weights-from-s3-against-a-pinned-manifest.md) | Serve model weights from S3 against a manifest digest pinned in git | Accepted for one service | 2026-12 |
 | [020](020-route-allowlist-in-front-of-vllm.md) | A route allowlist in front of vLLM, with vLLM on loopback | Accepted | 2026-11 |
 | [021](021-benchmark-method-and-its-limits.md) | Benchmark method: closed-loop sweeps, priced at the spot floor | Accepted | 2026-11 |
+| [022](022-stage-weights-from-a-ci-runner.md) | Stage model weights from a CI runner | Proposed | 2027-01 |
 
 ADRs 018 to 021 were written on 2026-12-28 to record decisions already made;
 the date is when the decision was made.
