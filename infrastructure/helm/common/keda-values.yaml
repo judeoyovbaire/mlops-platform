@@ -52,7 +52,7 @@ prometheus:
 # operator's query to Prometheus). Kyverno generates no default-deny-ingress
 # here (the namespace is excluded in default-networkpolicy.yaml): these
 # policies already isolate all three components. Like every NetworkPolicy here,
-# enforced only with enable_network_policy on (modules/eks). The chart allows
+# enforced only with enable_network_policy on (modules/eks, the default). The chart allows
 # egress to the API server through a namespace selector, which matches pods,
 # and the EKS control-plane endpoints are not pods: allow-apiserver-egress in
 # infrastructure/kubernetes/network-policies.yaml adds HTTPS to everywhere for

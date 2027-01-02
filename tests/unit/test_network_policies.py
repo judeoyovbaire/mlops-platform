@@ -1,9 +1,8 @@
 """NetworkPolicy invariants that can be checked without a cluster.
 
-Enforcement is off by default (enable_network_policy in modules/eks) and no
-policy here has run on a cluster. These tests hold the properties the design
-depends on, so that the first session with enforcement on tests the cluster
-and not a typo:
+Enforcement is on by default (enable_network_policy in modules/eks). These
+tests hold the properties the design depends on, so that a session tests the
+cluster and not a typo:
 
 - the VPC range written into the baseline equals the one Terraform creates;
 - nothing in the baseline opens HTTPS to everywhere for the pod that must not
@@ -145,3 +144,32 @@ def test_the_bench_jobs_can_reach_every_example_service() -> None:
     assert len(names) == 4
     for name in names:
         assert {"app": f"isvc.{name}-predictor"} in peers, name
+
+
+def test_enforcement_is_on_by_default_everywhere_it_is_set() -> None:
+    """Terraform's two variables and the deploy workflow agree that it is on.
+
+    A push or a pull request has no inputs, so the workflow's fallback is what
+    the plan job uses there; an unticked input arrives as the string 'false',
+    which the `||` keeps.
+    """
+    for path in (EKS_VARIABLES, DEV_VARIABLES):
+        text = path.read_text()
+        block = text[text.index('variable "enable_network_policy"') :]
+        block = block[: block.index("\n}\n")]
+        assert re.search(r"^\s*default\s*=\s*true\s*$", block, re.M), path
+
+    workflow_text = (REPO_ROOT / ".github/workflows/ci-cd.yaml").read_text()
+    workflow = yaml.safe_load(workflow_text)
+    # PyYAML reads the key `on` as True.
+    dispatch = workflow.get("on", workflow.get(True))["workflow_dispatch"]
+    assert dispatch["inputs"]["network_policy"]["default"] is True
+    expression = "${{ github.event.inputs.network_policy || 'true' }}"
+    jobs = [
+        name
+        for name, job in workflow["jobs"].items()
+        if "TF_VAR_enable_network_policy" in (job.get("env") or {})
+    ]
+    assert len(jobs) == 2, jobs
+    for name in jobs:
+        assert workflow["jobs"][name]["env"]["TF_VAR_enable_network_policy"] == expression, name

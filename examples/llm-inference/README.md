@@ -472,8 +472,8 @@ one of the two GPU slots.
 Traffic to the Hub is refused twice: by the client library's offline
 switches, and, once NetworkPolicy is enforced, by the network. The pod's label
 `mlops.io/weights-source: s3` selects a policy that allows S3 and STS only
-(`allow-weights-from-s3`, Terraform). Enforcement is behind a flag that is off
-by default (runbook, "NetworkPolicy checks"). With it on, on 2026-12-23, this
+(`allow-weights-from-s3`, Terraform). Enforcement is on by default since
+January 2027 (runbook, "NetworkPolicy checks"). With it on, on 2026-12-23, this
 pod got "Network is unreachable" for `huggingface.co` and reached S3 and
 STS.
 

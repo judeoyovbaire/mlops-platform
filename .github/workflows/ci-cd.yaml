@@ -34,9 +34,9 @@ on:
           - validate-only
           - deploy-infra
       network_policy:
-        description: "Enforce NetworkPolicy (VPC CNI agent, STS endpoint). Off by default."
+        description: "Enforce NetworkPolicy (VPC CNI agent, STS endpoint). On by default; untick to deploy without it."
         required: false
-        default: false
+        default: true
         type: boolean
       gpu_capacity_check:
         description: "Stop before Terraform if the spot placement score for the GPU pool is low (GPU sessions). Needs ec2:GetSpotPlacementScores on the deploy role."
@@ -689,8 +689,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      # The same value the deploy job applies; 'false' on a push or a PR.
-      TF_VAR_enable_network_policy: ${{ github.event.inputs.network_policy || 'false' }}
+      # The same value the deploy job applies; 'true', the variable's default,
+      # on a push or a PR. An unticked input arrives as the string 'false',
+      # which is not empty, so it is kept.
+      TF_VAR_enable_network_policy: ${{ github.event.inputs.network_policy || 'true' }}
     permissions:
       contents: read
       id-token: write
@@ -858,9 +860,10 @@ jobs:
     environment: ${{ github.event.inputs.environment }}
     env:
       # enable_network_policy in environments/aws/dev: the VPC CNI policy
-      # agent and the STS endpoint. A dispatch without the tick turns it off
-      # again and removes the endpoint.
-      TF_VAR_enable_network_policy: ${{ github.event.inputs.network_policy || 'false' }}
+      # agent and the STS endpoint. On unless the dispatch unticks it
+      # (-f network_policy=false). Off on a cluster that had it on means an
+      # add-on update and the endpoint's removal; that has not been run.
+      TF_VAR_enable_network_policy: ${{ github.event.inputs.network_policy || 'true' }}
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
