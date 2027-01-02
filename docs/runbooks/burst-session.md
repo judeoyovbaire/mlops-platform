@@ -77,7 +77,12 @@ under 4 hours, and treat the teardown as the real stop.
    UTC. The deploy can also run the check itself and stop before
    Terraform (`-f gpu_capacity_check=true`), once the deploy role has
    `ec2:GetSpotPlacementScores` (bootstrap stack, applied by hand).
-7. **No merges during the session.** The dispatch shares the `main`
+7. **Bootstrap stack applied (every session).** The deploy job logs in to
+   `public.ecr.aws` before Terraform and stops there, before anything is
+   created, if the deploy role lacks `ecr-public:GetAuthorizationToken` and
+   `sts:GetServiceBearerToken`. Apply
+   `infrastructure/terraform/bootstrap/aws` by hand after any change to it.
+8. **No merges during the session.** The dispatch shares the `main`
    concurrency group with push runs. It waits behind an in-progress push run
    (about 10 minutes after a merge), and a further merge while it waits
    cancels it.
@@ -644,8 +649,16 @@ Lessons from the 2026-12-31 session:
   then from its defaults, and says so whenever it stops. The unit tests
   show only that it then reaches its preflight, against stub commands; a
   rerun that goes on to destroy what is left has not been run.
-- A first deploy can fail on a rate limit from `public.ecr.aws` (429 on the
-  Karpenter chart); rerun the failed job.
+- A first deploy failed on a rate limit from `public.ecr.aws` (429 on the
+  Karpenter chart) that day, as it had on 2026-12-22. A rerun of the failed
+  job passed this time, and a second dispatch did on 2026-12-22. The deploy
+  job now logs in to `public.ecr.aws` before Terraform, so its pull is not
+  anonymous, and the plan job it waits for does the same when it can. The
+  login has not run in a session yet, and it needs two actions on the deploy
+  role (bootstrap stack, applied by hand): without them the deploy job
+  stops at the login step, before anything is created, and the plan job
+  warns and pulls anonymously. If the chart pull still fails, rerun the
+  failed job.
 
 ## Evidence
 
