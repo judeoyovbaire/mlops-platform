@@ -275,3 +275,29 @@ GPU time, from the launch and termination times: 1 h 26 min of g5.xlarge
 The product name of the proxy client on the laptop was replaced by "proxy
 client" in finding 7 above and in the 20:16 line of
 `session-terminal-excerpts.txt`. Nothing else in this record was changed.
+
+## Addition, 2027-01-02: cost
+
+The Cost section above says "not known yet". Cost Explorer for 2026-12-23
+(unblended, read on 2027-01-02, final): **6.22 USD**
+(`cost-by-usage-type.txt`).
+
+| Line | USD | Usage |
+|---|---|---|
+| NAT gateway, data processed | 2.44 | 50.9 GB |
+| GPU nodes (spot) | 1.75 | g5.xlarge 1.43 h (0.95), g5.2xlarge 0.84 h (0.80) |
+| Regional data transfer (between zones) | 1.04 | 104.1 GB |
+| t3.large (general nodes) | 0.44 | 4.88 h |
+| EKS control plane | 0.17 | 1.73 h |
+| NAT gateway, hours | 0.14 | 3 h |
+| Cost Explorer API | 0.08 | 8 requests |
+| EBS gp3 | 0.06 | |
+| KMS | 0.04 | |
+| VPC endpoint, hours | 0.03 | 3 h |
+| Public IPv4 | 0.01 | |
+
+Lines under a cent are left out, so the rows come to 6.20 USD. The billed
+GPU hours are 1 h 26 min 05 s and 50 min 22 s, against the 1 h 26 min and
+50 min 34 s above.
+
+Nothing else in this record was changed.

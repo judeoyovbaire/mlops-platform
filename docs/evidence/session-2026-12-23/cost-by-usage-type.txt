@@ -1,0 +1,27 @@
+# Cost Explorer, the project's account, 2026-12-23, unblended, by usage type. Read 2027-01-02T09:29Z; Estimated=false.
+# usage type, USD, quantity, unit (zero-cost lines left out)
+EU-NatGateway-Bytes	2.4432170398	50.9003549944	GB
+EU-DataTransfer-Regional-Bytes	1.0414556897	104.1455689646	GB
+EU-SpotUsage:g5.xlarge	0.9493555474	1.434722	Hrs
+EU-SpotUsage:g5.2xlarge	0.7993185768	0.839444	Hrs
+EU-BoxUsage:t3.large	0.444828	4.8775	Hrs
+EU-AmazonEKS-Hours:perCluster	0.17334	1.7334	Hrs
+EU-NatGateway-Hours	0.144	3	Hrs
+USE1-APIRequest	0.08	8	Requests
+EU-EBS:VolumeUsage.gp3	0.0581449223	0.6607377539	GB-Month
+eu-west-1-KMS-Keys	0.038978494	0.038978494	Keys
+EU-VpcEndpoint-Hours	0.033	3	Hrs
+EU-PublicIPv4:InUseAddress	0.008456945	1.691389	Hrs
+EU-Requests-Tier1	0.00345	1059	Requests
+EU-EUW3-AWS-Out-Bytes	0.0005422298	0.02711149	GB
+EU-Requests-Tier2	0.0002924	731	Requests
+EU-PublicIPv4:IdleAddress	0.00026389	0.052778	Hrs
+EU-TimedStorage-ByteHrs	0.0000590148	0.00256586	GB-Month
+EU-TimedStorage-SIA-ByteHrs	0.0000411799	0.0032943898	GB-Month
+EU-USE1-AWS-Out-Bytes	0.0000383804	0.0019190244	GB
+EU-AWSSecretsManager-APIRequests	0.000015	3	API Requests
+EU-USW2-AWS-Out-Bytes	0.0000059361	0.0002968079	GB
+EU-EUC1-AWS-Out-Bytes	0.0000022311	0.0001115557	GB
+EU-VpcEndpoint-Bytes	0.0000011408	0.00011408	GB
+EU-EUW2-AWS-Out-Bytes	0.000001114	0.0000557	GB
+# total	6.2188
