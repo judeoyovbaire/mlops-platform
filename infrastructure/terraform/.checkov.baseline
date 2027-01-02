@@ -14,6 +14,7 @@
                 {
                     "resource": "aws_iam_policy.terraform_services",
                     "check_ids": [
+                        "CKV_AWS_287",
                         "CKV_AWS_290",
                         "CKV_AWS_355"
                     ]

@@ -44,7 +44,7 @@ loop on 2026-11-29; the rules they produced still apply.
 | Identity | Used by | AWS access | Definition |
 |---|---|---|---|
 | `${cluster_name}-karpenter-node` (EC2 instance role) | Karpenter-provisioned nodes | EKS worker, CNI, ECR read-only, SSM core (AWS-managed policies) | [`modules/eks/karpenter.tf`](../infrastructure/terraform/modules/eks/karpenter.tf) |
-| `mlops-platform-github-actions` (OIDC federation) | CI/CD pipeline (GitHub Actions) | Terraform provisioning: scoped to repo `main`/PR/environment subjects | bootstrap stack (`infrastructure/terraform/bootstrap/aws/`) |
+| `mlops-platform-github-actions` (OIDC federation) | CI/CD pipeline (GitHub Actions) | Terraform provisioning: scoped to repo `main`/PR/environment subjects. Also a login token for `public.ecr.aws` (`ecr-public:GetAuthorizationToken`, `sts:GetServiceBearerToken`), which reads public images and nothing in the account | bootstrap stack (`infrastructure/terraform/bootstrap/aws/`) |
 
 The vLLM predictors (`examples/llm-inference`) run under the namespace's
 default service account with no IAM role: they pull ungated weights from the

@@ -642,6 +642,26 @@ resource "aws_iam_policy" "terraform_services" {
         Effect   = "Allow"
         Action   = "sts:GetCallerIdentity"
         Resource = "*"
+      },
+      # The deploy job logs in to public.ecr.aws before Terraform pulls the
+      # Karpenter chart, so the pull is not held to the anonymous limit that
+      # shared runners reach (2026-12-22, 2026-12-31). Neither action takes a
+      # resource, and neither gives access to anything in this account: the
+      # token reads public images. Checkov counts the first as credentials
+      # exposure (CKV_AWS_287, in the baseline for this policy). No condition
+      # on the second: sts:AWSServiceName would narrow it, but AWS documents
+      # no value for ECR Public, and a wrong one would stop every deploy.
+      {
+        Sid      = "EcrPublicLogin"
+        Effect   = "Allow"
+        Action   = "ecr-public:GetAuthorizationToken"
+        Resource = "*"
+      },
+      {
+        Sid      = "EcrPublicBearerToken"
+        Effect   = "Allow"
+        Action   = "sts:GetServiceBearerToken"
+        Resource = "*"
       }
     ]
   })
