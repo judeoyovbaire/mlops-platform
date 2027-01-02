@@ -16,19 +16,50 @@ TF_DIR="${PROJECT_ROOT}/infrastructure/terraform/environments/aws/dev"
 DEFAULT_CLUSTER_NAME="mlops-platform-dev"
 DEFAULT_AWS_REGION="eu-west-1"
 
+# Remove the throwaway kubeconfig, and never stop without saying so. Under
+# `set -e` a failed command that nothing handles ends the script with no
+# message; on 2026-12-31 a rerun stopped that way after the banner.
+# FINISHED is set only where the script means to end. Without it an exit
+# status of 0 is not believed: macOS /bin/bash 3.2 reports 0 to an EXIT trap
+# after an unbound-variable abort.
+TMP_KUBECONFIG=""
+FINISHED=0
+on_exit() {
+    local rc=$?
+    if [[ -n "${TMP_KUBECONFIG}" ]]; then
+        rm -f "${TMP_KUBECONFIG}" || true
+    fi
+    if [[ "${rc}" -eq 0 && "${FINISHED}" != "1" ]]; then
+        rc=1
+    fi
+    if [[ "${rc}" -ne 0 ]]; then
+        print_error "destroy-aws.sh stopped with exit ${rc}. Nothing after the last line above ran." || true
+    fi
+    exit "${rc}"
+}
+trap on_exit EXIT
+
 # Get cluster configuration
 get_cluster_config() {
     cd "${TF_DIR}"
 
-    # Try to get from terraform output first
-    if terraform output cluster_name &>/dev/null; then
-        CLUSTER_NAME=$(terraform output -raw cluster_name 2>/dev/null)
-        AWS_REGION=$(terraform output -raw configure_kubectl 2>/dev/null | grep -oE '\-\-region [a-z0-9-]+' | awk '{print $2}')
+    # Read the cluster from the state's outputs where they exist. Once a
+    # destroy has removed them (a rerun after one that stopped part-way),
+    # `terraform output` warns, exits 0 and prints nothing, and grep finds no
+    # match. Neither lookup may end the script: CLUSTER_NAME and AWS_REGION
+    # from the environment apply next, then the defaults. The sweep and the
+    # verification look only where these point, so a stack deployed under
+    # another name or region needs them set for a rerun.
+    local name region
+    name=$(terraform output -raw cluster_name 2>/dev/null || true)
+    region=$(terraform output -raw configure_kubectl 2>/dev/null \
+        | grep -oE -- '--region [a-z0-9-]+' | awk '{print $2}' || true)
+    if [[ -z "${name}" || -z "${region}" ]]; then
+        print_warning "Cluster name or region not readable from the state's outputs;"
+        print_warning "using CLUSTER_NAME and AWS_REGION from the environment, or the defaults"
     fi
-
-    # Fallback to defaults
-    CLUSTER_NAME=${CLUSTER_NAME:-$DEFAULT_CLUSTER_NAME}
-    AWS_REGION=${AWS_REGION:-$DEFAULT_AWS_REGION}
+    CLUSTER_NAME=${name:-${CLUSTER_NAME:-$DEFAULT_CLUSTER_NAME}}
+    AWS_REGION=${region:-${AWS_REGION:-$DEFAULT_AWS_REGION}}
 
     export CLUSTER_NAME AWS_REGION
 
@@ -36,9 +67,9 @@ get_cluster_config() {
     # kubeconfig. The cleanup deletes all ClusterPolicies and webhooks; running
     # it against whatever context happened to be current could hit another
     # cluster. If the cluster is gone, kubectl simply fails and cleanup skips.
-    KUBECONFIG="$(mktemp)"
+    TMP_KUBECONFIG="$(mktemp)"
+    KUBECONFIG="${TMP_KUBECONFIG}"
     export KUBECONFIG
-    trap 'rm -f "${KUBECONFIG}"' EXIT
     aws eks update-kubeconfig --region "${AWS_REGION}" --name "${CLUSTER_NAME}" \
         --kubeconfig "${KUBECONFIG}" >/dev/null 2>&1 \
         || print_warning "Could not fetch kubeconfig for ${CLUSTER_NAME}; Kubernetes cleanup will be skipped"
@@ -548,7 +579,7 @@ main() {
             if [[ "$FORCE" != true ]]; then
                 read -p "Continue anyway? (yes/no): " -r
                 echo
-                [[ $REPLY == "yes" ]] || { print_info "Destroy cancelled"; exit 0; }
+                [[ $REPLY == "yes" ]] || { print_info "Destroy cancelled"; FINISHED=1; exit 0; }
             fi
         fi
     fi
@@ -558,6 +589,7 @@ main() {
         echo
         if [[ ! $REPLY == "yes" ]]; then
             print_info "Destroy cancelled"
+            FINISHED=1
             exit 0
         fi
     fi
@@ -592,6 +624,7 @@ main() {
     echo ""
     print_status "Destroy process complete!"
     print_info "Run 'kubectl config delete-context ${CLUSTER_NAME}' to clean up local kubeconfig"
+    FINISHED=1
 }
 
 # Handle help
@@ -613,6 +646,7 @@ if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
     echo "  - Soft-deleted Secrets Manager entries"
     echo ""
     echo "See docs/runbooks/teardown.md for the full procedure."
+    FINISHED=1
     exit 0
 fi
 

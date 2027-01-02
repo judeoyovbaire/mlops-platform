@@ -617,7 +617,13 @@ Lessons from the 2026-12-31 session:
   check that no Terraform process is running, `terraform force-unlock` the
   lock this machine holds, `terraform state push errored.tfstate`, then
   `terraform destroy -auto-approve` there and the sweep below by hand.
-  `destroy-aws.sh` cannot pick up a half-finished destroy.
+  That day `destroy-aws.sh` could not pick up the half-finished destroy:
+  its rerun stopped after the banner without a message, probably because
+  the state had no outputs left. It now takes the cluster name and region
+  from the state's outputs, then from `CLUSTER_NAME` and `AWS_REGION`,
+  then from its defaults, and says so whenever it stops. The unit tests
+  show only that it then reaches its preflight, against stub commands; a
+  rerun that goes on to destroy what is left has not been run.
 - A first deploy can fail on a rate limit from `public.ecr.aws` (429 on the
   Karpenter chart); rerun the failed job.
 
