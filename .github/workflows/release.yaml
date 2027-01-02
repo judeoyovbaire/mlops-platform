@@ -22,7 +22,7 @@ jobs:
           fetch-depth: 0
 
       - name: Setup Kustomize
-        uses: yokawasa/action-setup-kube-tools@f8b2f6cdd1eb8575530049beacfe5d04c0ea8944 # v0.14.1
+        uses: yokawasa/action-setup-kube-tools@6b6802b7eab7589aa392b4eabc673f638f444ecf # v0.15.1
         with:
           setup-tools: kustomize
           # renovate: datasource=github-releases depName=kubernetes-sigs/kustomize extractVersion=^kustomize/v(?<version>.*)$
@@ -74,7 +74,7 @@ jobs:
           } > release-notes.md
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3
         with:
           body_path: release-notes.md
           files: |
