@@ -5,7 +5,7 @@ tests hold the properties the design depends on, so that a session tests the
 cluster and not a typo:
 
 - the VPC range written into the baseline equals the one Terraform creates;
-- nothing in the baseline opens HTTPS to everywhere for the pod that must not
+- nothing in the baseline opens HTTPS to everywhere for the pods that must not
   reach the Hugging Face Hub (JDH-401);
 - every vLLM example says where its weights come from, because a pod with no
   such label gets DNS and nothing else.
@@ -86,7 +86,7 @@ def test_mlops_default_egress_is_dns_only() -> None:
     assert rule["to"], "the DNS rule must name the cluster DNS pods"
 
 
-def test_hub_services_get_https_and_the_s3_service_does_not() -> None:
+def test_hub_services_get_https_and_the_s3_services_do_not() -> None:
     def open_https(labels: dict[str, str]) -> list[str]:
         """Baseline policies in mlops that give these labels HTTPS to everywhere."""
         names = []
@@ -108,9 +108,11 @@ def test_hub_services_get_https_and_the_s3_service_does_not() -> None:
         assert labels.get(SOURCE_LABEL) == "hub", name
         assert open_https(labels) == ["allow-weights-from-hub"], name
 
-    (s3_labels,) = predictor_labels("kserve-vllm-s3.yaml").values()
-    assert s3_labels.get(SOURCE_LABEL) == "s3"
-    assert open_https(s3_labels) == []
+    staged = predictor_labels("kserve-vllm-s3.yaml")
+    assert sorted(staged) == sorted(f"{name}-s3" for name in hub)
+    for name, labels in staged.items():
+        assert labels.get(SOURCE_LABEL) == "s3", name
+        assert open_https(labels) == [], name
 
 
 def test_the_s3_policy_never_has_an_empty_peer_list() -> None:
@@ -141,7 +143,7 @@ def test_the_bench_jobs_can_reach_every_example_service() -> None:
     (rule,) = bench["spec"]["egress"]
     peers = [peer["podSelector"].get("matchLabels") for peer in rule["to"]]
     names = [*predictor_labels("kserve-vllm.yaml"), *predictor_labels("kserve-vllm-s3.yaml")]
-    assert len(names) == 4
+    assert len(names) == 6  # three from the Hub, and each again from S3
     for name in names:
         assert {"app": f"isvc.{name}-predictor"} in peers, name
 

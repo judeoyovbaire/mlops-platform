@@ -76,11 +76,19 @@ them back on it.
   What bounds it is the pod's verification, not the role.
 - The deploy role's trust policy admits runs on `main`, pull requests from
   branches of this repository, and any job that names a GitHub environment
-  of it. The `dev` environment has no protection rules and no branch
-  policy (read on 2027-01-02, not in the repository), so someone with write
-  access can dispatch a branch's copy of this workflow with the role. That
-  was true of the deploy workflow before this change; what is new is that
-  the role can write the weights bucket and use its key.
+  of it, whatever the environment is called. Since 2027-01-02 the `dev` and
+  `production` environments are restricted to the `main` branch (a
+  repository setting, read back from the GitHub API that day; it is not in
+  the repository), so a job can name one of those two only from `main`.
+  When this was first written they had no rules. That restriction does not
+  close the path: the policy accepts any environment name, GitHub creates
+  an environment the first time a job names a new one (its documentation,
+  not tried here), and a `pull_request` job from a branch of this
+  repository can assume the role as well. So someone with write access can
+  still reach the role with a workflow changed on a branch. That was true
+  before this change; what is new is that the role can write the weights
+  bucket and use its key. Naming the two environments in the trust policy
+  would close the first route; it is not done.
 - `--stream` has two differences from a full staging, stated in the
   script: files staged before a refusal stay in the bucket without a
   manifest, and a resumed run does not hash a large object that is already
@@ -94,8 +102,10 @@ them back on it.
   Hub-to-runner and runner-to-S3 rates are unmeasured.
 - The KMS statement's encryption-context condition has not met a real
   multipart upload. If staging is denied, it is the first thing to check.
-- Only the 1.5B model is in the matrix. The 7B services and their pins are
-  a separate change.
+- All three models are in the matrix since 2027-01-02: the 1.5B one and the
+  two 7B ones, whose S3 services and pins were added to
+  `kserve-vllm-s3.yaml` that day. None has been staged from a runner, and
+  the 7B models have never been staged at all or served from S3.
 - No saving is claimed. The vLLM image still crosses the NAT gateway on
   every new GPU node.
 

@@ -4,7 +4,10 @@
 # so this runs once per session, when stage 1 is green. From a runner the
 # bytes go Hub -> runner -> S3 and never cross the cluster's NAT gateway. From
 # a laptop on a phone hotspot the upload of 3.1 GB took 18 min 23 s on
-# 2026-12-23 (ADR-019, ADR-022). How long a runner takes is not measured.
+# 2026-12-23 (ADR-019, ADR-022). How long a runner takes is not measured,
+# for that model or for the two 7B ones, so nothing says the stage job's
+# timeout is long enough for the largest: a job that hits it is rerun, and
+# --resume skips what is already in the bucket.
 #
 # verify-pins needs no AWS access: it recomputes each manifest digest from the
 # Hub and compares it with the pin in examples/llm-inference/. Dispatch it on
@@ -64,13 +67,23 @@ jobs:
       fail-fast: false
       matrix:
         # One row per staged model. name, repo, revision and manifest_sha256
-        # equal the --prefix and --manifest-sha256 of the InferenceService in
+        # equal the --prefix and --manifest-sha256 of an InferenceService in
         # examples/llm-inference/kserve-vllm-s3.yaml; a unit test keeps them so.
+        # The two 7B rows (15.24 GB and 5.58 GB, the Hub's sizes read on
+        # 2027-01-02) have never been staged, from a runner or otherwise.
         include:
           - name: qwen25-1.5b
             repo: Qwen/Qwen2.5-1.5B-Instruct
             revision: 989aa7980e4cf806f80c7fef2b1adb7bc71aa306  # pragma: allowlist secret
             manifest_sha256: 6a3394dc35284077ba17cf427681b41c51c427195e29f4396221117403142d84  # pragma: allowlist secret
+          - name: qwen25-7b
+            repo: Qwen/Qwen2.5-7B-Instruct
+            revision: a09a35458c702b33eeacc393d103063234e8bc28  # pragma: allowlist secret
+            manifest_sha256: 18c6f0727dcf94264a518f128232de995e88b5f681a0b36f247e64059f90cff7  # pragma: allowlist secret
+          - name: qwen25-7b-awq
+            repo: Qwen/Qwen2.5-7B-Instruct-AWQ
+            revision: b25037543e9394b818fdfca67ab2a00ecc7dd641  # pragma: allowlist secret
+            manifest_sha256: f02081d1324fa804ee5e335bbf2d1e9659d43fd0bd7b73817d2fb751a7cb8817  # pragma: allowlist secret
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -111,6 +124,14 @@ jobs:
             repo: Qwen/Qwen2.5-1.5B-Instruct
             revision: 989aa7980e4cf806f80c7fef2b1adb7bc71aa306  # pragma: allowlist secret
             manifest_sha256: 6a3394dc35284077ba17cf427681b41c51c427195e29f4396221117403142d84  # pragma: allowlist secret
+          - name: qwen25-7b
+            repo: Qwen/Qwen2.5-7B-Instruct
+            revision: a09a35458c702b33eeacc393d103063234e8bc28  # pragma: allowlist secret
+            manifest_sha256: 18c6f0727dcf94264a518f128232de995e88b5f681a0b36f247e64059f90cff7  # pragma: allowlist secret
+          - name: qwen25-7b-awq
+            repo: Qwen/Qwen2.5-7B-Instruct-AWQ
+            revision: b25037543e9394b818fdfca67ab2a00ecc7dd641  # pragma: allowlist secret
+            manifest_sha256: f02081d1324fa804ee5e335bbf2d1e9659d43fd0bd7b73817d2fb751a7cb8817  # pragma: allowlist secret
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

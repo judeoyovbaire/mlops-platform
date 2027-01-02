@@ -170,8 +170,9 @@ spec:
         # a rule only when the peer selector matches the Service's selector
         # (read from its source; under enforcement, bench Jobs reached a
         # predictor's Service on 2026-12-23 and 2026-12-31). One peer per
-        # example service, the S3 one included: the README benchmarks it the
-        # same way. A test keeps the list complete.
+        # example service, the three S3 ones included: the README benchmarks
+        # them the same way. A test keeps the list complete. The two 7B S3
+        # services have not run, so their peers have matched nothing yet.
         - podSelector:
             matchLabels:
               app: isvc.llm-qwen-bf16-predictor
@@ -184,6 +185,12 @@ spec:
         - podSelector:
             matchLabels:
               app: isvc.llm-qwen-1p5b-s3-predictor
+        - podSelector:
+            matchLabels:
+              app: isvc.llm-qwen-bf16-s3-predictor
+        - podSelector:
+            matchLabels:
+              app: isvc.llm-qwen-awq-s3-predictor
       ports:
         - protocol: TCP
           port: 8080

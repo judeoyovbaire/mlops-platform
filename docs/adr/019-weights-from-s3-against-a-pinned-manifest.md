@@ -134,3 +134,7 @@ The decision here does not change.
 "Stage once" in the Decision describes a run from a laptop.
 [ADR-022](022-stage-weights-from-a-ci-runner.md) proposes staging from a CI
 runner, one large file at a time; what the pods trust does not change.
+
+"Shown for one model" under "Consequences" still holds. Since 2027-01-02
+`kserve-vllm-s3.yaml` also has a service and a pinned manifest digest for
+each of the two 7B models; they have not been staged or served this way.
