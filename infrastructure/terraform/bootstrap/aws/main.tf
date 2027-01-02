@@ -485,6 +485,14 @@ resource "aws_iam_policy" "terraform_storage" {
         Effect   = "Allow"
         Action   = ["s3:ListAllMyBuckets", "s3:GetBucketLocation"]
         Resource = "*"
+      },
+      # stage-weights.yaml: a multipart upload that fails must be able to
+      # discard its parts. Only under models/ in a weights bucket.
+      {
+        Sid      = "AbortWeightsUpload"
+        Effect   = "Allow"
+        Action   = "s3:AbortMultipartUpload"
+        Resource = "arn:aws:s3:::${var.project_name}-*-model-weights-*/models/*"
       }
     ]
   })
@@ -636,6 +644,31 @@ resource "aws_iam_policy" "terraform_services" {
         Resource = [
           "arn:aws:secretsmanager:${var.aws_region}:${data.aws_caller_identity.current.account_id}:secret:${var.project_name}*"
         ]
+      },
+      # stage-weights.yaml writes model weights to the session's weights
+      # bucket, which is encrypted with the session's key. The key is new
+      # each session, so it is chosen by tag; the two conditions after it keep
+      # the use to S3 and to that bucket (with bucket keys on, the encryption
+      # context is the bucket's ARN), so this grant does not also decrypt
+      # the Loki and Tempo buckets, whose objects the role may read. They
+      # narrow the grant and are not a boundary: the role administers these
+      # keys (KMSManageProjectKeys). Decrypt is what a multipart upload needs
+      # besides GenerateDataKey. Not yet run: if staging is denied, the encryption
+      # context condition is the first thing to check.
+      {
+        Sid      = "StageModelWeightsKey"
+        Effect   = "Allow"
+        Action   = ["kms:GenerateDataKey", "kms:Decrypt"]
+        Resource = "arn:aws:kms:${var.aws_region}:${data.aws_caller_identity.current.account_id}:key/*"
+        Condition = {
+          StringEquals = {
+            "aws:ResourceTag/Project" = var.project_name
+            "kms:ViaService"          = "s3.${var.aws_region}.amazonaws.com"
+          }
+          StringLike = {
+            "kms:EncryptionContext:aws:s3:arn" = "arn:aws:s3:::${var.project_name}-*-model-weights-*"
+          }
+        }
       },
       {
         Sid      = "STSAccess"

@@ -9,8 +9,10 @@ on:
     paths:
       - "scripts/benchmark/**"
       - "scripts/weights/**"
-      # Runs on a laptop and is not in any image.
+      # Runs on a laptop or a runner and is not in any image; neither is
+      # its own lock.
       - "!scripts/weights/stage_weights.py"
+      - "!scripts/weights/requirements-stage.*"
   workflow_dispatch:
 
 env:

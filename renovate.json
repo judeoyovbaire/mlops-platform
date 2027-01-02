@@ -51,7 +51,8 @@
   },
   "pip-compile": {
     "managerFilePatterns": [
-      "/^scripts/weights/requirements\\.txt$/"
+      "/^scripts/weights/requirements\\.txt$/",
+      "/^scripts/weights/requirements-stage\\.txt$/"
     ]
   },
   "pip_requirements": {

@@ -130,3 +130,7 @@ The last line under "Consequences" says enforcement of the egress rule is
 behind a flag that is off by default. Since January 2027 it
 is on by default (`enable_network_policy`), after three sessions with it on.
 The decision here does not change.
+
+"Stage once" in the Decision describes a run from a laptop.
+[ADR-022](022-stage-weights-from-a-ci-runner.md) proposes staging from a CI
+runner, one large file at a time; what the pods trust does not change.
