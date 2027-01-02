@@ -22,6 +22,7 @@ the record.
 | [020](020-route-allowlist-in-front-of-vllm.md) | A route allowlist in front of vLLM, with vLLM on loopback | Accepted | 2026-11 |
 | [021](021-benchmark-method-and-its-limits.md) | Benchmark method: closed-loop sweeps, priced at the spot floor | Accepted | 2026-11 |
 | [022](022-stage-weights-from-a-ci-runner.md) | Stage model weights from a CI runner | Proposed | 2027-01 |
+| [023](023-session-ecr-copy-of-the-vllm-image.md) | A session copy of the vLLM image in ECR, to keep the pull off the NAT gateway | Proposed, not run | 2027-01 |
 
 ADRs 018 to 021 were written on 2026-12-28 to record decisions already made;
 the date is when the decision was made.

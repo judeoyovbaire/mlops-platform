@@ -88,6 +88,20 @@ variable "enable_network_policy" {
   default     = true
 }
 
+variable "enable_session_image_repository" {
+  description = <<-EOT
+    Create a private ECR repository, <cluster name>/vllm/vllm-openai, for a
+    copy of the vLLM image that lasts as long as the cluster (ADR-023). GPU
+    nodes that pull from it should get the layers through the S3 gateway
+    endpoint and not the NAT gateway (not measured). Off by default. The deploy role needs the ecr:
+    actions from the bootstrap stack before this is turned on, and nothing
+    fills the repository yet. Not yet run: the repository has never been
+    created.
+  EOT
+  type        = bool
+  default     = false
+}
+
 # General node group
 variable "general_instance_types" {
   description = "Instance types for general node group"

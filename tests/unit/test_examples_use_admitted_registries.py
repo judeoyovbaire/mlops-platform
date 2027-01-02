@@ -18,6 +18,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 POLICY_FILE = REPO_ROOT / "infrastructure/terraform/modules/aws-platform/kyverno.tf"
 POLICY_NAMESPACES = {"mlops", "kserve"}
 EXAMPLES = sorted((REPO_ROOT / "examples").rglob("*.yaml"))
+SESSION_ENTRY = "${local.session_registry_entry}"
+SESSION_URL = "${var.eks.session_image_repository_url}"
 
 
 def allowed_patterns() -> list[str]:
@@ -26,7 +28,24 @@ def allowed_patterns() -> list[str]:
     policy = text[text.index("name: restrict-image-registries") :]
     match = re.search(r'- image: "([^"]+)"', policy)
     assert match, "image pattern of restrict-image-registries not found"
-    return [pattern.strip() for pattern in match.group(1).split("|")]
+    # The list ends with a Terraform expression that is empty unless the
+    # session repository exists; test_the_session_entry_* cover what it adds.
+    assert match.group(1).endswith(SESSION_ENTRY), "the session entry must end the list"
+    fixed = match.group(1).removesuffix(SESSION_ENTRY)
+    assert "${" not in fixed, f"another Terraform expression in the list: {fixed}"
+    return [pattern.strip() for pattern in fixed.split("|")]
+
+
+def session_entries() -> list[str]:
+    """The entries local.session_registry_entry appends when the repository exists."""
+    match = re.search(
+        r"session_registry_entry = try\(var\.eks\.session_image_repository_url, null\) == null"
+        r' \? "" : "([^"\n]*)"\n',
+        POLICY_FILE.read_text(),
+    )
+    assert match, "local.session_registry_entry not found, or no longer empty by default"
+    assert match.group(1).startswith(" | "), "the entry must continue the `a | b` list"
+    return [entry.strip() for entry in match.group(1).removeprefix(" | ").split("|")]
 
 
 def example_images() -> list[tuple[str, str]]:
@@ -117,3 +136,40 @@ def test_every_registry_entry_starts_with_a_literal() -> None:
             prefix, _, rest = pattern.partition("*")
             assert rest == "", f"{pattern}: the only wildcard must be the last character"
             assert prefix[-1] in "/:", f"{pattern}: the wildcard must follow a '/' or a ':'"
+
+
+def test_the_session_entry_adds_one_repository_by_tag_and_by_digest() -> None:
+    """With the session ECR repository on (ADR-023) the list gains exactly two
+    entries, both the whole repository URL followed by `:` or `@sha256:`, so
+    nothing else in that registry is admitted. tests/policies/session-registry
+    runs the cases against the Kyverno CLI."""
+    assert session_entries() == [f"{SESSION_URL}:*", f"{SESSION_URL}@sha256:*"]
+
+
+def test_the_session_entry_ends_all_three_lists() -> None:
+    text = POLICY_FILE.read_text()
+    start = text.index("name: restrict-image-registries")
+    policy = text[start : text.index("YAML", start)]
+    lists = re.findall(r'- image: "([^"]+)"', policy)
+    assert len(lists) == 3 and len(set(lists)) == 1, "the three registry lists differ"
+    assert all(entries.endswith(SESSION_ENTRY) for entries in lists)
+    assert text.count(SESSION_ENTRY) == 3, "the entry is used outside the three lists"
+
+
+def test_the_session_entries_follow_the_wildcard_rule() -> None:
+    """The rule of test_every_registry_entry_starts_with_a_literal, with a
+    repository URL in place of the Terraform expression."""
+    url = "registry.example/cluster/vllm/vllm-openai"
+    for entry in session_entries():
+        pattern = entry.replace(SESSION_URL, url)
+        assert "${" not in pattern and pattern.startswith(url), entry
+        prefix, _, rest = pattern.partition("*")
+        assert rest == "" and prefix[-1] == ":", entry
+        assert "?" not in pattern
+    patterns = [e.replace(SESSION_URL, url) for e in session_entries()]
+    assert admitted(f"{url}:v0.32.0", patterns)
+    assert admitted(f"{url}@sha256:abc", patterns)
+    assert not admitted(f"{url}-extra:v1", patterns)
+    assert not admitted(f"{url}/extra:v1", patterns)
+    assert not admitted(f"evil.example/{url}:v1", patterns)
+    assert not admitted("registry.example/cluster/other:1", patterns)

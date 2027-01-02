@@ -21,6 +21,8 @@ module "eks" {
 
   enable_network_policy = var.enable_network_policy
 
+  enable_session_image_repository = var.enable_session_image_repository
+
   # Three, not two: the platform baseline alone fills two t3.large to 98 %
   # CPU requests, Karpenter then adds on-demand c6a.large nodes for the first
   # workload pod and one Alloy pod cannot schedule (session 2, 2026-11-21,

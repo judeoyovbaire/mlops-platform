@@ -89,6 +89,17 @@ output "model_weights_irsa_role_arn" {
   value       = module.model_weights_irsa.arn
 }
 
+# Session copy of the vLLM image (ADR-023)
+output "session_image_repository_url" {
+  description = "URL of the session ECR repository for the vLLM image; null unless enable_session_image_repository is set"
+  # Written out from values known at plan, not read from the resource: the
+  # Kyverno allow-list is built from it (modules/aws-platform/kyverno.tf), and
+  # a policy body that is unknown until apply is something the one-pass local
+  # deploy has never been run with. It is the form ECR gives repository_url in
+  # the aws partition, the only one this stack is deployed in.
+  value = var.enable_session_image_repository ? "${data.aws_caller_identity.current.account_id}.dkr.ecr.${data.aws_region.current.region}.amazonaws.com/${aws_ecr_repository.vllm[0].name}" : null
+}
+
 # Kubeconfig command
 output "configure_kubectl" {
   description = "Command to configure kubectl"

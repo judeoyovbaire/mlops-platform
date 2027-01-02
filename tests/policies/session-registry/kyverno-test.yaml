@@ -1,0 +1,28 @@
+# Kyverno CLI tests for the registry allow-list when the session ECR
+# repository for the vLLM image exists (ADR-023; off by default, not yet run
+# on a cluster).
+#
+# Run via scripts/test-policies.sh, which renders the policies of
+# infrastructure/terraform/modules/aws-platform/kyverno.tf into
+# rendered/policies.yaml with local.session_registry_entry filled in for the
+# repository URL in repository-url. tests/policies/pod-rules runs the same
+# policies with the entry empty, where an ECR image is refused.
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: session-registry
+policies:
+  - rendered/policies.yaml
+resources:
+  - resources/pods.yaml
+results:
+  - policy: restrict-image-registries
+    rule: validate-registries
+    kind: Pod
+    resources: [session-repository-tag, session-repository-tag-and-digest, session-repository-digest, docker-hub-vllm, session-url-then-colon-and-path, session-repository-init, session-repository-ephemeral]
+    result: pass
+  - policy: restrict-image-registries
+    rule: validate-registries
+    kind: Pod
+    resources: [other-repository-same-registry, other-account, other-region, registry-with-session-url-in-path, sibling-repository-extending-the-name, nested-repository-under-the-name, session-repository-no-tag, other-digest-algorithm, other-repository-init, sibling-repository-ephemeral]
+    result: fail
