@@ -190,6 +190,9 @@ class FakeS3:
         self.transfer_configs: list[Any] = []
         self.client_config: Any = None
         self.upload_error: Exception | None = None
+        self.events: list[tuple[str, str]] = []
+        self.on_disk: list[list[str]] = []
+        self.bodies: dict[str, bytes] = {}
 
     def head_object(self, Bucket: str, Key: str) -> dict[str, Any]:  # noqa: N803
         if self.head_error:
@@ -203,9 +206,20 @@ class FakeS3:
             raise self.upload_error
         self.uploaded.append(key)
         self.transfer_configs.append(Config)
+        self.objects[key] = Path(filename).stat().st_size
+        self.events.append(("upload", key))
+        # What else of the revision was on disk while this file went up.
+        root = Path(filename)
+        while root.name != key.split("/")[2]:
+            root = root.parent
+        self.on_disk.append(
+            sorted(str(p.relative_to(root)) for p in root.rglob("*") if p.is_file())
+        )
 
     def put_object(self, Bucket: str, Key: str, Body: bytes) -> None:  # noqa: N803
         self.put.append(Key)
+        self.events.append(("put", Key))
+        self.bodies[Key] = Body
 
 
 def stage(
@@ -379,3 +393,360 @@ def test_resume_refuses_a_kept_file_of_the_right_size_and_the_wrong_content(
     with pytest.raises(SystemExit, match="staging refused"):
         stage(monkeypatch, tmp_path, "--resume", bucket=bucket)
     assert bucket.uploaded == [] and bucket.put == []
+
+
+# --stream: one large file on disk at a time, for a CI runner.
+
+BIG = {
+    "a.safetensors": b"a" * 64,
+    "b.safetensors": b"b" * 64,
+    "config.json": b"{}",
+    "sub/vocab.json": b"[]",
+}
+BIG_PUBLISHED = {
+    "a.safetensors": lfs(BIG["a.safetensors"]),
+    "b.safetensors": lfs(BIG["b.safetensors"]),
+    "config.json": small(BIG["config.json"]),
+    "sub/vocab.json": small(BIG["sub/vocab.json"]),
+}
+PREFIX = f"models/m/{REVISION}"
+
+
+@pytest.fixture
+def two_large_files(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(globals(), "PUBLISHED", BIG_PUBLISHED)
+
+
+def manifest_digest(tmp_path: Path) -> str:
+    write(tmp_path / "reference", BIG)
+    entries = sw.build_entries(tmp_path / "reference", BIG_PUBLISHED)
+    return hashlib.sha256(fw.canonical_manifest("org/m", REVISION, entries)).hexdigest()
+
+
+def test_stream_gives_the_manifest_of_a_full_staging(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, two_large_files: None
+) -> None:
+    _, full = stage(monkeypatch, tmp_path / "full", hub_files=BIG)
+    _, streamed = stage(monkeypatch, tmp_path / "stream", "--stream", hub_files=BIG)
+    key = f"{PREFIX}/manifest.json"
+    assert streamed.bodies[key] == full.bodies[key]
+    assert sorted(streamed.uploaded) == sorted(full.uploaded)
+    assert hashlib.sha256(streamed.bodies[key]).hexdigest() == manifest_digest(tmp_path)
+
+
+def test_stream_holds_one_large_file_at_a_time_and_deletes_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, two_large_files: None
+) -> None:
+    downloaded, client = stage(monkeypatch, tmp_path, "--stream", hub_files=BIG)
+    # The small files first, then each large one only when its turn comes.
+    assert sorted(downloaded[:2]) == ["config.json", "sub/vocab.json"]
+    assert downloaded[2:] == ["a.safetensors", "b.safetensors"]
+    for key, present in zip(client.uploaded, client.on_disk, strict=True):
+        large = [name for name in present if name.endswith(".safetensors")]
+        assert len(large) <= 1, (key, present)
+        if key.endswith(".safetensors"):
+            assert large == [key.rsplit("/", 1)[1]]
+    left = sorted(p.name for p in (tmp_path / "m" / REVISION).rglob("*") if p.is_file())
+    assert left == ["config.json", "manifest.json", "vocab.json"]
+
+
+def test_stream_puts_the_manifest_last(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, two_large_files: None
+) -> None:
+    _, client = stage(monkeypatch, tmp_path, "--stream", hub_files=BIG)
+    assert client.events[-1] == ("put", f"{PREFIX}/manifest.json")
+    assert [kind for kind, _ in client.events].count("put") == 1
+
+
+def test_stream_refuses_a_large_file_that_differs_and_writes_no_manifest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, two_large_files: None
+) -> None:
+    bucket = FakeS3({})
+    altered = {**BIG, "b.safetensors": b"x" * 64}
+    with pytest.raises(SystemExit) as stopped:
+        stage(monkeypatch, tmp_path, "--stream", hub_files=altered, bucket=bucket)
+    assert "b.safetensors has sha256" in str(stopped.value)
+    assert "no manifest was uploaded" in str(stopped.value)
+    # The documented difference from a full staging: what came before stays.
+    assert f"{PREFIX}/a.safetensors" in bucket.uploaded
+    assert f"{PREFIX}/b.safetensors" not in bucket.uploaded
+    assert bucket.put == []
+
+
+def test_stream_refuses_a_small_file_that_differs_before_any_upload(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, two_large_files: None
+) -> None:
+    bucket = FakeS3({})
+    with pytest.raises(SystemExit, match="config.json has git blob id"):
+        stage(
+            monkeypatch,
+            tmp_path,
+            "--stream",
+            hub_files={**BIG, "config.json": b"[]"},
+            bucket=bucket,
+        )
+    assert bucket.events == []
+
+
+@pytest.mark.parametrize("mode", [[], ["--stream"]])
+def test_an_unexpected_manifest_digest_uploads_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, two_large_files: None, mode: list[str]
+) -> None:
+    bucket = FakeS3({})
+    with pytest.raises(SystemExit) as stopped:
+        stage(
+            monkeypatch,
+            tmp_path,
+            *mode,
+            "--expect-manifest-sha256",
+            "0" * 64,
+            hub_files=BIG,
+            bucket=bucket,
+        )
+    assert "nothing uploaded" in str(stopped.value)
+    assert manifest_digest(tmp_path) in str(stopped.value)
+    assert bucket.events == []
+
+
+@pytest.mark.parametrize("mode", [[], ["--stream"]])
+def test_the_expected_manifest_digest_lets_the_staging_through(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, two_large_files: None, mode: list[str]
+) -> None:
+    expected = manifest_digest(tmp_path)
+    _, client = stage(
+        monkeypatch,
+        tmp_path / "run",
+        *mode,
+        "--expect-manifest-sha256",
+        expected,
+        hub_files=BIG,
+    )
+    assert client.put == [f"{PREFIX}/manifest.json"]
+
+
+def test_stream_resume_skips_a_staged_large_object_without_downloading_it(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    two_large_files: None,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    bucket = FakeS3({f"{PREFIX}/a.safetensors": 64})
+    downloaded, client = stage(
+        monkeypatch, tmp_path, "--stream", "--resume", hub_files=BIG, bucket=bucket
+    )
+    assert "a.safetensors" not in downloaded
+    assert "b.safetensors" in downloaded
+    assert sorted(["config.json", "sub/vocab.json"]) == sorted(
+        name for name in downloaded if not name.endswith(".safetensors")
+    )
+    assert f"{PREFIX}/a.safetensors" not in client.uploaded
+    assert (
+        "already in the bucket: a.safetensors (not hashed by this run)" in capsys.readouterr().out
+    )
+    assert hashlib.sha256(client.bodies[f"{PREFIX}/manifest.json"]).hexdigest() == manifest_digest(
+        tmp_path
+    )
+
+
+def test_stream_resume_stages_again_a_large_object_of_the_wrong_size(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, two_large_files: None
+) -> None:
+    bucket = FakeS3({f"{PREFIX}/a.safetensors": 63})
+    downloaded, client = stage(
+        monkeypatch, tmp_path, "--stream", "--resume", hub_files=BIG, bucket=bucket
+    )
+    assert "a.safetensors" in downloaded
+    assert f"{PREFIX}/a.safetensors" in client.uploaded
+
+
+@pytest.mark.parametrize("other", ["--dry-run", "--manifest-only"])
+def test_stream_needs_a_bucket_to_stage_to(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    other: str,
+) -> None:
+    with pytest.raises(SystemExit):
+        stage(monkeypatch, tmp_path, "--stream", other)
+    assert "--stream stages to a bucket" in capsys.readouterr().err
+
+
+def test_an_expected_digest_must_be_a_sha256() -> None:
+    assert sw.sha256_argument("a" * 64) == "a" * 64
+    for bad in ("a" * 63, "A" * 64, "sha256:" + "a" * 64):
+        with pytest.raises(argparse.ArgumentTypeError):
+            sw.sha256_argument(bad)
+
+
+def test_manifest_only_checks_a_pin(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, two_large_files: None
+) -> None:
+    downloaded, client = stage(
+        monkeypatch,
+        tmp_path / "ok",
+        "--manifest-only",
+        "--expect-manifest-sha256",
+        manifest_digest(tmp_path),
+        hub_files=BIG,
+    )
+    assert not any(name.endswith(".safetensors") for name in downloaded)
+    assert client.events == []
+    with pytest.raises(SystemExit, match="nothing uploaded"):
+        stage(
+            monkeypatch,
+            tmp_path / "bad",
+            "--manifest-only",
+            "--expect-manifest-sha256",
+            "0" * 64,
+            hub_files=BIG,
+        )
+
+
+def test_stream_resumes_after_an_upload_that_failed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, two_large_files: None
+) -> None:
+    bucket = FakeS3({})
+    original = bucket.upload_file
+
+    def fail_on_b(filename: str, bucket_name: str, key: str, Config: Any = None) -> None:  # noqa: N803
+        if key.endswith("b.safetensors"):
+            raise RuntimeError("UploadPart timed out")
+        original(filename, bucket_name, key, Config=Config)
+
+    monkeypatch.setattr(bucket, "upload_file", fail_on_b)
+    with pytest.raises(SystemExit) as stopped:
+        stage(monkeypatch, tmp_path, "--stream", hub_files=BIG, bucket=bucket)
+    assert f"--workdir {tmp_path} --resume" in str(stopped.value)
+    assert bucket.put == []
+    revision_dir = tmp_path / "m" / REVISION
+    assert (revision_dir / "b.safetensors").is_file()  # kept for the resume
+    assert not (revision_dir / "a.safetensors").exists()
+
+    monkeypatch.setattr(bucket, "upload_file", original)
+    downloaded, client = stage(
+        monkeypatch, tmp_path, "--stream", "--resume", hub_files=BIG, bucket=bucket
+    )
+    assert downloaded == []  # a is in the bucket, b and the small files are on disk
+    assert client.uploaded.count(f"{PREFIX}/b.safetensors") == 1
+    assert client.events[-1] == ("put", f"{PREFIX}/manifest.json")
+    left = sorted(p.name for p in revision_dir.rglob("*") if p.is_file())
+    assert left == ["config.json", "manifest.json", "vocab.json"]
+
+
+def test_stream_resume_deletes_a_large_file_that_is_on_disk_and_in_the_bucket(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    two_large_files: None,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A run stopped between the upload and the delete must not leave the copy."""
+    revision_dir = tmp_path / "m" / REVISION
+    write(revision_dir, {"a.safetensors": BIG["a.safetensors"]})
+    bucket = FakeS3({f"{PREFIX}/a.safetensors": 64})
+    hashed: list[str] = []
+    real = sw.sha256_file
+    monkeypatch.setattr(sw, "sha256_file", lambda path: (hashed.append(path.name), real(path))[1])
+    _, client = stage(monkeypatch, tmp_path, "--stream", "--resume", hub_files=BIG, bucket=bucket)
+    assert not (revision_dir / "a.safetensors").exists()
+    assert f"{PREFIX}/a.safetensors" not in client.uploaded
+    for present in client.on_disk:
+        assert "a.safetensors" not in present or present.count("b.safetensors") == 0
+    # It was on disk, so it was hashed, once, and the message does not say otherwise.
+    assert hashed.count("a.safetensors") == 1
+    assert "a.safetensors (not hashed by this run)" not in capsys.readouterr().out
+
+
+def test_stream_resume_hashes_a_kept_large_file_once_and_refuses_a_wrong_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, two_large_files: None
+) -> None:
+    revision_dir = tmp_path / "ok" / "m" / REVISION
+    write(revision_dir, {"b.safetensors": BIG["b.safetensors"]})
+    hashed: list[str] = []
+    real = sw.sha256_file
+    monkeypatch.setattr(sw, "sha256_file", lambda path: (hashed.append(path.name), real(path))[1])
+    downloaded, client = stage(monkeypatch, tmp_path / "ok", "--stream", "--resume", hub_files=BIG)
+    assert "b.safetensors" not in downloaded
+    assert hashed.count("b.safetensors") == 1
+    assert f"{PREFIX}/b.safetensors" in client.uploaded
+    assert not (revision_dir / "b.safetensors").exists()
+
+    write(tmp_path / "bad" / "m" / REVISION, {"b.safetensors": b"x" * 64})
+    bucket = FakeS3({f"{PREFIX}/b.safetensors": 64})
+    with pytest.raises(SystemExit, match="b.safetensors has sha256"):
+        stage(monkeypatch, tmp_path / "bad", "--stream", "--resume", hub_files=BIG, bucket=bucket)
+    assert bucket.events == []
+
+
+def test_stream_with_no_large_file_is_a_full_staging(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    only_small = {"config.json": small(b"{}"), "sub/vocab.json": small(b"[]")}
+    monkeypatch.setitem(globals(), "PUBLISHED", only_small)
+    files = {"config.json": b"{}", "sub/vocab.json": b"[]"}
+    _, full = stage(monkeypatch, tmp_path / "full", hub_files=files)
+    _, streamed = stage(monkeypatch, tmp_path / "stream", "--stream", hub_files=files)
+    key = f"{PREFIX}/manifest.json"
+    assert streamed.bodies[key] == full.bodies[key]
+    assert streamed.events == full.events
+    assert "checked as they are staged" not in capsys.readouterr().out
+
+
+def test_stream_with_only_large_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    files = {"a.safetensors": b"a" * 64, "b.safetensors": b"b" * 64}
+    monkeypatch.setitem(globals(), "PUBLISHED", {name: lfs(body) for name, body in files.items()})
+    _, full = stage(monkeypatch, tmp_path / "full", hub_files=files)
+    _, streamed = stage(monkeypatch, tmp_path / "stream", "--stream", hub_files=files)
+    key = f"{PREFIX}/manifest.json"
+    assert streamed.bodies[key] == full.bodies[key]
+    assert streamed.events[-1] == ("put", key)
+
+
+def test_stream_refuses_a_large_file_of_the_wrong_size(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, two_large_files: None
+) -> None:
+    bucket = FakeS3({})
+    with pytest.raises(SystemExit, match="b.safetensors is 10 bytes"):
+        stage(
+            monkeypatch,
+            tmp_path,
+            "--stream",
+            hub_files={**BIG, "b.safetensors": b"b" * 10},
+            bucket=bucket,
+        )
+    assert f"{PREFIX}/b.safetensors" not in bucket.uploaded and bucket.put == []
+
+
+def test_a_failed_download_in_stream_says_what_is_left_and_how_to_continue(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, two_large_files: None
+) -> None:
+    bucket = FakeS3({})
+    hub = {name: body for name, body in BIG.items() if name != "b.safetensors"}
+    with pytest.raises(SystemExit) as stopped:
+        stage(monkeypatch, tmp_path, "--stream", hub_files=hub, bucket=bucket)
+    message = str(stopped.value)
+    assert "download of b.safetensors failed" in message
+    assert "no manifest was uploaded" in message and "--resume" in message
+    assert bucket.put == []
+
+
+def test_resume_refuses_an_unsafe_name_with_a_message_not_a_traceback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(globals(), "PUBLISHED", {**PUBLISHED, "../evil": small(b"x")})
+    (tmp_path / "m" / REVISION).mkdir(parents=True)
+    with pytest.raises(SystemExit, match="staging refused"):
+        stage(monkeypatch, tmp_path, "--resume", hub_files={**FILES, "../evil": b"x"})
+
+
+def test_a_dry_run_checks_a_pin_too(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, two_large_files: None
+) -> None:
+    with pytest.raises(SystemExit, match="nothing uploaded"):
+        stage(
+            monkeypatch,
+            tmp_path,
+            "--dry-run",
+            "--expect-manifest-sha256",
+            "0" * 64,
+            hub_files=BIG,
+        )
