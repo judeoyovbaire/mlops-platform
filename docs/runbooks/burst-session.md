@@ -83,7 +83,14 @@ under 4 hours, and treat the teardown as the real stop.
    `sts:GetServiceBearerToken`. Apply
    `infrastructure/terraform/bootstrap/aws` by hand after any change to it.
    Staging weights from a runner (`stage-weights.yaml`) needs the same
-   stack for its key and upload statements.
+   stack for its key and upload statements. So does a deploy with
+   `-f session_image=true`, for the `ecr:` actions on the session
+   repository. Its preflight, before Terraform, tries two of them: the
+   login token, and a describe of the repository by name. A role without
+   either is expected to stop there (not tried against an account). It cannot try the rest: creating the repository
+   first runs in Stage 1 and the push in the copy step, when the cluster
+   is already billing, so a role that has only part of the statement
+   fails there and not before.
 8. **No merges during the session.** The dispatch shares the `main`
    concurrency group with push runs. It waits behind an in-progress push run
    (about 10 minutes after a merge), and a further merge while it waits
@@ -103,6 +110,9 @@ gh workflow run ci-cd.yaml --ref main \
 # GPU session: add -f gpu_capacity_check=true to stop before Terraform on a
 # low spot placement score (needs the bootstrap stack applied, step 6 above).
 # NetworkPolicy is enforced unless the dispatch says -f network_policy=false.
+# Written, not yet run: add -f session_image=true to create the session ECR
+# repository and copy the vLLM image into it by digest between the two
+# stages (needs the bootstrap stack applied, step 7 above).
 gh run list --workflow=ci-cd.yaml --event workflow_dispatch -L1   # note the run id
 gh run watch <run-id>
 ```
@@ -119,6 +129,32 @@ The clean cycle took 33 minutes from dispatch: about 13 for queueing and the
 validation jobs, 11 for Stage 1 and 7.5 for Stage 2. Those timings include
 RDS, MLflow and the Argo controllers; without them a deploy took 23 minutes
 from dispatch on 2026-12-08 and 22 min 34 s on 2026-12-23. Allow 45 minutes; a wait behind a push run comes on top.
+
+With `-f session_image=true` (written on 2027-01-02, not yet run; see
+[ADR-023](../adr/023-session-ecr-copy-of-the-vllm-image.md)) two steps are
+added. A preflight before Terraform stops the deploy if the role cannot get
+an ECR token or may not describe the repository by its name (step 7 above
+says what that does not show). After Stage 1, "Copy the vLLM image to the session repository"
+runs `scripts/copy-session-image.sh` on the runner, for up to 15 minutes; how
+long the copy takes has not been measured. That step may fail without
+failing the deploy: Docker Hub is read anonymously and limits pulls by
+source address. Read it before applying anything. Its summary shows the
+digest on Docker Hub and the digest in ECR, and only when it says the two
+are equal (copied, or already there) may the image reference be rewritten
+as described under "JDH-376, benchmark version 2", step 1. If the step
+failed, or the run carries its warning, apply the manifests unmodified: the
+session then runs from Docker Hub, as every session so far has. Use the
+same value on every dispatch of a session: a dispatch without the input on
+a cluster that had it deletes the repository and its images and removes
+its entry from the registry allow-list.
+
+The account id in that run's log and summary: the copy step masks it and
+the script takes it out of what skopeo and aws write to stderr, but the
+steps before it do not, and whether the mask holds for later steps and the
+summary has not been checked. Terraform prints it in backend arguments and ARNs, as in
+every deploy, and "Get Outputs" writes every Terraform output to the run
+summary: with the input on that includes `vllm_image_repository`, the
+repository URL, beside the ARN outputs already there.
 
 ### Cancel or recover
 
@@ -597,6 +633,76 @@ run one, delete its services, then the other.
    of what was fetched. The two models are 20.8 GB by the Hub's sizes, so
    about half of the stretch would remain if the inference holds. That is
    an expectation to test, not a result.
+
+   The vLLM image from the session repository, written on 2027-01-02 and
+   not run: no image has been copied to ECR and no node has pulled from it
+   ([ADR-023](../adr/023-session-ecr-copy-of-the-vllm-image.md)). It needs
+   a deploy with `-f session_image=true`, and it goes with either pair of
+   services. The manifests keep `image: vllm/vllm-openai:<tag>`, which is
+   what Renovate bumps and what works without the repository; that one
+   reference is rewritten when they are applied. Check first that the copy
+   step's summary shows the same digest for Docker Hub and for ECR. If the
+   step warned or failed, do not rewrite anything: apply the manifests as
+   they are.
+
+   ```bash
+   ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+   : "${ACCOUNT_ID:?no account id - sign in again (aws sso login --profile mlops)}"
+   SESSION_IMAGE="$ACCOUNT_ID.dkr.ecr.eu-west-1.amazonaws.com/mlops-platform-dev/vllm/vllm-openai"
+   # The tag must be there before a GPU node is asked for.
+   aws ecr describe-images --repository-name mlops-platform-dev/vllm/vllm-openai \
+     --query 'imageDetails[].[imageTags[0],imageDigest,imageSizeInBytes,imagePushedAt]' --output text
+
+   # The Hub-path pair: the same apply as above, with the image rewritten.
+   sed "s#image: vllm/vllm-openai:#image: $SESSION_IMAGE:#" kserve-vllm.yaml \
+     | kubectl apply -f - -l 'mlops.io/bench-config in (shared, bf16, awq)'
+
+   # Or the S3 pair: both substitutions in one sed.
+   kubectl apply -f kserve-vllm.yaml -l mlops.io/bench-config=shared
+   sed -e "s/ACCOUNT_ID/$ACCOUNT_ID/" -e "s#image: vllm/vllm-openai:#image: $SESSION_IMAGE:#" \
+     kserve-vllm-s3.yaml | kubectl apply -f - -l 'mlops.io/bench-config in (bf16-s3, awq-s3)'
+   ```
+
+   The rewrite changes three lines in each file, one per service (tried on
+   the files, not on a cluster). Every later apply of a service in the
+   session needs the same rewrite, or the Deployment goes back to the
+   Docker Hub reference. The image is not signature-verified from either
+   registry: that the two digests are equal is the integrity claim.
+
+   A session can say this path worked only with all of these kept. From
+   ECR the `imageID` and the pull event carry the registry host, which
+   begins with the account id: mask it as `<account>` before saving, as
+   the captures of 2026-12-31 were
+   ([record](../evidence/session-2026-12-31/README.md), "How the captures
+   were made"). A pattern of twelve digits also hit two other ids there,
+   so look at what it changed.
+
+   - the copy step's log: the skopeo version, the tag, both digests and the
+     seconds the copy took;
+   - the `aws ecr describe-images` output above;
+   - each vLLM pod's `imageID`, which must name the ECR repository and
+     the digest the copy step printed:
+
+     ```bash
+     kubectl get pods -n mlops -l serving.kserve.io/inferenceservice \
+       -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.status.containerStatuses[?(@.name=="kserve-container")].imageID}{"\n"}{end}'
+     ```
+
+   - the kubelet's "Successfully pulled image ... in ..." event for the
+     vLLM image on each new node, beside the pulls from Docker Hub on
+     2026-12-31: 4m46.358s and 4m47.966s for 9205781514 bytes
+     (`docs/evidence/session-2026-12-31/predictors-ready.txt`);
+   - the NAT gateway's `BytesInFromDestination`, Sum per 5 minutes, around
+     each GPU node start, as in
+     `docs/evidence/session-2026-12-31/nat-gateway-bytes.txt`.
+
+   What to expect, none of it measured. The byte count around a node start
+   comes near zero only if the weights also come from S3: with the
+   Hub-path pair the weights still cross the gateway, 20.8 GB by the Hub's
+   sizes. The token and manifest requests to ECR still cross it, and so do
+   the other images a new node pulls. The pull time may not fall much:
+   unpacking a 9.2 GB image is part of it, and no capture separates the
+   download from the unpacking.
 2. Record the NVIDIA driver version (580.178.04 on 2026-11-29, 580.196.11
    on 2026-12-31):
    `kubectl -n mlops exec <pod> -c kserve-container -- nvidia-smi --query-gpu=driver_version,name --format=csv`
@@ -755,8 +861,9 @@ teardown.md's 30 to 45 minutes allows for a wedged namespace or a retry.
 ## Sweep
 
 Each count should be `0`, the only bucket should be the state bucket, and the
-dev state should hold no resources. The VPC count assumes nothing else lives in
-the account.
+dev state should hold no resources. The VPC and ECR repository counts assume
+nothing else lives in the account. The ECR line matters after a deploy with
+`session_image=true`: a repository left behind is billed for what it stores.
 
 ```bash
 export AWS_PROFILE=mlops AWS_REGION=eu-west-1
@@ -775,6 +882,7 @@ aws eks list-clusters --query 'length(clusters)'
 aws ec2 describe-vpcs --filters Name=is-default,Values=false --query 'length(Vpcs)'
 aws secretsmanager list-secrets --query 'length(SecretList)'
 aws logs describe-log-groups --log-group-name-prefix /aws/eks/mlops-platform-dev --query 'length(logGroups)'
+aws ecr describe-repositories --query 'length(repositories)'
 aws s3api list-buckets --query 'Buckets[].Name' --output text
 (cd infrastructure/terraform/environments/aws/dev && terraform state list | wc -l)
 ```

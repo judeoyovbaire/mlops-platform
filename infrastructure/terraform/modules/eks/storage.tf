@@ -201,8 +201,9 @@ resource "aws_s3_bucket_lifecycle_configuration" "model_weights" {
 # role can already read ECR (karpenter.tf).
 #
 # The repository lives and dies with the cluster, like the buckets above: the
-# deploy copies the image into it, by digest, at the start of a session.
-# Nothing fills it yet; the copy step is a separate change. No lifecycle
+# deploy copies the image into it, by digest, at the start of a session
+# (scripts/copy-session-image.sh, from the deploy workflow's session_image
+# input; written, not yet run). No lifecycle
 # policy: it exists for hours. Tags are immutable, so what a tag names cannot
 # be replaced during the session.
 resource "aws_ecr_repository" "vllm" {

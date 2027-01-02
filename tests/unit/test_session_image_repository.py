@@ -124,8 +124,9 @@ def test_the_policy_script_renders_the_session_case() -> None:
 
 
 def test_the_examples_carry_one_vllm_tag() -> None:
-    """A later copy step copies one image. Two tags in the examples would
-    leave one of them to be pulled from Docker Hub, or refused."""
+    """The copy step copies one image (scripts/copy-session-image.sh, which
+    refuses two). Two tags in the examples would leave one of them to be
+    pulled from Docker Hub, or refused."""
     references = set()
     for path in sorted(EXAMPLES.rglob("*.yaml")):
         references |= set(re.findall(r"image:\s*(\S*vllm/vllm-openai\S*)", path.read_text()))

@@ -533,6 +533,28 @@ verify_cleanup() {
         print_status "No cluster secrets remain"
     fi
 
+    # Check for the session ECR repository (ADR-023, created only by a
+    # deploy with session_image=true; not yet seen on an account). Terraform
+    # deletes it with its images; one left behind is billed for what it
+    # stores. Read-only: it lists and filters, so a repository that is gone
+    # is an empty answer with exit 0, and a non-zero exit is a real failure
+    # to read (a role without ecr:DescribeRepositories), which is reported
+    # and not taken for "gone".
+    if REMAINING_REPOSITORIES=$(aws ecr describe-repositories \
+        --region "${AWS_REGION}" \
+        --query "repositories[?repositoryName=='${CLUSTER_NAME}/vllm/vllm-openai'].repositoryName" \
+        --output text 2>/dev/null); then
+        if [[ -n "$REMAINING_REPOSITORIES" && "$REMAINING_REPOSITORIES" != "None" ]]; then
+            print_warning "Remaining ECR repository: $REMAINING_REPOSITORIES"
+            issues=$((issues + 1))
+        else
+            print_status "No session ECR repository remains"
+        fi
+    else
+        print_warning "Could not list ECR repositories; check for ${CLUSTER_NAME}/vllm/vllm-openai by hand"
+        issues=$((issues + 1))
+    fi
+
     echo ""
     if [[ $issues -eq 0 ]]; then
         print_status "All resources cleaned up successfully!"
@@ -560,6 +582,7 @@ main() {
     print_warning "This will delete ALL resources including:"
     echo "  - EKS cluster and all workloads"
     echo "  - S3 buckets (Loki logs, Tempo traces, staged model weights)"
+    echo "  - The session ECR repository and its images, if the deploy created one"
     echo "  - VPC and networking"
     echo "  - CloudWatch log groups"
     echo ""

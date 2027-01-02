@@ -2,11 +2,11 @@
 
 ## Status
 
-Proposed (2027-01-02). Written and not run. This change adds the repository,
-off by default, and the admission entry for it. The deploy-role permissions
-are in the bootstrap stack, which is applied by hand and has not been
-applied with them. The step that copies the image is a separate change, not
-yet made.
+Proposed (2027-01-02). Written and not run. The repository (off by
+default), the admission entry for it, the deploy workflow's `session_image`
+input and the step that copies the image are in the repository. The
+deploy-role permissions are in the bootstrap stack, which is applied by hand
+and has not been applied with them.
 See "Not shown".
 
 ## Context
@@ -51,9 +51,12 @@ about the image.
    images included, with the cluster (`force_delete` outside prod). It is in
    `modules/eks/storage.tf`, behind `enable_session_image_repository`.
 2. **Off by default, behind a Terraform variable.** A deploy that does not
-   set it creates nothing and admits nothing new. The deploy workflow has no
-   input for it yet, so a CI deploy cannot turn it on; that input comes with
-   the copy step.
+   set it creates nothing and admits nothing new. The deploy workflow sets
+   it from its `session_image` input, which is unticked unless asked for.
+   With it ticked, a preflight asks ECR, before anything is created, for a
+   login token and for that repository by name. A role without the
+   permissions is expected to be refused there (not tried); the create and
+   the push cannot be checked that way.
 3. **Filled by a CI runner, by digest.** The deploy copies the `linux/amd64`
    image from Docker Hub with skopeo, addressed by digest, so the digest in
    ECR equals Docker Hub's. The runner is outside the VPC, so the copy does
@@ -104,10 +107,11 @@ about the image.
 - A copy that fails leaves the repository empty. The session then falls back
   to the Docker Hub reference and pays the data charge as before.
 - A teardown that fails can leave the repository behind, and ECR bills
-  storage for it until it is deleted. The teardown sweep has to look for it.
+  storage for it until it is deleted. `scripts/destroy-aws.sh` looks for it
+  in its verification and the runbook's sweep counts repositories; neither
+  has run.
 - The image that runs differs from the committed manifest in its registry.
-  The runbook has to say so, and the evidence of a session has to record
-  which reference ran.
+  The runbook says so, and asks a session to record which reference ran.
 - The deploy role gets `ecr:` actions (one repository path per cluster and
   the registry login), a wider role for a saving of cents per node.
 - The pattern `<url>:*` is a text match. Its `*` also takes `/` and `:`, so
@@ -116,9 +120,13 @@ about the image.
 
 ### Neutral
 
-- The copy step in the deploy workflow and the runbook are separate
-  changes. The deploy-role permissions are in the bootstrap stack and the
-  access matrix; the stack is applied by hand.
+- The copy is `scripts/copy-session-image.sh`, run by the deploy job between
+  its two Terraform stages. It skips the copy when the tag is already there
+  with the same digest, stops when it is there with another, and refuses an
+  example manifest whose vLLM image line is not in the plain form it and the
+  runbook's `sed` rewrite. Its failure does not fail the deploy.
+- The deploy-role permissions are in the bootstrap stack and the access
+  matrix; the stack is applied by hand.
 - `scripts/test-policies.sh` renders the Terraform policies twice, with the
   entry empty and with it filled for a fixture repository.
 - Only `linux/amd64` is copied; the GPU pool has no other architecture.
@@ -134,9 +142,11 @@ Nothing here has run.
   has not been measured and no saving is claimed.
 - The allow-list entry has been run with the Kyverno CLI against a fixture
   URL only, not at admission on a cluster.
-- The copy step and the deploy-role permissions do not exist yet. Until they
-  do, turning the variable on would fail at apply or leave an empty
-  repository.
+- The copy script has run against stub commands only. skopeo has not been
+  run by it, so that ECR keeps the manifest's digest, and that the copy
+  fits in its 15 minutes, are not shown.
+- The bootstrap stack has not been applied with the role's `ecr:` actions.
+  Until it is, a deploy with the input ticked stops at its preflight.
 
 ## Alternatives Considered
 

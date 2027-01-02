@@ -70,9 +70,12 @@ Phases:
 3. **Orphan sweep** — Karpenter instance profiles, CloudWatch log groups,
    stray EC2 instances/ENIs, PVC-created EBS volumes, soft-deleted
    Secrets Manager entries.
-4. **Verification** — checks all of the above plus cluster S3 buckets and
-   the Karpenter interruption queue and rules; exits nonzero listing
-   anything that survived.
+4. **Verification** — checks all of the above plus cluster S3 buckets,
+   the Karpenter interruption queue and rules, and the session ECR
+   repository (`<cluster name>/vllm/vllm-openai`, which exists only after a
+   deploy with `session_image=true`; that check is written and has not run
+   on an account); exits nonzero listing anything that survived. The
+   script deletes no repository itself: Terraform does, with the cluster.
 
 Expect 30–45 minutes; the EKS node groups and the control plane are the slow
 resources. (That figure dates from when the stack included RDS; the
@@ -82,6 +85,8 @@ resources. (That figure dates from when the stack included RDS; the
 
 - Dev S3 buckets set `force_destroy = true` (versioned buckets otherwise
   refuse deletion while any object versions exist).
+- The session ECR repository sets `force_delete` outside prod (a
+  repository that holds an image otherwise refuses deletion). Not yet run.
 - Dev secrets set `recovery_window_in_days = 0` (otherwise soft-deleted
   entries linger for 30 days and collide with recreated stacks).
 
