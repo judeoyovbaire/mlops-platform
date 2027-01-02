@@ -1,0 +1,37 @@
+# Read back after the apply, 2027-01-02, with the operator's own credentials (read-only). Account id masked.
+
+## aws iam get-role --role-name mlops-platform-github-actions --query 'Role.AssumeRolePolicyDocument.Statement[0].Condition'
+{
+    "StringEquals": {
+        "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+        "token.actions.githubusercontent.com:sub": [
+            "repo:judeoyovbaire/mlops-platform:ref:refs/heads/main",
+            "repo:judeoyovbaire/mlops-platform:pull_request",
+            "repo:judeoyovbaire/mlops-platform:environment:dev"
+        ]
+    }
+}
+
+## aws iam list-attached-role-policies --role-name mlops-platform-github-actions
+mlops-platform-gha-terraform-eks-ec2
+mlops-platform-gha-terraform-iam
+mlops-platform-gha-terraform-services
+mlops-platform-gha-terraform-state-access
+mlops-platform-gha-terraform-storage
+
+## aws iam simulate-principal-policy, the role, on repository/mlops-platform-dev/vllm/vllm-openai
+ecr:CreateRepository	allowed
+ecr:PutImage	allowed
+ecr:DeleteRepository	allowed
+ecr:DescribeRepositories	allowed
+
+## the same, ecr:PutImage on repository/mlops-platform-dev/other
+ecr:PutImage	implicitDeny
+
+## the same, no resource
+ecr:GetAuthorizationToken	allowed
+ecr-public:GetAuthorizationToken	allowed
+sts:GetServiceBearerToken	allowed
+
+## terraform plan after the apply (its result line, copied; the full output was not kept)
+No changes. Your infrastructure matches the configuration.
