@@ -4,8 +4,9 @@ One page on what the benchmark sessions showed. Sections 1 to 3 were
 measured on 2026-11-29 with vLLM v0.32.0, each model alone on a spot
 g5.xlarge (NVIDIA A10G 24 GB, 0.72 USD/hour); section 4 on 2026-12-23 and
 section 5 on 2026-12-31. The full tables, the method and its limits are in
-[README.md](README.md); every number here comes from the JSON files next to
-it or in [2026-12-31/](2026-12-31/).
+[README.md](README.md); every number in sections 1 to 5 comes from the JSON
+files next to it or in [2026-12-31/](2026-12-31/). Section 6 is the bill,
+from the sessions' evidence records.
 
 ![Output tokens per second against concurrency for the three models, 512 input and 256 output tokens](throughput-512-256.svg)
 
@@ -155,9 +156,52 @@ arrived at Poisson times at a set rate, 512 input and 256 output tokens,
   were spoiled by stalls on that path. For bf16 nothing is measured between
   0.75 requests per second, served cleanly, and its ceiling.
 
+## 6. What a session costs beyond the GPU
+
+The three sessions with GPU nodes and a bill by usage type, from Cost
+Explorer (unblended, final; the records are linked from the dates):
+
+| Session | Day's bill | GPU nodes | NAT gateway data | Transfer between zones |
+|---|---|---|---|---|
+| [2026-11-29](../../../docs/evidence/session-2026-11-29/README.md) | 5.74 USD | 0.87 USD | 3.28 USD, 68.2 GB | 0.77 USD |
+| [2026-12-23](../../../docs/evidence/session-2026-12-23/README.md) | 6.22 USD | 1.75 USD | 2.44 USD, 50.9 GB | 1.04 USD |
+| [2026-12-31](../../../docs/evidence/session-2026-12-31/README.md) | 6.85 USD | 2.32 USD | 2.75 USD, 57.3 GB | 0.34 USD |
+
+- **The NAT gateway's data charge was larger than the GPU nodes in all
+  three.** It is 0.048 USD for each GiB that crosses the gateway (the bill
+  calls the unit GB). The nodes sit in private subnets, so what they
+  download from the internet crosses it; only S3 in the region goes around
+  it, through a gateway endpoint the last two sessions had.
+- **The data arrives when GPU nodes and models start.** On 2026-12-31 the
+  gateway's byte counts were saved in 5-minute steps: 61.40 GB came in
+  (57.18 GiB, against 57.26 billed), and all but 0.02 GB of it in four
+  stretches. They coincide with the end of the deploy (3.24 GB), the two 7B
+  predictors starting on two new nodes (42.06 GB, the first two minutes of
+  it still the deploy), the 1.5B model loading on a node that already had
+  the image (3.20 GB), and the scale-out to a third node (12.88 GB).
+- **A new GPU node costs about 0.43 USD in data before it serves, by
+  inference.** If the third stretch was the 1.5B weights, as its timing
+  says, the scale-out stretch less that one leaves 9.68 GB, 9.01 GiB, for
+  what the third node pulled, most of it the vLLM image; no capture lists
+  what was fetched. That is two thirds of an hour of the GPU (0.655 USD
+  billed per hour that day), and it would be paid again for every node a
+  scale-out adds: one node was costed, not three.
+- **The prices per million tokens in sections 2, 4 and 5 leave this out.**
+  They divide the GPU's hourly price by tokens produced. For a replica
+  that serves for hours the data charge is small beside it; for a session
+  of a few hours, or a replica added for twenty minutes, it is not.
+- **Nothing has been done about it yet.** The weights can come from S3
+  through the gateway endpoint, which is free, and that path has served the
+  1.5B model only. The image comes from Docker Hub on every new node.
+  Staging the 7B models and serving the image from inside the account have
+  not been run.
+
 ## What is not known yet
 
 - Output quality of AWQ against bf16.
+- What the NAT gateway's data was, file by file (section 6 reads it from
+  the timing), and what a session costs with the weights and the image
+  kept off the gateway.
 - Where bf16 stops keeping up under a steady arrival rate, between 0.75
   and about 2.3 requests per second (section 5).
 - The same open-loop sweeps from inside the cluster, without a laptop and a
