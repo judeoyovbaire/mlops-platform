@@ -40,6 +40,23 @@ again: on a slow link, lower --upload-concurrency or stage from CloudShell.
 
 Every upload, resumed or not, uses 4 parallel parts per file (boto3's default
 is 10) and retries a failed request up to ten times.
+
+--stream is for a machine with little disk, such as a CI runner: the large
+files are downloaded, checked, uploaded and deleted one at a time, so the
+disk holds one of them and not the whole revision. The small files are
+fetched and checked first, and with them the manifest is known before
+anything is uploaded (the large files' entries are what the Hub publishes,
+and a large file that differs from them is refused when its turn comes).
+The manifest is still uploaded last. Two differences from a full staging:
+files staged before a refusal stay in the bucket, and this run uploads no
+manifest for them, so a pod that looks for them fails closed; and with
+--resume a large object already in the bucket at the published size is not
+downloaded, and is hashed by this run only if a copy of it is still on disk.
+The pods check it, as they check everything. A large file a stopped run left
+on disk is hashed, uploaded if the bucket lacks it, and deleted.
+
+--expect-manifest-sha256 stops the run, before any upload, when the
+manifest digest is not the one given: the pin in the InferenceService.
 """
 
 import argparse
@@ -117,27 +134,36 @@ def build_entries(
                 )
             entries.append({"path": name, "size": expected["size"], "sha256": expected["sha256"]})
             continue
-        size = path.stat().st_size
-        if expected.get("size") is not None and expected["size"] != size:
-            raise VerificationError(f"{name} is {size} bytes, the Hub publishes {expected['size']}")
-        digest = sha256_file(path)
-        if expected.get("sha256"):
-            if expected["sha256"] != digest:
-                raise VerificationError(
-                    f"{name} has sha256 {digest}, the Hub publishes {expected['sha256']} for this revision"
-                )
-        elif expected.get("git_sha1"):
-            actual = git_blob_sha1(path)
-            if expected["git_sha1"] != actual:
-                raise VerificationError(
-                    f"{name} has git blob id {actual}, the Hub publishes {expected['git_sha1']} for this revision"
-                )
-        else:
-            raise VerificationError(f"the Hub publishes no digest for {name}; refusing to stage it")
-        entries.append({"path": name, "size": size, "sha256": digest})
+        entries.append(verify_file(path, name, expected))
     if not entries:
         raise VerificationError("the revision has no files to stage")
     return entries
+
+
+def verify_file(path: Path, name: str, expected: dict[str, Any]) -> dict[str, Any]:
+    """The manifest entry of one downloaded file, or a refusal.
+
+    The file must have the size and the digest the Hub publishes for it: the
+    SHA-256 of a large file, the git object id of a small one.
+    """
+    size = path.stat().st_size
+    if expected.get("size") is not None and expected["size"] != size:
+        raise VerificationError(f"{name} is {size} bytes, the Hub publishes {expected['size']}")
+    digest = sha256_file(path)
+    if expected.get("sha256"):
+        if expected["sha256"] != digest:
+            raise VerificationError(
+                f"{name} has sha256 {digest}, the Hub publishes {expected['sha256']} for this revision"
+            )
+    elif expected.get("git_sha1"):
+        actual = git_blob_sha1(path)
+        if expected["git_sha1"] != actual:
+            raise VerificationError(
+                f"{name} has git blob id {actual}, the Hub publishes {expected['git_sha1']} for this revision"
+            )
+    else:
+        raise VerificationError(f"the Hub publishes no digest for {name}; refusing to stage it")
+    return {"path": name, "size": size, "sha256": digest}
 
 
 def published_metadata(sibling: Any) -> dict[str, Any]:
@@ -161,6 +187,12 @@ def revision_argument(value: str) -> str:
         raise argparse.ArgumentTypeError(
             "expected a full 40-character commit SHA, not a branch or tag"
         )
+    return value
+
+
+def sha256_argument(value: str) -> str:
+    if not re.fullmatch(r"[0-9a-f]{64}", value):
+        raise argparse.ArgumentTypeError("expected 64 lowercase hexadecimal characters")
     return value
 
 
@@ -211,8 +243,23 @@ def main() -> None:
         help="parallel parts per file during the upload (default 4, where boto3's own "
         "default is 10; use 1 on a slow link)",
     )
+    parser.add_argument(
+        "--stream",
+        action="store_true",
+        help="for little disk (a CI runner): download, check, upload and delete the large "
+        "files one at a time",
+    )
+    parser.add_argument(
+        "--expect-manifest-sha256",
+        type=sha256_argument,
+        help="stop before any upload unless the manifest digest is this one (the pinned value)",
+    )
     args = parser.parse_args()
     upload = not (args.dry_run or args.manifest_only)
+    if args.stream and not upload:
+        parser.error(
+            "--stream stages to a bucket; it cannot be combined with --dry-run or --manifest-only"
+        )
     if upload and not args.bucket:
         parser.error("--bucket is required unless --dry-run or --manifest-only is given")
     if args.resume and not args.workdir:
@@ -225,8 +272,9 @@ def main() -> None:
     # Without --resume: a new directory every time, and force_download below,
     # so a file left by an earlier run or a cached copy never stands in for
     # the Hub's bytes. With --resume a file on disk is kept, and what makes
-    # that safe is build_entries: it hashes every file against the Hub's
-    # published digests whether this run downloaded it or not.
+    # that safe is the hashing: every file on disk is compared with the Hub's
+    # published digests before it is uploaded, whether this run downloaded it
+    # or not (build_entries, and verify_file for a file --stream fetches).
     base = args.workdir or Path(tempfile.mkdtemp(prefix="weights-staging-"))
     workdir = base / args.name / args.revision
     if workdir.exists() and not args.resume:
@@ -240,34 +288,58 @@ def main() -> None:
         sys.exit(f"the Hub resolved {args.revision} to {info.sha}; refusing to stage")
     siblings = [s for s in info.siblings or [] if s.rfilename not in SKIPPED]
     published = {s.rfilename: published_metadata(s) for s in siblings}
-    for sibling in siblings:
-        if args.manifest_only and published[sibling.rfilename].get("sha256"):
-            continue  # a large file: its digest comes from the Hub's metadata
-        if args.resume and workdir.joinpath(*sibling.rfilename.split("/")).is_file():
-            print(f"kept {sibling.rfilename} (verified below)", flush=True)
-            continue
-        print(f"downloading {sibling.rfilename}", flush=True)
+    prefix = f"models/{args.name}/{args.revision}"
+
+    def local(name: str) -> Path:
+        return Path(workdir, *safe_relative_path(name).parts)
+
+    def download(name: str) -> None:
+        # A plain join: an unsafe name is refused by build_entries, with its
+        # message, not here.
+        if args.resume and workdir.joinpath(*name.split("/")).is_file():
+            print(f"kept {name} (verified below)", flush=True)
+            return
+        print(f"downloading {name}", flush=True)
         hf_hub_download(
             args.repo,
-            sibling.rfilename,
+            name,
             revision=args.revision,
             local_dir=workdir,
-            # A resumed run may pick up a partial download; the hashing below
-            # is what decides whether the result is the Hub's file.
+            # Whatever a resumed run finds, the hashing below is what decides
+            # whether the result is the Hub's file.
             force_download=not args.resume,
         )
 
+    # Large files (LFS): the Hub publishes their SHA-256. --manifest-only
+    # never downloads them, and --stream takes them one at a time, later.
+    large = sorted(name for name in published if published[name].get("sha256"))
+    deferred = large if (args.manifest_only or args.stream) else []
+    for sibling in siblings:
+        if sibling.rfilename not in deferred:
+            download(sibling.rfilename)
+    # --stream --resume: a large file a stopped run left on disk. build_entries
+    # hashes it below, so it is not hashed again when its turn comes.
+    kept = {name for name in deferred if workdir.joinpath(*name.split("/")).is_file()}
+
     try:
-        entries = build_entries(workdir, published, metadata_for_missing=args.manifest_only)
+        entries = build_entries(workdir, published, metadata_for_missing=bool(deferred))
     except VerificationError as error:
         sys.exit(f"staging refused: {error}")
     manifest = canonical_manifest(args.repo, args.revision, entries)
     manifest_sha256 = hashlib.sha256(manifest).hexdigest()
     (workdir / MANIFEST_NAME).write_bytes(manifest)
-    prefix = f"models/{args.name}/{args.revision}"
     total = sum(entry["size"] for entry in entries)
-    print(f"{len(entries)} files, {total} bytes, each checked against what the Hub publishes")
-    print(f"downloaded to {workdir}")
+    if args.stream and len(kept) < len(large):
+        print(f"{len(entries)} files, {total} bytes; the large ones are checked as they are staged")
+        print(f"work directory: {workdir}")
+    else:
+        print(f"{len(entries)} files, {total} bytes, each checked against what the Hub publishes")
+        print(f"downloaded to {workdir}")
+    if args.expect_manifest_sha256 and args.expect_manifest_sha256 != manifest_sha256:
+        sys.exit(
+            f"the manifest digest is {manifest_sha256}, expected {args.expect_manifest_sha256}; "
+            "nothing uploaded"
+        )
 
     if not upload:
         print("nothing uploaded")
@@ -278,21 +350,48 @@ def main() -> None:
 
         client = boto3.client("s3", config=Config(retries={"mode": "adaptive", "max_attempts": 10}))
         transfer = TransferConfig(max_concurrency=args.upload_concurrency)
-        for entry in entries:
+
+        def staged(entry: dict[str, Any]) -> bool:
             key = f"{prefix}/{entry['path']}"
-            if args.resume and already_staged(client, args.bucket, key, entry["size"]):
-                print(f"already in the bucket: {entry['path']}", flush=True)
-                continue
+            return bool(args.resume and already_staged(client, args.bucket, key, entry["size"]))
+
+        def put(entry: dict[str, Any]) -> None:
             print(f"uploading {entry['path']}", flush=True)
             try:
                 client.upload_file(
-                    str(workdir.joinpath(*safe_relative_path(entry["path"]).parts)),
+                    str(local(entry["path"])),
                     args.bucket,
-                    key,
+                    f"{prefix}/{entry['path']}",
                     Config=transfer,
                 )
             except Exception as error:
                 sys.exit(f"upload of {entry['path']} failed: {error}\n{resume_hint}")
+
+        for entry in entries:
+            name = entry["path"]
+            if staged(entry):
+                unhashed = name in deferred and name not in kept
+                note = " (not hashed by this run)" if unhashed else ""
+                print(f"already in the bucket: {name}{note}", flush=True)
+                if name in kept:
+                    local(name).unlink()
+                continue
+            if name in deferred and name not in kept:
+                # --stream: this file's turn. Its entry above is what the Hub
+                # publishes; the download must match it before it is uploaded.
+                stopped = (
+                    "no manifest was uploaded; files staged before this one are still in the bucket"
+                )
+                try:
+                    download(name)
+                    verify_file(local(name), name, published[name])
+                except VerificationError as error:
+                    sys.exit(f"staging refused: {error}\n{stopped}")
+                except Exception as error:
+                    sys.exit(f"download of {name} failed: {error}\n{stopped}\n{resume_hint}")
+            put(entry)
+            if name in deferred:
+                local(name).unlink()
         # Last, so a pod never finds a manifest whose files are still arriving.
         client.put_object(Bucket=args.bucket, Key=f"{prefix}/{MANIFEST_NAME}", Body=manifest)
         print(f"staged at s3://{args.bucket}/{prefix}/")
